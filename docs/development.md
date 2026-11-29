@@ -124,5 +124,4 @@ authenticates harnesses or sends model requests.
 ## Design references
 
 - [spec.md](spec.md): build specification and acceptance checks.
-- [design-interview.md](design-interview.md): confirmed product decisions.
 - [adapters.md](adapters.md): per-harness references, adding a harness, doctor, fixtures.

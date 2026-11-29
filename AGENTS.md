@@ -57,7 +57,7 @@ and fixtures. Keep them offline.
 
 ## Invariants
 
-These are product decisions (`docs/design-interview.md`, `docs/safety.md`).
+These are product decisions (`docs/safety.md`).
 Don't weaken them without the user's say-so.
 
 - No shell evaluates any command. Build argument vectors.
