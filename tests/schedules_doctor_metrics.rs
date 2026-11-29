@@ -206,6 +206,46 @@ fn schedules_add_cli_supports_cron_tz_task_file_and_trust_gated_approve() {
 }
 
 #[test]
+fn an_idle_schedule_tick_leaves_the_store_untouched() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = common::tempdir();
+    let cfg = common::tempdir();
+    let wf = common::workflow(vec![common::stage("implement", Role::Implementation)]);
+    common::settings(&wf)
+        .save(&dir.path().join(".model-router.toml"))
+        .unwrap();
+    for args in [
+        &["trust", "--yes"][..],
+        &[
+            "schedules",
+            "add",
+            "--id",
+            "on-push",
+            "--task",
+            "Check",
+            "--webhook",
+            "--approve",
+        ],
+    ] {
+        let output = mr(dir.path(), cfg.path(), args);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let path = dir.path().join(".model-router/schedules.json");
+    let before = fs::metadata(&path).unwrap();
+    let tick = mr(dir.path(), cfg.path(), &["schedules", "tick"]);
+    assert!(
+        tick.status.success(),
+        "{}",
+        String::from_utf8_lossy(&tick.stderr)
+    );
+    assert_eq!(fs::metadata(path).unwrap().ino(), before.ino());
+}
+
+#[test]
 fn doctor_checks_version_pins_provider_keys_and_offline_auth_hints() {
     let dir = common::tempdir();
     let cfg = common::tempdir();

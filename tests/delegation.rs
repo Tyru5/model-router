@@ -965,7 +965,12 @@ fn an_agent_s_schedule_fires_only_after_approval_and_once_per_occurrence() {
         .approved_at
         .unwrap();
     let due = approved_at + chrono::Duration::hours(7);
-    let fired = schedules::fire_due(project, due, None).unwrap();
+    let fired = std::thread::scope(|scope| {
+        let concurrent = scope.spawn(|| schedules::fire_due(project, due, None).unwrap());
+        let mut fired = schedules::fire_due(project, due, None).unwrap();
+        fired.extend(concurrent.join().unwrap());
+        fired
+    });
     assert_eq!(fired.len(), 1);
     let run = fired[0].run.as_ref().unwrap();
     assert_eq!(run.creation_source.label(), "schedule");

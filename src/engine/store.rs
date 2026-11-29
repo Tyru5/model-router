@@ -357,10 +357,7 @@ pub fn command(project: &Path, id: &str, revision: Option<u64>, cmd: Cmd) -> Res
         && run.status == Status::AwaitingConfirmation
         && graph::judged_by(&run.workflow, run.cursor).is_some()
     {
-        let lock = storage::lock_wait(
-            &storage::metadata_dir(&run.workspace)?.join("workspace.lock"),
-            LOCK_WAIT,
-        )?;
+        let lock = storage::lock_wait(&storage::workspace_lock_path(&run.workspace)?, LOCK_WAIT)?;
         refuse_unproven(&run)?;
         Some(lock)
     } else {
@@ -391,11 +388,10 @@ pub fn history(project: &Path) -> Result<Vec<Run>> {
 /// Saves the patch of this run's changes to changes.diff; best effort, like
 /// the snapshots it compares.
 pub(super) fn save_changes(run: &Run) {
-    if let Ok((from, to)) = run.change_range() {
-        if let Ok(patch) = snapshot::patch(&run.workspace, from, to, snapshot::PATCH_LIMIT) {
-            let _ =
-                storage::atomic_write_fast(&run.directory.join("changes.diff"), patch.as_bytes());
-        }
+    if let Ok((from, to)) = run.change_range()
+        && let Ok(patch) = snapshot::patch(&run.workspace, from, to, snapshot::PATCH_LIMIT)
+    {
+        let _ = storage::atomic_write_fast(&run.directory.join("changes.diff"), patch.as_bytes());
     }
 }
 
@@ -405,9 +401,7 @@ pub(super) const LOCK_WAIT: Duration = Duration::from_secs(2);
 
 pub(super) fn lock_run(run: &Run) -> Result<(storage::FileLock, storage::FileLock)> {
     let run_lock = storage::lock_wait(&run.directory.join("run.lock"), LOCK_WAIT)?;
-    let workspace_lock = storage::lock_wait(
-        &storage::metadata_dir(&run.workspace)?.join("workspace.lock"),
-        LOCK_WAIT,
-    )?;
+    let workspace_lock =
+        storage::lock_wait(&storage::workspace_lock_path(&run.workspace)?, LOCK_WAIT)?;
     Ok((run_lock, workspace_lock))
 }

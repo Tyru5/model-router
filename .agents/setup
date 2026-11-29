@@ -22,7 +22,7 @@ if ! command -v rustup >/dev/null; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
         sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
 fi
-for toolchain in stable 1.85; do
+for toolchain in stable 1.88; do
     if ! rustup toolchain list | grep -q "^${toolchain}-"; then
         rustup toolchain install "$toolchain" --profile minimal --no-self-update
     fi
@@ -63,5 +63,5 @@ echo "==> Locked Cargo dependencies and debug/test build (${SECONDS}s)"
 cargo +stable fetch --locked
 cargo +stable build --all-targets --locked
 echo "==> MSRV build cache (${SECONDS}s)"
-cargo +1.85 check --all-targets --locked
+cargo +1.88 check --all-targets --locked
 echo "==> Orb setup ready (${SECONDS}s)"

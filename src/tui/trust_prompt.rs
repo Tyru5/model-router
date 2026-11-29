@@ -48,10 +48,10 @@ pub fn ask(review: &Review) -> Result<Choice> {
     }
     let _restore = Restore;
     loop {
-        if let Event::Key(key) = event::read()? {
-            if let Some(choice) = choice(key) {
-                return Ok(choice);
-            }
+        if let Event::Key(key) = event::read()?
+            && let Some(choice) = choice(key)
+        {
+            return Ok(choice);
         }
     }
 }

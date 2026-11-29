@@ -350,10 +350,10 @@ pub fn discover(harness: &str, settings: &Settings, project: &Path) -> Result<Ca
             let dir = std::env::var_os("CODEX_HOME")
                 .map(std::path::PathBuf::from)
                 .or_else(|| directories::BaseDirs::new().map(|d| d.home_dir().join(".codex")));
-            if let Some(dir) = dir {
-                if let Some(text) = read_codex_cache(&dir.join("models_cache.json")) {
-                    if let Ok(value) = serde_json::from_str::<Value>(&text) {
-                        if let Some(list) = value.get("models").and_then(Value::as_array) {
+            if let Some(dir) = dir
+                && let Some(text) = read_codex_cache(&dir.join("models_cache.json"))
+                    && let Ok(value) = serde_json::from_str::<Value>(&text)
+                        && let Some(list) = value.get("models").and_then(Value::as_array) {
                             for value in list {
                                 if matches!(
                                     value.get("visibility").and_then(Value::as_str),
@@ -399,9 +399,6 @@ pub fn discover(harness: &str, settings: &Settings, project: &Path) -> Result<Ca
                                 }
                             }
                         }
-                    }
-                }
-            }
             if efforts.is_empty() {
                 efforts = strings(known_levels);
                 effort_source = "documented Codex levels".into();
@@ -537,13 +534,12 @@ pub fn discover(harness: &str, settings: &Settings, project: &Path) -> Result<Ca
             for line in output.lines() {
                 let line = line.trim().trim_start_matches(['*', '•', '-']).trim();
                 // Cursor lists `slug - Display name`; keep native parameterized slugs.
-                if let Some((id, label)) = line.split_once(" - ") {
-                    if !id.is_empty() && !id.contains(' ') {
+                if let Some((id, label)) = line.split_once(" - ")
+                    && !id.is_empty() && !id.contains(' ') {
                         let mut model = entry(id, "Cursor account listing", "account-reported");
                         model.label = label.into();
                         models.push(model);
                     }
-                }
             }
             Ok("Cursor-native account selections. If your CLI uses a different list format, enter its exact slug manually.".into())
         },

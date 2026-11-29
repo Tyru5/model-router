@@ -224,10 +224,10 @@ fn policy_advisories(run: &Run) -> String {
         }
     } else {
         for state in &run.stages {
-            if state.status == Status::Complete {
-                if let Some(handoff) = &state.handoff {
-                    changed_files.extend(handoff.files_changed.iter().cloned());
-                }
+            if state.status == Status::Complete
+                && let Some(handoff) = &state.handoff
+            {
+                changed_files.extend(handoff.files_changed.iter().cloned());
             }
         }
     }

@@ -363,11 +363,11 @@ fn patch_paths(
         String::from_utf8_lossy(&numstat.stderr).trim()
     );
     for record in numstat.stdout.split(|&b| b == 0) {
-        if let Some(path) = record.splitn(3, |&b| b == b'\t').nth(2) {
-            if !path.is_empty() {
-                stdin_paths.extend_from_slice(path);
-                stdin_paths.push(0);
-            }
+        if let Some(path) = record.splitn(3, |&b| b == b'\t').nth(2)
+            && !path.is_empty()
+        {
+            stdin_paths.extend_from_slice(path);
+            stdin_paths.push(0);
         }
     }
     Ok(stdin_paths)

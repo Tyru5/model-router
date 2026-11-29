@@ -321,14 +321,14 @@ fn apply(base: &Workflow, variant: &Variant) -> Result<Workflow> {
             .iter_mut()
             .find(|s| s.id == *id)
             .with_context(|| format!("No stage {id}"))?;
-        if let Some(harness) = &assignment.harness {
-            if *harness != stage.harness {
-                stage.harness = harness.clone();
-                stage.provider.clear();
-                stage.effort.clear();
-                stage.harness_settings.clear();
-                stage.extra_args.clear();
-            }
+        if let Some(harness) = &assignment.harness
+            && *harness != stage.harness
+        {
+            stage.harness = harness.clone();
+            stage.provider.clear();
+            stage.effort.clear();
+            stage.harness_settings.clear();
+            stage.extra_args.clear();
         }
         if let Some(model) = &assignment.model {
             stage.model = model.clone();

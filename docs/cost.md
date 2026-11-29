@@ -96,7 +96,9 @@ budget = { max_usd = 2.0, on_exceed = "warn" }
   subtracts what the session already spent.
 - A fan-out stage's spend includes every candidate attempt, also those of a
   round that a repair rewind discarded (kept in `run.json` as the stage's
-  `discarded` candidates).
+  `discarded` candidates). Reports and budgets use each candidate's provider
+  prices. Billing follows the candidate's route and harness unless the stage
+  explicitly sets `billing`.
 - For unattended streaming stages with `on_exceed = "stop"`, the router also
   tracks incremental usage events mid-stream (`codex`, `claude`, `pi`, `omp`,
   `opencode`, `amp`, `cursor`, and matching custom stream outputs) and stops

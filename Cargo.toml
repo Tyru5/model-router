@@ -2,7 +2,7 @@
 name = "model-router"
 version = "0.3.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "A terminal workflow router for agentic harnesses and models"
 license = "MIT"
 repository = "https://github.com/Tyru5/model-router"
@@ -13,16 +13,16 @@ categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 anyhow = "1"
-chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+chrono = { package = "sad-chrono", version = "0.5.2", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 # The default Unix reader spins on EOF after a PTY closes, starving shutdown.
 # This backend breaks its read loop on EOF and preserves the poll timeout.
-crossterm = { version = "0.28", features = ["use-dev-tty"] }
+crossterm = { version = "0.29", features = ["use-dev-tty"] }
 directories = "6"
 libc = "0.2"
 portable-pty = "0.9"
-ratatui = "0.29"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache", "underline-color"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: merged OpenCode config keeps last-match permission rule order.
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -30,7 +30,7 @@ shell-words = "1"
 strip-ansi-escapes = "0.2"
 tempfile = "3"
 toml = "0.8"
-tui-textarea = "0.7"
+tui-textarea = { package = "ratatui-textarea", version = "0.9.5" }
 unicode-segmentation = "1"
 unicode-width = "0.2"
 uuid = { version = "1", features = ["v4"] }

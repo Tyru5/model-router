@@ -298,10 +298,10 @@ pub fn plan_with(
         .filter(|p| p.is_absolute())
         .map(|p| canonical(p))
         .collect();
-    if let Some(path) = crate::adapters::executable(paths.program) {
-        if let Some(parent) = canonical(&path).parent() {
-            readable.push(parent.to_path_buf());
-        }
+    if let Some(path) = crate::adapters::executable(paths.program)
+        && let Some(parent) = canonical(&path).parent()
+    {
+        readable.push(parent.to_path_buf());
     }
     tidy(&mut writable);
     tidy(&mut optional);
@@ -700,18 +700,16 @@ fn config_has_worktree(config: &str, gitdir: &Path, workspace: &Path) -> bool {
             in_core = trimmed.eq_ignore_ascii_case("[core]");
             continue;
         }
-        if in_core {
-            if let Some((key, val)) = trimmed.split_once('=') {
-                if key.trim().eq_ignore_ascii_case("worktree") {
-                    let target = val.trim().trim_matches('"');
-                    if !target.is_empty() {
-                        if let Ok(resolved) = fs::canonicalize(gitdir.join(target)) {
-                            if resolved == workspace {
-                                return true;
-                            }
-                        }
-                    }
-                }
+        if in_core
+            && let Some((key, val)) = trimmed.split_once('=')
+            && key.trim().eq_ignore_ascii_case("worktree")
+        {
+            let target = val.trim().trim_matches('"');
+            if !target.is_empty()
+                && let Ok(resolved) = fs::canonicalize(gitdir.join(target))
+                && resolved == workspace
+            {
+                return true;
             }
         }
     }

@@ -231,12 +231,12 @@ fn launch(
         let mut value = launched_value(&run.project, &id);
         // The run exists either way; a host that cannot drive it leaves it
         // pending for `model-router resume`, and says so for this run.
-        if let Some(host) = run_host() {
-            if let Err(e) = host.drive(&run.project, &id) {
-                value["driven"] = json!(false);
-                value["resume"] = json!(resume_hint(&run.project, &id));
-                value["error"] = json!(format!("{e:#}"));
-            }
+        if let Some(host) = run_host()
+            && let Err(e) = host.drive(&run.project, &id)
+        {
+            value["driven"] = json!(false);
+            value["resume"] = json!(resume_hint(&run.project, &id));
+            value["error"] = json!(format!("{e:#}"));
         }
         launched.push(value);
     }

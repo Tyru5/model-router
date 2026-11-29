@@ -212,7 +212,7 @@ impl App {
             .find(|run| run.workspace == project)
             .map(|run| format!("run {}", run.id))
             .or_else(|| {
-                let lock = storage::metadata_dir(&project).ok()?.join("workspace.lock");
+                let lock = storage::workspace_lock_path(&project).ok()?;
                 storage::is_locked(&lock).then(|| "another router process".to_owned())
             });
         let Some(holder) = holder else {

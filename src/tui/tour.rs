@@ -314,10 +314,10 @@ impl App {
             self.tour.seen_harnesses = true;
         }
         // A closed run is no longer followed; the next one started is.
-        if let Some(id) = &self.tour.run {
-            if !self.session.runs.iter().any(|slot| &slot.run.id == id) {
-                self.tour.run = None;
-            }
+        if let Some(id) = &self.tour.run
+            && !self.session.runs.iter().any(|slot| &slot.run.id == id)
+        {
+            self.tour.run = None;
         }
         if self.tour_step() == Step::Done && saved(&self.tour.path) != Some(Outcome::Finished) {
             save(&self.tour.path, Outcome::Finished);

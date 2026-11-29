@@ -20,6 +20,7 @@ use ratatui::{
     widgets::{Block, HighlightSpacing, List, ListItem, ListState, Padding, Paragraph, Wrap},
 };
 use std::collections::BTreeMap;
+use unicode_width::UnicodeWidthStr;
 
 enum FieldKind {
     Model,
@@ -350,13 +351,21 @@ impl HarnessEditor {
     }
 
     pub fn draw(&mut self, frame: &mut Frame<'_>, rect: Rect, palette: Palette) {
-        let block = palette.modal(
-            &format!(
-                "Harness settings · {} · {}",
-                self.stage.harness, self.stage.name
-            ),
-            &[("Tab", "next field"), ("←/→", "choices"), ("F7", "models")],
+        let title = format!(
+            "Harness settings · {} · {}",
+            self.stage.harness, self.stage.name
         );
+        let mut hints =
+            palette.hints(&[("Tab", "next field"), ("←/→", "choices"), ("F7", "models")]);
+        hints.spans.insert(0, Span::raw(" "));
+        hints.spans.push(Span::raw(" "));
+        let block = palette.modal(&title, &[]);
+        // Reserve both corners and the spaces around the title before adding hints.
+        let block = if title.width() + 4 + hints.width() <= usize::from(rect.width) {
+            block.title_top(hints.right_aligned())
+        } else {
+            block.title_bottom(hints.right_aligned())
+        };
         let inner = block.inner(rect);
         frame.render_widget(block, rect);
         let chunks = Layout::vertical([

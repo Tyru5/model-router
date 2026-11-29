@@ -8,7 +8,7 @@
 //! `refresh_provider_prices`.
 use crate::{
     config::{Billing, Budget, BudgetAction, CustomAdapter},
-    engine::{Attempt, Run, Status},
+    engine::{Attempt, CandidateState, Run, Status},
     handoff::Usage,
     providers::{self, ModelInfo, Provider},
     report, storage,
@@ -203,10 +203,10 @@ fn normalize_with_aliases(id: &str, aliases: &BTreeMap<String, String>, depth: u
         }
     }
     let id = parts.join("-");
-    if depth < 8 {
-        if let Some(model) = aliases.get(&id) {
-            return normalize_with_aliases(model, aliases, depth + 1);
-        }
+    if depth < 8
+        && let Some(model) = aliases.get(&id)
+    {
+        return normalize_with_aliases(model, aliases, depth + 1);
     }
     id
 }
@@ -256,10 +256,10 @@ impl PriceIndex {
             return None;
         }
         for (idx, _) in wanted.rmatch_indices('-') {
-            if idx > 0 {
-                if let Some(&price) = self.normalized.get(&wanted[..idx]) {
-                    return Some(price);
-                }
+            if idx > 0
+                && let Some(&price) = self.normalized.get(&wanted[..idx])
+            {
+                return Some(price);
             }
         }
         None
@@ -305,10 +305,10 @@ impl Pricing {
 
     fn extend(&mut self, table: Option<&toml::Value>) {
         for (id, value) in table.and_then(toml::Value::as_table).into_iter().flatten() {
-            if let Ok(price) = value.clone().try_into::<Price>() {
-                if price.is_valid() {
-                    self.overrides.insert(id, price);
-                }
+            if let Ok(price) = value.clone().try_into::<Price>()
+                && price.is_valid()
+            {
+                self.overrides.insert(id, price);
             }
         }
     }
@@ -405,12 +405,17 @@ pub fn estimate_with_billing(
     }
 }
 
-/// The router provider stage `index` routes through, if any.
-fn routed_provider(run: &Run, index: usize) -> Option<&str> {
-    let stage = run.workflow.stages.get(index)?;
-    providers::route(&stage.harness, &stage.provider, &run.providers)
-        .is_some()
-        .then_some(stage.provider.as_str())
+fn target_params<'a>(
+    run: &Run,
+    harness: &str,
+    provider: &'a str,
+    explicit: Option<Billing>,
+) -> (Option<&'a str>, Billing) {
+    let routed = providers::route(harness, provider, &run.providers).is_some();
+    (
+        routed.then_some(provider),
+        billing_for(explicit, routed, harness, &run.adapters),
+    )
 }
 
 /// Effective billing mode for stage `index`: explicit stage `billing` wins;
@@ -419,15 +424,7 @@ fn routed_provider(run: &Run, index: usize) -> Option<&str> {
 /// A custom adapter counts as metered: the router knows nothing about its
 /// account, and calling real spend plan-covered would understate it.
 pub fn stage_billing(run: &Run, index: usize) -> Billing {
-    let Some(stage) = run.workflow.stages.get(index) else {
-        return Billing::Api;
-    };
-    billing_for(
-        stage.billing,
-        routed_provider(run, index).is_some(),
-        &stage.harness,
-        &run.adapters,
-    )
+    stage_estimate_params(run, index).1
 }
 
 /// `stage_billing` from its parts: the stage's own `billing`, whether it is
@@ -455,17 +452,12 @@ pub fn harness_billing(harness: &str, custom: &BTreeMap<String, CustomAdapter>) 
 
 /// Routed provider (if any) and effective billing mode for stage `index`.
 pub(crate) fn stage_estimate_params(run: &Run, index: usize) -> (Option<&str>, Billing) {
-    let routed = routed_provider(run, index);
-    let billing = match run.workflow.stages.get(index) {
-        Some(stage) => billing_for(
-            stage.billing,
-            routed.is_some(),
-            &stage.harness,
-            &run.adapters,
-        ),
-        None => Billing::Api,
-    };
-    (routed, billing)
+    run.workflow
+        .stages
+        .get(index)
+        .map_or((None, Billing::Api), |stage| {
+            target_params(run, &stage.harness, &stage.provider, stage.billing)
+        })
 }
 
 /// Routed provider and billing for a delegated task: its own target's, not
@@ -475,18 +467,12 @@ pub(crate) fn task_estimate_params<'a>(
     task: &'a crate::delegation::records::TaskState,
 ) -> (Option<&'a str>, Billing) {
     let target = &task.target;
-    let routed = providers::route(&target.harness, &target.provider, &run.providers)
-        .is_some()
-        .then_some(target.provider.as_str());
     let explicit = target
         .delegate
         .as_ref()
         .and_then(|name| run.delegates.get(name))
         .and_then(|d| d.billing);
-    (
-        routed,
-        billing_for(explicit, routed.is_some(), &target.harness, &run.adapters),
-    )
+    target_params(run, &target.harness, &target.provider, explicit)
 }
 
 /// A delegated task turn's estimate, priced under the task's target.
@@ -514,6 +500,51 @@ pub fn attempt_estimate(run: &Run, index: usize, attempt: &Attempt, pricing: &Pr
         billing,
         pricing,
     )
+}
+
+/// A candidate's estimate uses its own route and the containing stage's explicit billing override.
+pub(crate) fn candidate_estimate(
+    run: &Run,
+    index: usize,
+    c: &CandidateState,
+    a: &Attempt,
+    pricing: &Pricing,
+) -> Estimate {
+    let (provider, billing) = target_params(
+        run,
+        &c.harness,
+        &c.provider,
+        run.workflow.stages[index].billing,
+    );
+    estimate_with_billing(a.usage.as_ref(), &a.model, provider, billing, pricing)
+}
+
+/// Billable attempts with their actual harnesses, including discarded candidates.
+pub(crate) fn priced_attempts<'a>(
+    run: &'a Run,
+    index: usize,
+    pricing: &'a Pricing,
+) -> impl Iterator<Item = (&'a str, &'a Attempt, Estimate)> {
+    let stage = &run.workflow.stages[index];
+    let state = &run.stages[index];
+    let own = state
+        .attempts
+        .iter()
+        .filter(|_| !stage.checks_only())
+        .map(move |a| {
+            (
+                stage.harness.as_str(),
+                a,
+                attempt_estimate(run, index, a, pricing),
+            )
+        });
+    own.chain(state.candidate_attempts().map(move |(c, a)| {
+        (
+            c.harness.as_str(),
+            a,
+            candidate_estimate(run, index, c, a, pricing),
+        )
+    }))
 }
 
 /// Known amounts from one source.
@@ -681,21 +712,9 @@ pub fn stage_totals(run: &Run, pricing: &Pricing) -> Vec<CostTotal> {
         .iter()
         .enumerate()
         .map(|(index, state)| {
-            let (provider, billing) = stage_estimate_params(run, index);
             let mut total = CostTotal::default();
-            // Every candidate's spend counts, as in `report`. A checks-only
-            // stage's attempts ran no model and spent nothing.
-            let candidates = state.candidate_attempts().map(|(_, a)| a);
-            let checks_only = run.workflow.stages[index].checks_only();
-            let own = state.attempts.iter().filter(|_| !checks_only);
-            for attempt in own.chain(candidates) {
-                total.add(&estimate_with_billing(
-                    attempt.usage.as_ref(),
-                    &attempt.model,
-                    provider,
-                    billing,
-                    pricing,
-                ));
+            for (_, _, estimate) in priced_attempts(run, index, pricing) {
+                total.add(&estimate);
             }
             // Delegated tasks spend under their own targets.
             for (task, turn) in state.task_turns() {
@@ -825,24 +844,24 @@ pub fn check_budget_with(run: &Run, pricing: &Pricing) -> Option<String> {
 }
 
 fn exceeded(budget: &Budget, spent: &CostTotal, scope: &str) -> Option<String> {
-    if let Some(cap) = budget.max_usd {
-        if spent.usd > cap {
-            return Some(format!(
-                "{EXCEEDED}: {} of {} ({}){scope}",
-                spent.amount(),
-                report::dollars(cap),
-                spent.sources()
-            ));
-        }
+    if let Some(cap) = budget.max_usd
+        && spent.usd > cap
+    {
+        return Some(format!(
+            "{EXCEEDED}: {} of {} ({}){scope}",
+            spent.amount(),
+            report::dollars(cap),
+            spent.sources()
+        ));
     }
-    if let Some(cap) = budget.max_tokens {
-        if spent.tokens > cap {
-            return Some(format!(
-                "{EXCEEDED}: {} of {} tokens (reported){scope}",
-                report::tokens(spent.tokens),
-                report::tokens(cap)
-            ));
-        }
+    if let Some(cap) = budget.max_tokens
+        && spent.tokens > cap
+    {
+        return Some(format!(
+            "{EXCEEDED}: {} of {} tokens (reported){scope}",
+            report::tokens(spent.tokens),
+            report::tokens(cap)
+        ));
     }
     None
 }
@@ -923,18 +942,22 @@ impl LiveSpend {
         self.register(run, index, key, model, provider, billing)
     }
 
-    /// A monitor for a fan-out candidate of stage `index` running `model`,
-    /// priced as `stage_totals` prices candidate attempts.
+    /// A monitor for a candidate, using its effective stage configuration.
     pub fn candidate_monitor(
         &self,
         run: &Run,
         index: usize,
-        model: &str,
+        candidate: &crate::config::Stage,
         key: &str,
     ) -> Option<LiveBudgetMonitor> {
-        let (provider, billing) = stage_estimate_params(run, index);
+        let (provider, billing) = target_params(
+            run,
+            &candidate.harness,
+            &candidate.provider,
+            candidate.billing,
+        );
         let provider = provider.map(str::to_owned);
-        self.register(run, index, key, model.to_owned(), provider, billing)
+        self.register(run, index, key, candidate.model.clone(), provider, billing)
     }
 
     /// A monitor for a delegated task turn of stage `index` running `model`,
@@ -1215,15 +1238,15 @@ pub fn raise_budget(run: &mut Run, usd: Option<f64>, tokens: Option<u64>) -> Res
     }
     let spent = stage_totals(run, &Pricing::load(&run.project));
     for (stage, spent) in run.workflow.stages.iter_mut().zip(&spent) {
-        if let (Some(new), Some(cap)) = (usd, stage.budget.max_usd) {
-            if spent.usd > cap {
-                stage.budget.max_usd = Some(new);
-            }
+        if let (Some(new), Some(cap)) = (usd, stage.budget.max_usd)
+            && spent.usd > cap
+        {
+            stage.budget.max_usd = Some(new);
         }
-        if let (Some(new), Some(cap)) = (tokens, stage.budget.max_tokens) {
-            if spent.tokens > cap {
-                stage.budget.max_tokens = Some(new);
-            }
+        if let (Some(new), Some(cap)) = (tokens, stage.budget.max_tokens)
+            && spent.tokens > cap
+        {
+            stage.budget.max_tokens = Some(new);
         }
     }
     if usd.is_some() {
@@ -1289,12 +1312,21 @@ pub fn listed_prices(models: &[ModelInfo]) -> BTreeMap<String, Price> {
 
 /// Router providers the run's stages route through.
 pub fn routed_providers(run: &Run) -> BTreeMap<String, Provider> {
-    (0..run.workflow.stages.len())
-        .filter_map(|index| {
-            let stage = &run.workflow.stages[index];
-            routed_provider(run, index)?;
-            let provider = providers::route(&stage.harness, &stage.provider, &run.providers)?;
-            Some((stage.provider.clone(), provider.into_owned()))
+    run.workflow
+        .stages
+        .iter()
+        .flat_map(|stage| {
+            std::iter::once((&stage.harness, &stage.provider)).chain(
+                stage
+                    .fan_out
+                    .iter()
+                    .flat_map(|f| &f.candidates)
+                    .map(|c| (&c.harness, &c.provider)),
+            )
+        })
+        .filter_map(|(harness, name)| {
+            let provider = providers::route(harness, name, &run.providers)?;
+            Some((name.clone(), provider.into_owned()))
         })
         .collect()
 }
@@ -1479,29 +1511,11 @@ impl Accumulator {
                 }
             };
         for run in runs {
-            for (index, (stage, state)) in run.workflow.stages.iter().zip(&run.stages).enumerate() {
-                let (provider, billing) = stage_estimate_params(run, index);
-                // Candidates count under their own harness.
-                let candidates = state
-                    .candidate_attempts()
-                    .map(|(c, a)| (c.harness.as_str(), a));
-                // A checks-only stage's attempts used no harness.
-                let own = state
-                    .attempts
-                    .iter()
-                    .filter(|_| !stage.checks_only())
-                    .map(|a| (stage.harness.as_str(), a));
-                for (harness, attempt) in own.chain(candidates) {
+            for (index, state) in run.stages.iter().enumerate() {
+                for (harness, attempt, estimate) in priced_attempts(run, index, pricing) {
                     if since.is_some_and(|since| attempt.started_at < since) {
                         continue;
                     }
-                    let estimate = estimate_with_billing(
-                        attempt.usage.as_ref(),
-                        &attempt.model,
-                        provider,
-                        billing,
-                        pricing,
-                    );
                     add(run, harness, &attempt.model, attempt.usage, estimate);
                 }
                 // Delegated tasks count under their own targets.
@@ -2089,8 +2103,12 @@ mod tests {
             ..Budget::default()
         };
         let spend = LiveSpend::with_pricing(Pricing::default());
-        let one = spend.candidate_monitor(&run, 2, "m1", "one").unwrap();
-        let two = spend.candidate_monitor(&run, 2, "m2", "two").unwrap();
+        let one = spend
+            .candidate_monitor(&run, 2, &run.workflow.stages[2], "one")
+            .unwrap();
+        let two = spend
+            .candidate_monitor(&run, 2, &run.workflow.stages[2], "two")
+            .unwrap();
         assert!(
             spend.monitor(&run, 1, "other").is_none(),
             "no cap on stage 1"
@@ -2099,6 +2117,70 @@ mod tests {
         let reason = two.check(tokens(600)).unwrap();
         assert!(reason.contains("in stage Review"), "{reason}");
         assert!(one.stopped().is_some());
+    }
+
+    #[test]
+    fn candidate_cost_uses_its_provider_in_live_caps_reports_and_settled_caps() {
+        let mut run = crate::report::tests::sample();
+        let mut attempt = run.stages[0].attempts[0].clone();
+        attempt.usage = Some(tokens(1_000_000));
+        let mut pricing = Pricing::default();
+        for (provider, rate) in [("cheap", 1.), ("expensive", 8.)] {
+            run.providers.insert(
+                provider.into(),
+                Provider {
+                    base_url: format!("https://{provider}.invalid"),
+                    ..Default::default()
+                },
+            );
+            pricing = pricing.with_provider(
+                provider,
+                [(attempt.model.clone(), price(rate, rate))].into(),
+            );
+        }
+        let stage = &mut run.workflow.stages[2];
+        stage.provider = "cheap".into();
+        stage.budget.max_usd = Some(3.);
+        let candidate = crate::config::Candidate {
+            harness: "codex".into(),
+            provider: "expensive".into(),
+            model: attempt.model.clone(),
+            ..Default::default()
+        };
+        let effective = candidate.stage(stage);
+        let spend = LiveSpend::with_pricing(pricing.clone());
+        let live = spend
+            .candidate_monitor(&run, 2, &effective, "candidate")
+            .unwrap();
+        assert!(live.check(tokens(1_000_000)).is_some());
+
+        // A rejected candidate from a previous round is still billable.
+        run.stages[2].discarded.push(CandidateState {
+            id: "c1".into(),
+            harness: candidate.harness,
+            provider: candidate.provider,
+            model: candidate.model,
+            effort: String::new(),
+            status: Status::Complete,
+            attempts: vec![attempt],
+            handoff: None,
+            changes: None,
+            error: None,
+        });
+        assert_eq!(
+            report::build_with(&run, &pricing).stages[2]
+                .usage
+                .cost
+                .api
+                .usd,
+            8.
+        );
+        assert!(matches!(
+            check_budget_action_with(&run, &pricing),
+            BudgetCheck::Stop(_)
+        ));
+        run.workflow.stages[2].billing = Some(Billing::Subscription);
+        assert_eq!(stage_totals(&run, &pricing)[2].subscription.usd, 8.);
     }
 
     #[test]

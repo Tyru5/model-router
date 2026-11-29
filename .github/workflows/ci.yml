@@ -44,11 +44,11 @@ jobs:
       - run: cargo test --locked --no-fail-fast
 
   msrv:
-    name: MSRV (1.85)
+    name: MSRV (1.88)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.85
+      - uses: dtolnay/rust-toolchain@1.88
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --all-targets --locked
 
@@ -109,8 +109,6 @@ jobs:
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest
-    # Advisories appear without code changes; report them, don't block merges.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       # rustsec/audit-check failed to update its own check run ("Not Found").

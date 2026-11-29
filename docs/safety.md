@@ -180,6 +180,9 @@ any of them always waits for confirmation, even with `confirm = false`.
 A helper, proxy, or URL can hold a credential, so the plan and `plan.json`
 name the keys only (`credential.helper`, `remote.*.pushurl`), never a value
 or subsection. Read the values with `git config --show-scope --list`.
+The plan's `tree` is the Git tree to commit. If an editor or a `before_ship`
+hook changes that tree after preview, ship stops before committing. Generate
+a new preview to approve the changed contents.
 `plan.json` also keeps a digest of every repo-local entry (PBKDF2-HMAC-SHA256,
 100,000 rounds, salted with the workspace path). The ship stops if that
 digest differs before staging, before the commit, or before the push, so
@@ -370,8 +373,10 @@ private address is refused.
   checkout in between. If an attached `mr` dies, though, the host takes the
   locks back by path, and another run can take the checkout at that moment.
   Recovery skips its process group.
-- Runs are serialized per checkout by `workspace.lock`; run state writes are
-  atomic.
+- In-place runs take `.model-router/workspace.lock` at the Git worktree root,
+  including when `-C` names a subdirectory. A new run snapshots its baseline
+  after acquiring that lock. Separate worktrees have separate locks; outside
+  Git the lock is per project. Run state writes are atomic.
 
 ## Server
 

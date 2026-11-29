@@ -1266,6 +1266,7 @@ mod tests {
         );
         let mut run = Run::create(dir.path(), &settings, &workflow, "Task".into(), false).unwrap();
         let t0 = Utc::now();
+        run.baseline = crate::snapshot::tree(&run.workspace, &run.directory);
         let tree_a = run.baseline.clone().unwrap();
         run.stages[0].status = Status::Complete;
         run.stages[0].handoff = Some(Handoff::unstructured("done".to_string()));

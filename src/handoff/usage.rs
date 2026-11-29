@@ -89,10 +89,10 @@ pub fn follow_up_usage(
             let totals = version
                 .and_then(crate::adapters::version_numbers)
                 .is_none_or(|v| v >= [2, 1, 277]);
-            if let (true, Some(now), Some(before)) = (totals, turn.cost_usd, earlier.cost_usd) {
-                if now >= before {
-                    turn.cost_usd = Some(now - before);
-                }
+            if let (true, Some(now), Some(before)) = (totals, turn.cost_usd, earlier.cost_usd)
+                && now >= before
+            {
+                turn.cost_usd = Some(now - before);
             }
         }
         _ => {}
@@ -117,6 +117,9 @@ pub struct UsageTracker {
     discarding: bool,
     usage: Option<Usage>,
     assistant_messages: std::collections::BTreeMap<String, Usage>,
+    // Per-field sum and number of messages reporting it. A wider sum lets
+    // a replacement bring even a previously saturated counter back down.
+    assistant_totals: [(u128, usize); 4],
     has_result: bool,
     msg_seq: usize,
 }
@@ -129,6 +132,7 @@ impl UsageTracker {
             discarding: false,
             usage: None,
             assistant_messages: std::collections::BTreeMap::new(),
+            assistant_totals: Default::default(),
             has_result: false,
             msg_seq: 0,
         }
@@ -187,12 +191,21 @@ impl UsageTracker {
         if self.has_result || self.assistant_messages.is_empty() {
             return self.usage;
         }
-        let sum = self
-            .assistant_messages
-            .values()
-            .copied()
-            .reduce(|a, b| a + b)?;
-        (sum != Usage::default()).then_some(sum)
+        let [
+            input_tokens,
+            output_tokens,
+            cache_read_tokens,
+            cache_write_tokens,
+        ] = self
+            .assistant_totals
+            .map(|(sum, n)| (n != 0).then_some(u64::try_from(sum).unwrap_or(u64::MAX)));
+        Some(Usage {
+            input_tokens,
+            output_tokens,
+            cache_read_tokens,
+            cache_write_tokens,
+            cost_usd: None,
+        })
     }
 
     fn process_line(&mut self, line: &str) -> bool {
@@ -220,7 +233,24 @@ impl UsageTracker {
                             .pointer("/message/id")
                             .and_then(Value::as_str)
                             .map_or_else(|| format!("line-{seq}"), str::to_owned);
-                        self.assistant_messages.insert(id, part);
+                        let old = self.assistant_messages.insert(id, part).unwrap_or_default();
+                        let fields = |u: Usage| {
+                            [
+                                u.input_tokens,
+                                u.output_tokens,
+                                u.cache_read_tokens,
+                                u.cache_write_tokens,
+                            ]
+                        };
+                        for ((sum, n), (before, after)) in self
+                            .assistant_totals
+                            .iter_mut()
+                            .zip(fields(old).into_iter().zip(fields(part)))
+                        {
+                            *sum = *sum - u128::from(before.unwrap_or(0))
+                                + u128::from(after.unwrap_or(0));
+                            *n = *n - usize::from(before.is_some()) + usize::from(after.is_some());
+                        }
                         updated = true;
                     }
                 }
@@ -623,10 +653,10 @@ fn for_each_log_line(
             continue;
         }
         let text = String::from_utf8_lossy(&line);
-        if let Ok(event) = serde_json::from_str::<Value>(text.trim()) {
-            if on_event(event).is_break() {
-                break;
-            }
+        if let Ok(event) = serde_json::from_str::<Value>(text.trim())
+            && on_event(event).is_break()
+        {
+            break;
         }
     }
 }
@@ -1258,6 +1288,8 @@ mod usage_tests {
             ),
             Some(tokens(30, 45, None, None))
         );
+        // Replacing m1 removes its output count, keeps m2, and can add a previously absent field.
+        assert_eq!(claude.push("{\"type\":\"assistant\",\"message\":{\"id\":\"m1\",\"usage\":{\"input_tokens\":2,\"cache_read_input_tokens\":0}}}\n"), Some(tokens(12, 15, Some(0), None)));
         assert_eq!(
             claude.push(
                 "{\"type\":\"result\",\"total_cost_usd\":0.12,\"usage\":{\"input_tokens\":30,\"output_tokens\":50}}"

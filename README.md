@@ -27,7 +27,7 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Tyru5/model-router/rele
 
 With Homebrew, once the tap is published: `brew install Tyru5/tap/model-router`.
 
-From source (Rust 1.85+):
+From source (Rust 1.88+):
 
 ```sh
 cargo install --git https://github.com/Tyru5/model-router --locked

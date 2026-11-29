@@ -20,6 +20,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Changed
 
+- Building from source now requires Rust 1.88, the minimum for Ratatui 0.30.2. The upgrade removes the [unmaintained `paste` crate](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) and updates `lru` from 0.12.5 to 0.18.5, fixing advisories about [mutable iteration](https://rustsec.org/advisories/RUSTSEC-2026-0002.html) and [cache removal](https://rustsec.org/advisories/RUSTSEC-2026-0253.html). Prebuilt binaries do not require a Rust toolchain.
 - `serve --mcp` answers a request whose worker fails unexpectedly (for example a tool that cannot put a non-UTF-8 project path in JSON) with an error instead of leaving it unanswered, and reads run records for `resources/*`, `prompts/get`, and `completion/complete` on worker threads so the stdio reader keeps reading.
 - MCP servers (`serve` and the delegation bridge) speak protocol `2025-11-25`, which current Claude Code, Gemini CLI, OpenCode, Cursor, Amp, Pi, oh-my-pi, and goose request, and echo `2025-06-18` (Codex), `2025-03-26`, or `2024-11-05` when a client asks for one. `serve` and an active bridge refuse batches at every revision, and answer a message with no `method`, `result`, or `error` with `-32600`.
 - Replaced the built-in `gemini` harness (`gemini`) with `antigravity` (`agy`), supporting `--print` / `--prompt-interactive`, `--output-format stream-json`, `--model`, `--effort`, `--json-schema` native structured output, `--mode` (`plan`, `accept-edits`, `auto`), `--sandbox`, interactive takeover (`--resume`), and unattended `handoff_repair` follow-ups. Custom adapters can select `output = "antigravity-stream"` (replacing `"gemini-json"`).
@@ -30,6 +31,11 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
+- In-place runs from sibling directories share their Git checkout's lock. A queued run snapshots its starting files after acquiring the lock, so it does not report or ship the preceding writer's changes.
+- Ship approval covers the exact Git tree to commit. Changing a planned file after preview, including in `before_ship`, requires a new preview.
+- Fan-out costs and budget checks use each candidate's own provider and harness, including for discarded rounds. Live Claude and Amp token counting no longer rescans earlier messages after every update.
+- `stats` counts actual review repairs and uses workflow dependencies for first-pass scores. Idle `schedules tick` and `serve` polls no longer replace `schedules.json`.
+- Replaced the unmaintained `chrono` dependency with `sad-chrono`. CI now fails on vulnerabilities reported by `cargo audit`; informational warnings remain visible.
 - A stage or fan-out candidate stopped by a live budget cap gets 2 s, up from 50 ms, to exit on its own before it is signalled, so one that writes its handoff and exits after the usage line that crossed the cap keeps its result and the check after the attempt blocks the run. Before, a harness slower to tear down lost a finished stage. A user cancel during those 2 s, and every other stop (delegated tasks and parents, scheduler aborts, checks, hooks), now signals at once instead of after 50 ms.
 
 ## [0.3.1] - 2026-11-28

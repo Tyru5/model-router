@@ -498,7 +498,7 @@ impl SchedulerState {
                 let live_budget = ctx.live_spend.candidate_monitor(
                     run,
                     index,
-                    &candidate.model,
+                    &candidate,
                     &spend_key(Job::Candidate(index, c)),
                 );
                 let worker = WorkerJob::Candidate(Box::new(CandidateJob {
@@ -1146,17 +1146,14 @@ fn spawn_worker<'scope, 'env>(
                     let lines = if err {
                         Some(format!("[stderr] {}", storage::clean_terminal(text)))
                     } else {
-                        if let Some(monitor) = live_budget {
-                            if budget_exceeded.is_none() {
-                                if let Some(live_usage) = usage_tracker.push(text) {
-                                    if let Some(reason) = monitor.check(live_usage) {
-                                        budget_exceeded = Some(reason.clone());
-                                        budget_abort.store(true, Ordering::Relaxed);
-                                        let _ = worker_tx
-                                            .send(Message::Output(job, format!("\n{reason}\n")));
-                                    }
-                                }
-                            }
+                        if let Some(monitor) = live_budget
+                            && budget_exceeded.is_none()
+                            && let Some(live_usage) = usage_tracker.push(text)
+                            && let Some(reason) = monitor.check(live_usage)
+                        {
+                            budget_exceeded = Some(reason.clone());
+                            budget_abort.store(true, Ordering::Relaxed);
+                            let _ = worker_tx.send(Message::Output(job, format!("\n{reason}\n")));
                         }
                         formatter.push(text)
                     };
@@ -1181,10 +1178,8 @@ fn spawn_worker<'scope, 'env>(
             .as_ref()
             .err()
             .is_some_and(|e| e.downcast_ref::<process::Survivor>().is_some());
-        if !survived {
-            if let Some(pgid) = spawned.get() {
-                journal.recorded(pgid);
-            }
+        if !survived && let Some(pgid) = spawned.get() {
+            journal.recorded(pgid);
         }
         let live_usage = usage_tracker.current();
         match worker_job {
@@ -1298,13 +1293,12 @@ fn drain_on_error(
                 }
             }
             Message::CandidateDone(_, _, post, _) => {
-                if let Ok(post) = *post {
-                    if let Some(group) = post.survivor {
-                        if run.retained_groups.iter().all(|g| g.pgid != group.pgid) {
-                            run.retained_groups.push(group);
-                            survivors_added = true;
-                        }
-                    }
+                if let Ok(post) = *post
+                    && let Some(group) = post.survivor
+                    && run.retained_groups.iter().all(|g| g.pgid != group.pgid)
+                {
+                    run.retained_groups.push(group);
+                    survivors_added = true;
                 }
             }
             _ => {}

@@ -247,10 +247,10 @@ else:
     let cancel = AtomicBool::new(false);
     let started = Instant::now();
     let action = engine::drive(&mut run_cancel, &cancel, |ev| {
-        if let Event::Output(text) = ev {
-            if text.contains("Transient failure") {
-                cancel.store(true, Ordering::Relaxed);
-            }
+        if let Event::Output(text) = ev
+            && text.contains("Transient failure")
+        {
+            cancel.store(true, Ordering::Relaxed);
         }
     })
     .unwrap();
@@ -1320,10 +1320,10 @@ fn graph_stage_retries_restart_cancel_during_backoff_and_yield_to_a_failed_sibli
     let cancel = AtomicBool::new(false);
     let started = Instant::now();
     let action = engine::drive(&mut run, &cancel, |ev| {
-        if let Event::Output(text) = ev {
-            if text.contains("Transient failure") {
-                cancel.store(true, Ordering::Relaxed);
-            }
+        if let Event::Output(text) = ev
+            && text.contains("Transient failure")
+        {
+            cancel.store(true, Ordering::Relaxed);
         }
     })
     .unwrap();

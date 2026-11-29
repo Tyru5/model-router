@@ -381,6 +381,12 @@ pub struct Waiver {
     pub accepted_at: DateTime<Utc>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Repair {
+    pub review: usize,
+    pub attempt: usize,
+    pub target: usize,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Run {
     pub version: u32,
     pub revision: u64,
@@ -389,7 +395,7 @@ pub struct Run {
     pub updated_at: DateTime<Utc>,
     pub project: PathBuf,
     pub workspace: PathBuf,
-    /// Workspace Git tree when the run was created; None outside Git.
+    /// Workspace Git tree at run start; None before in-place execution or outside Git.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline: Option<String>,
     pub directory: PathBuf,
@@ -426,6 +432,9 @@ pub struct Run {
     pub(crate) retained_groups: Vec<process::Group>,
     pub cursor: usize,
     pub repair_passes: u32,
+    /// Review attempts for which the engine actually started a repair pass.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) repairs: Vec<Repair>,
     /// Repair passes the user allowed beyond the workflow's limit.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub extra_repair_passes: u32,

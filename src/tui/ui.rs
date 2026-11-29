@@ -76,18 +76,15 @@ impl Ui {
             filter,
             ..
         }) = self.dialog()
-        {
-            if items
+            && items
                 .first()
                 .is_some_and(|c| matches!(c.value, PickValue::Theme(_)))
+        {
+            let choices = matching_choices(items, filter);
+            if let Some(choice) = choices.get((*selected).min(choices.len().saturating_sub(1)))
+                && let PickValue::Theme(theme) = choice.value
             {
-                let choices = matching_choices(items, filter);
-                if let Some(choice) = choices.get((*selected).min(choices.len().saturating_sub(1)))
-                {
-                    if let PickValue::Theme(theme) = choice.value {
-                        return theme;
-                    }
-                }
+                return theme;
             }
         }
         self.theme

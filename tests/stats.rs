@@ -73,6 +73,31 @@ fn samples_attribute_repairs_retries_and_first_pass() {
 }
 
 #[test]
+fn a_review_before_implementation_is_not_a_repair_or_a_first_pass_judgement() {
+    let mut stages = implement_and_review("0");
+    stages[0].after.push("review".into());
+    let (_dir, _, mut run) = fixture(stages);
+    assert_eq!(drive(&mut run), Action::Complete);
+    let samples = stats::samples(&run);
+    let implement = find(&samples, &run.id, "implement");
+    let review = find(&samples, &run.id, "review");
+    assert_eq!((implement.repairs_caused, implement.first_pass), (0, None));
+    assert_eq!((review.repair_requests, review.first_pass), (0, Some(true)));
+
+    // This time the upstream review requests changes but has no implementation to repair.
+    let mut stages = implement_and_review("1");
+    stages[0].after.push("review".into());
+    let (_dir, _, mut run) = fixture(stages);
+    assert_eq!(drive(&mut run), Action::Stopped);
+    let samples = stats::samples(&run);
+    let review = find(&samples, &run.id, "review");
+    assert_eq!(
+        (review.repair_requests, review.first_pass),
+        (1, Some(false))
+    );
+}
+
+#[test]
 fn collect_caches_by_revision_and_skips_damaged_records() {
     let (dir, settings, mut first) = fixture(implement_and_review("0"));
     drive(&mut first);

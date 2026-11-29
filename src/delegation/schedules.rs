@@ -112,6 +112,10 @@ fn lock_path(project: &Path) -> Result<PathBuf> {
     Ok(crate::storage::metadata_dir(project)?.join("schedules.lock"))
 }
 
+fn lock_store(project: &Path) -> Result<crate::storage::FileLock> {
+    crate::storage::lock_wait(&lock_path(project)?, std::time::Duration::from_secs(10))
+}
+
 pub fn load(project: &Path) -> Result<Store> {
     let path = store_path(project)?;
     if !path.exists() {
@@ -141,11 +145,7 @@ pub fn update_after<T>(
     change: impl FnOnce(&mut Store) -> Result<T>,
     after_save: impl FnOnce(&T),
 ) -> Result<T> {
-    let lock = lock_path(project)?;
-    if let Some(parent) = lock.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let _guard = crate::storage::lock_wait(&lock, std::time::Duration::from_secs(10))?;
+    let _guard = lock_store(project)?;
     let mut store = load(project)?;
     let value = change(&mut store)?;
     save(project, &store)?;
@@ -873,23 +873,23 @@ pub struct Fired {
 /// failed and not retried. A schedule whose approval or checks no longer
 /// hold is paused with the reason.
 pub fn fire_due(project: &Path, now: DateTime<Utc>, only: Option<&str>) -> Result<Vec<Fired>> {
-    if !load(project)?.schedules.iter().any(|s| s.enabled) {
+    let due = |s: &Schedule| match (s.enabled, only, &s.trigger) {
+        (true, Some(id), Trigger::Webhook) if id == s.id => Some(now),
+        (true, None, _) => next_due(s, now).filter(|t| *t <= now),
+        _ => None,
+    };
+    if !load(project)?.schedules.iter().any(|s| due(s).is_some()) {
         return Ok(vec![]);
     }
     let settings = trusted_settings(project)?;
-    let claimed: Vec<(Schedule, DateTime<Utc>)> = update(project, |store| {
+    let claimed = {
+        let _guard = lock_store(project)?;
+        let mut store = load(project)?;
         let mut claimed = vec![];
+        let mut paused = vec![];
         for schedule in &mut store.schedules {
-            if !schedule.enabled {
+            let Some(due) = due(schedule) else {
                 continue;
-            }
-            let due = match (only, &schedule.trigger) {
-                (Some(id), Trigger::Webhook) if id == schedule.id => now,
-                (Some(_), _) | (None, Trigger::Webhook) => continue,
-                (None, _) => match next_due(schedule, now) {
-                    Some(due) if due <= now => due,
-                    _ => continue,
-                },
             };
             if !approved(project, schedule, &settings) {
                 continue;
@@ -900,7 +900,7 @@ pub fn fire_due(project: &Path, now: DateTime<Utc>, only: Option<&str>) -> Resul
                 schedule.enabled = false;
                 schedule.revision += 1;
                 schedule.paused_reason = Some(format!("{error:#}"));
-                revoke(project, &schedule.id);
+                paused.push(schedule.id.clone());
                 continue;
             }
             schedule.occurrences.push(Occurrence {
@@ -914,8 +914,14 @@ pub fn fire_due(project: &Path, now: DateTime<Utc>, only: Option<&str>) -> Resul
             }
             claimed.push((schedule.clone(), due));
         }
-        Ok(claimed)
-    })?;
+        if !claimed.is_empty() || !paused.is_empty() {
+            save(project, &store)?;
+            for id in paused {
+                revoke(project, &id);
+            }
+        }
+        claimed
+    };
     let mut fired = vec![];
     for (schedule, due) in claimed {
         let created = check_launchable(&settings, schedule.workflow.as_deref(), &schedule.ceiling)

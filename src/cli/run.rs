@@ -209,10 +209,10 @@ fn drive_printing(run: &mut Run, cancel: &AtomicBool) -> Result<Action> {
                 return;
             }
             let mut out = io::stdout().lock();
-            if let Err(err) = out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
-                if err.kind() == io::ErrorKind::BrokenPipe {
-                    *broken = true;
-                }
+            if let Err(err) = out.write_all(text.as_bytes()).and_then(|()| out.flush())
+                && err.kind() == io::ErrorKind::BrokenPipe
+            {
+                *broken = true;
             }
         };
         let write_err = |text: &str, broken: &mut bool| {
@@ -220,10 +220,10 @@ fn drive_printing(run: &mut Run, cancel: &AtomicBool) -> Result<Action> {
                 return;
             }
             let mut err_out = io::stderr().lock();
-            if let Err(err) = writeln!(err_out, "{text}") {
-                if err.kind() == io::ErrorKind::BrokenPipe {
-                    *broken = true;
-                }
+            if let Err(err) = writeln!(err_out, "{text}")
+                && err.kind() == io::ErrorKind::BrokenPipe
+            {
+                *broken = true;
             }
         };
         let note = |count: usize, broken: &mut bool| {

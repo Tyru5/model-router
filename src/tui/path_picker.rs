@@ -347,13 +347,14 @@ impl PathPicker {
         }
         // Multiplexers often claim Ctrl+L, so starting a path with / or ~ also
         // opens path entry; folder names cannot contain / anyway.
-        if let Key::Char(c @ ('/' | '~')) = key.code {
-            if !key.modifiers.contains(Mods::CONTROL) && content(&self.filter).is_empty() {
-                let mut input = textarea(&c.to_string());
-                input.move_cursor(CursorMove::End);
-                self.path_input = Some(input);
-                return Ok(PickerAction::Stay);
-            }
+        if let Key::Char(c @ ('/' | '~')) = key.code
+            && !key.modifiers.contains(Mods::CONTROL)
+            && content(&self.filter).is_empty()
+        {
+            let mut input = textarea(&c.to_string());
+            input.move_cursor(CursorMove::End);
+            self.path_input = Some(input);
+            return Ok(PickerAction::Stay);
         }
         let key_code = menu_key(key);
         // While a folder is read, the list still shows the previous folder:

@@ -97,10 +97,10 @@ impl SchedulesView {
             })
             .collect();
         self.trust_error = trust_error;
-        if let Some(id) = selected_id {
-            if let Some(pos) = self.rows.iter().position(|row| row.schedule.id == id) {
-                self.selected = pos;
-            }
+        if let Some(id) = selected_id
+            && let Some(pos) = self.rows.iter().position(|row| row.schedule.id == id)
+        {
+            self.selected = pos;
         }
         self.selected = self.selected.min(self.rows.len().saturating_sub(1));
         self.list_state.select(if self.rows.is_empty() {

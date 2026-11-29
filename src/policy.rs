@@ -865,21 +865,22 @@ fn collect_scanner_unix(
             }
         }
 
-        if let Some(s) = stdout_pipe.as_mut() {
-            if drain_nonblocking(s, &mut stdout, SCANNER_OUTPUT_LIMIT, deadline) {
-                stdout_pipe = None;
-            }
+        if let Some(s) = stdout_pipe.as_mut()
+            && drain_nonblocking(s, &mut stdout, SCANNER_OUTPUT_LIMIT, deadline)
+        {
+            stdout_pipe = None;
         }
-        if let Some(s) = stderr_pipe.as_mut() {
-            if drain_nonblocking(s, &mut stderr, SCANNER_OUTPUT_LIMIT, deadline) {
-                stderr_pipe = None;
-            }
+        if let Some(s) = stderr_pipe.as_mut()
+            && drain_nonblocking(s, &mut stderr, SCANNER_OUTPUT_LIMIT, deadline)
+        {
+            stderr_pipe = None;
         }
 
-        if let Some(st) = status {
-            if stdout_pipe.is_none() && stderr_pipe.is_none() {
-                return Ok((st, stdout, stderr));
-            }
+        if let Some(st) = status
+            && stdout_pipe.is_none()
+            && stderr_pipe.is_none()
+        {
+            return Ok((st, stdout, stderr));
         }
 
         let now = Instant::now();
@@ -1508,12 +1509,11 @@ diff --git a/tests/helper.rs b/tests/helper.rs
                 return false;
             }
             #[cfg(target_os = "linux")]
-            if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-                if let Some(after_comm) = stat.rsplit_once(')').map(|(_, rest)| rest.trim_start()) {
-                    if after_comm.starts_with('Z') {
-                        return false;
-                    }
-                }
+            if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+                && let Some(after_comm) = stat.rsplit_once(')').map(|(_, rest)| rest.trim_start())
+                && after_comm.starts_with('Z')
+            {
+                return false;
             }
             #[cfg(not(target_os = "linux"))]
             if let Ok(out) = Command::new("ps")
@@ -1555,12 +1555,12 @@ diff --git a/tests/helper.rs b/tests/helper.rs
         )
         .unwrap_err();
         // Clean up the detached test helper immediately.
-        if let Ok(text) = std::fs::read_to_string(&detached_pid_file) {
-            if let Ok(dpid) = text.trim().parse::<libc::pid_t>() {
-                // SAFETY: terminating our own test helper.
-                unsafe {
-                    libc::kill(dpid, libc::SIGKILL);
-                }
+        if let Ok(text) = std::fs::read_to_string(&detached_pid_file)
+            && let Ok(dpid) = text.trim().parse::<libc::pid_t>()
+        {
+            // SAFETY: terminating our own test helper.
+            unsafe {
+                libc::kill(dpid, libc::SIGKILL);
             }
         }
         assert!(format!("{err:#}").contains("collecting output"), "{err:#}");

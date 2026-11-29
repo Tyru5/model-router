@@ -168,14 +168,14 @@ impl Run {
                     stage.name
                 );
             }
-            if stage.mode == Mode::Interactive {
-                if let Some(custom) = settings.adapters.get(&stage.harness) {
-                    ensure!(
-                        custom.interactive_args.is_some(),
-                        "{} has no interactive_args",
-                        stage.harness
-                    );
-                }
+            if stage.mode == Mode::Interactive
+                && let Some(custom) = settings.adapters.get(&stage.harness)
+            {
+                ensure!(
+                    custom.interactive_args.is_some(),
+                    "{} has no interactive_args",
+                    stage.harness
+                );
             }
         }
         let project = fs::canonicalize(project).context("Project directory does not exist")?;
@@ -226,7 +226,9 @@ impl Run {
         let directory = storage::metadata_dir(&project)?.join("runs").join(&id);
         fs::create_dir_all(&directory)?;
         rollback.directory = Some(directory.clone());
-        let baseline = if capture_baseline {
+        // A private worktree is ours already. An in-place run may still be
+        // queued behind another writer; drive snapshots it under the lock.
+        let baseline = if capture_baseline && worktree {
             snapshot::tree(&workspace, &directory)
         } else {
             None
@@ -286,6 +288,7 @@ impl Run {
             retained_groups: vec![],
             cursor: 0,
             repair_passes: 0,
+            repairs: vec![],
             extra_repair_passes: 0,
             repair_feedback: None,
             repair_review: None,
@@ -845,10 +848,10 @@ impl Run {
             "Candidate {candidate} is {}; only a stopped candidate can be retried",
             cand_status.label()
         );
-        if let Some(fan) = self.stages[index].fan_out.as_mut() {
-            if fan.selection.as_ref().is_some_and(|s| !s.applied) {
-                fan.selection = None;
-            }
+        if let Some(fan) = self.stages[index].fan_out.as_mut()
+            && fan.selection.as_ref().is_some_and(|s| !s.applied)
+        {
+            fan.selection = None;
         }
         let reason = format!("Retry candidate {candidate}");
         self.set(
@@ -977,7 +980,7 @@ impl Run {
     /// Why the current review stage requests a repair: its handoff, its failed
     /// required router checks, or both. None for other stages, a review that
     /// passed, or one that reports a block.
-    pub(super) fn review_failures(&self) -> Option<Option<String>> {
+    pub(crate) fn review_failures(&self) -> Option<Option<String>> {
         let stage = self.workflow.stages.get(self.cursor)?;
         let handoff = self.stages[self.cursor].handoff.as_ref()?;
         if stage.role != Role::Review || !stage.enabled || handoff.verdict == Verdict::Blocked {
@@ -985,6 +988,32 @@ impl Run {
         }
         let checks = self.failed_checks();
         (handoff.requires_repair() || checks.is_some()).then_some(checks)
+    }
+
+    /// Enabled upstream implementation this review would send work back to.
+    pub(crate) fn repair_target(&self, review: usize) -> Option<usize> {
+        let target = &self.workflow.stages[review].repair_target;
+        let order = self.order();
+        (0..self.stages.len()).rev().find(|&i| {
+            let s = &self.workflow.stages[i];
+            order.precedes(i, review)
+                && s.enabled
+                && s.role == Role::Implementation
+                && (target.is_empty() || &s.id == target)
+        })
+    }
+
+    fn start_repair(&mut self, review: usize, target: usize, feedback: String) {
+        self.repair_feedback = Some(feedback);
+        self.repair_review = Some(review);
+        self.repair_passes += 1;
+        if let Some(attempt) = self.stages[review].attempts.last() {
+            self.repairs.push(types::Repair {
+                review,
+                attempt: attempt.number,
+                target,
+            });
+        }
     }
 
     /// What the current stage's handoff and checks lead to.
@@ -1026,15 +1055,7 @@ impl Run {
                     self.id
                 )));
             }
-            let order = self.order();
-            let target = (0..self.stages.len()).rev().find(|&i| {
-                let s = &self.workflow.stages[i];
-                order.precedes(i, self.cursor)
-                    && s.enabled
-                    && s.role == Role::Implementation
-                    && (stage.repair_target.is_empty() || s.id == stage.repair_target)
-            });
-            return Ok(match target {
+            return Ok(match self.repair_target(self.cursor) {
                 Some(target) => Decision::Repair { target, feedback },
                 None => Decision::Block(format!(
                     "Review requested changes, but no enabled upstream implementation stage exists.{note}"
@@ -1116,10 +1137,10 @@ impl Run {
                     .unwrap_or_default();
                 match self.select(fan, candidate, &by, &summary)? {
                     Ok(()) => {
-                        if let Some(tree) = snapshot::tree(&self.workspace, &self.directory) {
-                            if let Some(attempt) = self.stages[index].attempts.last_mut() {
-                                attempt.tree_after = Some(tree);
-                            }
+                        if let Some(tree) = snapshot::tree(&self.workspace, &self.directory)
+                            && let Some(attempt) = self.stages[index].attempts.last_mut()
+                        {
+                            attempt.tree_after = Some(tree);
                         }
                         self.complete(index, actor)
                     }
@@ -1137,9 +1158,7 @@ impl Run {
                     hold.repair.get_or_insert((index, target, feedback, reason));
                     return Ok(());
                 }
-                self.repair_feedback = Some(feedback);
-                self.repair_review = Some(index);
-                self.repair_passes += 1;
+                self.start_repair(index, target, feedback);
                 // Invalidate all downstream handoffs, including previously passing reviews.
                 self.reset(target, actor, &reason)?;
                 self.cursor = target;
@@ -2021,9 +2040,7 @@ impl Run {
             return self.set(Target::Run, status, Actor::Engine, message);
         }
         if let Some((review, target, feedback, reason)) = hold.repair {
-            self.repair_feedback = Some(feedback);
-            self.repair_review = Some(review);
-            self.repair_passes += 1;
+            self.start_repair(review, target, feedback);
             // Invalidate all downstream handoffs, including previously passing reviews.
             self.reset(target, Actor::Engine, &reason)?;
             for i in 0..self.stages.len() {

@@ -313,10 +313,10 @@ impl RunSlot {
                 Some(run) => self.run = *run,
                 None => self.crashed(&result),
             }
-            if let Some(mut worker) = self.worker.take() {
-                if let Some(handle) = worker.thread.take() {
-                    let _ = handle.join();
-                }
+            if let Some(mut worker) = self.worker.take()
+                && let Some(handle) = worker.thread.take()
+            {
+                let _ = handle.join();
             }
             self.stopped_at = Some(Instant::now());
             self.cancel.store(false, Ordering::Relaxed);
@@ -380,10 +380,10 @@ impl Drop for RunSlot {
         if !self.terminal().is_some_and(|t| t.released()) {
             self.cancel.store(true, Ordering::Relaxed);
         }
-        if let Some(mut worker) = self.worker.take() {
-            if let Some(thread) = worker.thread.take() {
-                let _ = thread.join();
-            }
+        if let Some(mut worker) = self.worker.take()
+            && let Some(thread) = worker.thread.take()
+        {
+            let _ = thread.join();
         }
     }
 }

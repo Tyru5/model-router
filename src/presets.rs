@@ -246,10 +246,10 @@ pub fn apply_detected_harnesses(workflow: &mut Workflow, available: &[&str]) {
         }
         stage.model.clear();
         stage.effort.clear();
-        if let Some(first) = primary {
-            if !available.contains(&stage.harness.as_str()) {
-                switch_harness(stage, first);
-            }
+        if let Some(first) = primary
+            && !available.contains(&stage.harness.as_str())
+        {
+            switch_harness(stage, first);
         }
         if let Some(fan) = &mut stage.fan_out {
             for (index, candidate) in fan.candidates.iter_mut().enumerate() {

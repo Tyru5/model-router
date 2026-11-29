@@ -168,10 +168,10 @@ pub fn serve(listener: TcpListener, server: Arc<Server>, token: String, stop: Ar
                 // read fails at once and its worker ends.
                 let id = {
                     let mut queue = pending.lock().unwrap_or_else(|e| e.into_inner());
-                    if queue.streams.len() >= MAX_PENDING {
-                        if let Some((_, _, oldest)) = queue.streams.pop_front() {
-                            let _ = oldest.shutdown(Shutdown::Both);
-                        }
+                    if queue.streams.len() >= MAX_PENDING
+                        && let Some((_, _, oldest)) = queue.streams.pop_front()
+                    {
+                        let _ = oldest.shutdown(Shutdown::Both);
                     }
                     queue.next += 1;
                     let id = queue.next;
@@ -190,10 +190,9 @@ pub fn serve(listener: TcpListener, server: Arc<Server>, token: String, stop: Ar
                 let spawned = std::thread::Builder::new().spawn(move || {
                     if let Err(error) =
                         connection(stream, &server, &token, &admission, &calls, &stop)
+                        && error.kind() != io::ErrorKind::BrokenPipe
                     {
-                        if error.kind() != io::ErrorKind::BrokenPipe {
-                            super::log(format!("HTTP connection: {error}"));
-                        }
+                        super::log(format!("HTTP connection: {error}"));
                     }
                     // Also when setting up the connection failed early.
                     admission.read();
@@ -676,21 +675,22 @@ fn mcp_post(
         message.get("method").and_then(Value::as_str),
         Some("initialize" | "server/discover")
     );
-    if let Some(version) = request.protocol_version.as_deref() {
-        if !probe && !mcp::SUPPORTED_VERSIONS.contains(&version) {
-            let id = message.get("id").cloned().unwrap_or(Value::Null);
-            return respond(
-                stream,
-                400,
-                &mcp_error(
-                    id,
-                    &format!(
-                        "Unsupported MCP-Protocol-Version {version:?}; supported: {}",
-                        mcp::SUPPORTED_VERSIONS.join(", ")
-                    ),
+    if let Some(version) = request.protocol_version.as_deref()
+        && !probe
+        && !mcp::SUPPORTED_VERSIONS.contains(&version)
+    {
+        let id = message.get("id").cloned().unwrap_or(Value::Null);
+        return respond(
+            stream,
+            400,
+            &mcp_error(
+                id,
+                &format!(
+                    "Unsupported MCP-Protocol-Version {version:?}; supported: {}",
+                    mcp::SUPPORTED_VERSIONS.join(", ")
                 ),
-            );
-        }
+            ),
+        );
     }
     let lock = || calls.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(key) = mcp::cancelled_request(&message) {

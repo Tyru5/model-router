@@ -156,17 +156,17 @@ pub fn get(server: &Server, name: &str, arguments: &Value) -> Result<Value, Reso
                 .as_u64()
                 .and_then(|i| status["stages"].get(usize::try_from(i).ok()?))
                 .and_then(|s| s["id"].as_str());
-            if let Some(stage) = stage {
-                if let Ok(handoff) = call(
+            if let Some(stage) = stage
+                && let Ok(handoff) = call(
                     server,
                     "get_handoff",
                     json!({"run_id": run_id, "stage": stage}),
-                ) {
-                    messages.push(text(format!(
-                        "get_handoff for stage {stage}:\n{}",
-                        pretty(&handoff)
-                    )));
-                }
+                )
+            {
+                messages.push(text(format!(
+                    "get_handoff for stage {stage}:\n{}",
+                    pretty(&handoff)
+                )));
             }
             messages
         }

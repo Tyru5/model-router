@@ -123,7 +123,7 @@ impl Screen {
 impl Drop for Screen {
     fn drop(&mut self) {
         self.restore();
-        // Ratatui 0.29 retries cursor restoration in Drop and eprintln!s on failure.
+        // Ratatui retries cursor restoration in Drop and eprintln!s on failure.
         // After our best-effort restore, discard those duplicate writes so a lost
         // terminal (including stderr) cannot turn normal shutdown into a panic.
         self.output_closed.store(true, Ordering::Relaxed);

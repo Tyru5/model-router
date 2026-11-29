@@ -253,10 +253,10 @@ fn trim_incomplete_utf8_tail(bytes: &mut Vec<u8>) {
     while i > tail_start {
         i -= 1;
         if (bytes[i] & 0xC0) != 0x80 {
-            if let Err(err) = std::str::from_utf8(&bytes[i..]) {
-                if err.error_len().is_none() {
-                    bytes.truncate(i);
-                }
+            if let Err(err) = std::str::from_utf8(&bytes[i..])
+                && err.error_len().is_none()
+            {
+                bytes.truncate(i);
             }
             break;
         }
@@ -347,13 +347,13 @@ impl ToolSet for Server {
             .map_err(|e| ResourceError::InvalidParams(format!("{e:#}")))?;
         crate::storage::run_dir(&project, run_id)
             .map_err(|e| ResourceError::InvalidParams(format!("{e:#}")))?;
-        if let Some(owner) = self.runs.project_of(run_id) {
-            if owner != project {
-                return Err(ResourceError::InvalidParams(format!(
-                    "Run {run_id} belongs to project {}",
-                    owner.display()
-                )));
-            }
+        if let Some(owner) = self.runs.project_of(run_id)
+            && owner != project
+        {
+            return Err(ResourceError::InvalidParams(format!(
+                "Run {run_id} belongs to project {}",
+                owner.display()
+            )));
         }
         let text = match kind.filename() {
             Some(name) => {
@@ -749,10 +749,10 @@ fn handle<T: ToolSet, W: Write + Send + 'static>(
     let (id, method, params) = match incoming(message) {
         Err(response) => return response,
         Ok(Incoming::Notification { method, params }) => {
-            if method == "notifications/cancelled" {
-                if let Some(request_id) = params.get("requestId") {
-                    inflight.cancel(request_id);
-                }
+            if method == "notifications/cancelled"
+                && let Some(request_id) = params.get("requestId")
+            {
+                inflight.cancel(request_id);
             }
             return None;
         }
@@ -806,11 +806,11 @@ fn handle<T: ToolSet, W: Write + Send + 'static>(
                         let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
                         let mut step = 0u64;
                         let mut progress = |snapshot: &Value| {
-                            if let Some(token) = &progress_token {
-                                if !cancel.load(Ordering::Relaxed) {
-                                    step += 1;
-                                    send(&output, &progress_notification(token, step, snapshot));
-                                }
+                            if let Some(token) = &progress_token
+                                && !cancel.load(Ordering::Relaxed)
+                            {
+                                step += 1;
+                                send(&output, &progress_notification(token, step, snapshot));
                             }
                         };
                         let result = server.call(name, &arguments, Some(&cancel), &mut progress);

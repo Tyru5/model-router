@@ -735,11 +735,11 @@ pub fn append_metrics(path: &Path, records: &[MetricRecord]) -> Result<()> {
     let _guard = metrics_write_lock()
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .with_context(|| format!("Create directory for {}", path.display()))?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("Create directory for {}", path.display()))?;
     }
     let mut file = OpenOptions::new()
         .create(true)
@@ -905,7 +905,7 @@ pub fn collect_run_metrics(
                 let Some(state) = run.stages.get(idx) else {
                     continue;
                 };
-                let (harness, attempt_opt) = if let Some(cand_id) = rec.candidate.as_deref() {
+                let (candidate, attempt_opt) = if let Some(cand_id) = rec.candidate.as_deref() {
                     let cand = state
                         .fan_out
                         .as_ref()
@@ -916,7 +916,7 @@ pub fn collect_run_metrics(
                                 .attempt
                                 .and_then(|n| c.attempts.iter().find(|a| a.number == n))
                                 .or_else(|| c.attempts.last());
-                            (c.harness.clone(), att)
+                            (Some(c), att)
                         }
                         None => continue,
                     }
@@ -925,7 +925,7 @@ pub fn collect_run_metrics(
                         .attempt
                         .and_then(|n| state.attempts.iter().find(|a| a.number == n))
                         .or_else(|| state.attempts.last());
-                    (stage.harness.clone(), att)
+                    (None, att)
                 };
                 let pricing_ref = pricing.get_or_insert_with(|| cost::Pricing::load(&run.project));
                 let mut item = base("attempt_end", rec.at, rec.to.as_str());
@@ -933,7 +933,7 @@ pub fn collect_run_metrics(
                 item.stage_name = Some(stage.name.clone());
                 item.attempt = rec.attempt.or_else(|| attempt_opt.map(|a| a.number));
                 item.candidate = rec.candidate.clone();
-                item.harness = Some(harness);
+                item.harness = Some(candidate.map_or(&stage.harness, |c| &c.harness).clone());
                 item.role = Some(stage.role.label().into());
                 if let Some(att) = attempt_opt {
                     item.model = Some(att.model.clone());
@@ -941,7 +941,10 @@ pub fn collect_run_metrics(
                     let ended = att.finished_at.unwrap_or(rec.at);
                     item.duration_ms = Some((ended - att.started_at).num_milliseconds().max(0));
                     item.exit_code = att.exit_code;
-                    let estimate = cost::attempt_estimate(run, idx, att, pricing_ref);
+                    let estimate = match candidate {
+                        Some(c) => cost::candidate_estimate(run, idx, c, att, pricing_ref),
+                        None => cost::attempt_estimate(run, idx, att, pricing_ref),
+                    };
                     if let Some(usage) = att.usage {
                         item.tokens = Some(estimate.tokens);
                         item.input_tokens = usage.input_tokens;

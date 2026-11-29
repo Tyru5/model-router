@@ -81,6 +81,13 @@ pub fn drive(run: &mut Run, cancel: &AtomicBool, mut emit: impl FnMut(Event)) ->
     run.check_revision()?;
     stop_orphans(run, &mut emit)?;
     crate::trust::authorize_run(run)?;
+    if !run.worktree
+        && run.status == Status::Pending
+        && run.baseline.is_none()
+        && run.stages.iter().all(|stage| stage.attempts.is_empty())
+    {
+        run.baseline = snapshot::tree(&run.workspace, &run.directory);
+    }
     if run.graph() {
         return drive_graph(run, cancel, &mut emit);
     }
@@ -874,12 +881,13 @@ mod tests {
         let summary = run.directory.join("summary.json");
         let cancel = AtomicBool::new(false);
         let result = drive(&mut run, &cancel, |event| {
-            if let Event::Output(text) = event {
-                if text.contains("attempt 1") && summary.is_file() {
-                    fs::remove_file(&summary).unwrap();
-                    fs::create_dir(&summary).unwrap();
-                    fs::write(summary.join("blocker"), "").unwrap();
-                }
+            if let Event::Output(text) = event
+                && text.contains("attempt 1")
+                && summary.is_file()
+            {
+                fs::remove_file(&summary).unwrap();
+                fs::create_dir(&summary).unwrap();
+                fs::write(summary.join("blocker"), "").unwrap();
             }
         });
         assert!(result.is_err(), "saving the finished attempt must fail");

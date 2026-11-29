@@ -102,10 +102,10 @@ pub(super) struct Loaded {
 pub(super) fn cached_report(slot: &RunSlot) -> std::rc::Rc<RunReport> {
     let run = &slot.run;
     let mut cache = slot.cache.borrow_mut();
-    if let Some((cached, report)) = &cache.report {
-        if cached.matches(run) {
-            return report.clone();
-        }
+    if let Some((cached, report)) = &cache.report
+        && cached.matches(run)
+    {
+        return report.clone();
     }
     let report = std::rc::Rc::new(report::build(run));
     cache.report = Some((ReportKey::from_run(run), report.clone()));

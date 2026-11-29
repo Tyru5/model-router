@@ -13,14 +13,14 @@ just lint            # cargo fmt --check; clippy --all-targets -D warnings
 just test            # cargo test --locked
 just smoke           # build, then every PTY smoke test
 just smoke detach    # one smoke test (scripts/smoke_detach.py)
-cargo +1.85 check --all-targets --locked   # MSRV, as CI runs it
+cargo +1.88 check --all-targets --locked   # MSRV, as CI runs it
 cargo run -- --config examples/demo.toml   # offline demo with a mock harness
 ```
 
 CI sets `RUSTFLAGS=-D warnings`, so any warning fails the build. Always pass
 `--locked`; `Cargo.lock` is tracked. The crate is edition 2024 with
-`rust-version = "1.85"`. Language or std features stabilized after 1.85 (let
-chains, for example) pass on stable and fail the MSRV job.
+`rust-version = "1.88"`. Language or std features stabilized later can pass
+on stable and fail the MSRV job.
 
 Smoke tests need Python 3 and `uv`. Before finishing a TUI change, run the
 smoke scripts that cover it (`scripts/smoke_*.py`).

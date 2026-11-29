@@ -521,6 +521,16 @@ fn worktree_is_isolated_and_original_checkout_is_not_changed() {
     );
     let before = run_git(&["rev-parse", "HEAD"]);
     let path = storage::create_worktree(dir.path(), "fixture-run", true).unwrap();
+    let lock = storage::lock(&storage::workspace_lock_path(dir.path()).unwrap()).unwrap();
+    let sibling = dir.path().join("nested");
+    fs::create_dir(&sibling).unwrap();
+    assert!(storage::is_locked(
+        &storage::workspace_lock_path(&sibling).unwrap()
+    ));
+    assert!(!storage::is_locked(
+        &storage::workspace_lock_path(&path).unwrap()
+    ));
+    drop(lock);
     fs::write(path.join("tracked.txt"), "changed in worktree").unwrap();
     assert_eq!(
         fs::read_to_string(dir.path().join("tracked.txt")).unwrap(),
@@ -1146,10 +1156,10 @@ else:
     };
     let started = Instant::now();
     let child: serde_json::Value = loop {
-        if let Ok(bytes) = fs::read(&marker) {
-            if let Ok(child) = serde_json::from_slice(&bytes) {
-                break child;
-            }
+        if let Ok(bytes) = fs::read(&marker)
+            && let Ok(child) = serde_json::from_slice(&bytes)
+        {
+            break child;
         }
         assert!(
             started.elapsed() < Duration::from_secs(10),
@@ -1311,10 +1321,10 @@ fn errors_outside_an_attempt_leave_finished_attempts_alone() {
     let (_dir, _, mut run) = fixture(vec![stage("implementation", Role::Implementation), review]);
     let cancel = AtomicBool::new(false);
     let action = engine::drive(&mut run, &cancel, |event| {
-        if let engine::Event::State(state) = event {
-            if state.repair_passes == 1 {
-                cancel.store(true, Ordering::Relaxed);
-            }
+        if let engine::Event::State(state) = event
+            && state.repair_passes == 1
+        {
+            cancel.store(true, Ordering::Relaxed);
         }
     })
     .unwrap();

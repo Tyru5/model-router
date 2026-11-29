@@ -177,10 +177,11 @@ pub(super) fn unproven_in_checkout(project: &Path, except: Option<&str>) -> Vec<
                 continue;
             }
         }
-        if let Ok(run) = load(project, &id) {
-            if !run.worktree && !run.retained_groups.is_empty() {
-                lines.extend(unproven(&run.id, &run.retained_groups));
-            }
+        if let Ok(run) = load(project, &id)
+            && !run.worktree
+            && !run.retained_groups.is_empty()
+        {
+            lines.extend(unproven(&run.id, &run.retained_groups));
         }
     }
     lines
@@ -204,11 +205,11 @@ pub fn release_groups(run: &mut Run) -> Result<Vec<process::Group>> {
     let _lock = storage::lock_wait(&run.directory.join("run.lock"), LOCK_WAIT)?;
     run.check_revision()?;
     let released = std::mem::take(&mut run.retained_groups);
-    if !released.is_empty() {
-        if let Err(err) = run.persist() {
-            run.retained_groups = released;
-            return Err(err);
-        }
+    if !released.is_empty()
+        && let Err(err) = run.persist()
+    {
+        run.retained_groups = released;
+        return Err(err);
     }
     Ok(released)
 }

@@ -510,10 +510,11 @@ impl App {
     /// Cached by `(project, metadata)` so UI redraws do not reread the file.
     pub(super) fn can_test_harnesses(&self) -> bool {
         let stamp = script_stamp(&self.project);
-        if let Some(cache) = self.harnesses.script_cache.borrow().as_ref() {
-            if cache.project == self.project && cache.stamp == stamp {
-                return cache.verified;
-            }
+        if let Some(cache) = self.harnesses.script_cache.borrow().as_ref()
+            && cache.project == self.project
+            && cache.stamp == stamp
+        {
+            return cache.verified;
         }
         let verified = stamp.is_some() && verify_test_script(&self.project);
         *self.harnesses.script_cache.borrow_mut() = Some(ScriptCache {

@@ -867,7 +867,7 @@ fn parse_fan_out(text: &str) -> Result<Option<FanOut>> {
 }
 
 fn duration(seconds: u64) -> String {
-    if seconds % 60 == 0 {
+    if seconds.is_multiple_of(60) {
         format!("{} min", seconds / 60)
     } else {
         format!("{seconds}s")

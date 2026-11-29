@@ -88,10 +88,10 @@ impl DelegatedTasksView {
         self.live = live;
         let selected_id = self.current().map(|item| item.task.id.clone());
         self.tasks = collect_tasks(run);
-        if let Some(id) = selected_id {
-            if let Some(pos) = self.tasks.iter().position(|item| item.task.id == id) {
-                self.selected = pos;
-            }
+        if let Some(id) = selected_id
+            && let Some(pos) = self.tasks.iter().position(|item| item.task.id == id)
+        {
+            self.selected = pos;
         }
         self.selected = self.selected.min(self.tasks.len().saturating_sub(1));
         self.list_state.select(if self.tasks.is_empty() {
@@ -325,24 +325,23 @@ fn files_dir(task: &TaskState, workspace: &Path) -> PathBuf {
 /// Tasks from the current stage's latest attempt, or across all stages if the
 /// current stage has no delegated tasks (e.g. completed runs).
 pub(super) fn collect_tasks(run: &Run) -> Vec<TaskItem> {
-    if let Some(state) = run.stages.get(run.cursor) {
-        if let Some(attempt) = state.attempts.last() {
-            if !attempt.tasks.is_empty() {
-                let stage_name = run
-                    .workflow
-                    .stages
-                    .get(run.cursor)
-                    .map_or_else(String::new, |s| s.name.clone());
-                return attempt
-                    .tasks
-                    .iter()
-                    .map(|task| TaskItem {
-                        stage_name: stage_name.clone(),
-                        task: task.clone(),
-                    })
-                    .collect();
-            }
-        }
+    if let Some(state) = run.stages.get(run.cursor)
+        && let Some(attempt) = state.attempts.last()
+        && !attempt.tasks.is_empty()
+    {
+        let stage_name = run
+            .workflow
+            .stages
+            .get(run.cursor)
+            .map_or_else(String::new, |s| s.name.clone());
+        return attempt
+            .tasks
+            .iter()
+            .map(|task| TaskItem {
+                stage_name: stage_name.clone(),
+                task: task.clone(),
+            })
+            .collect();
     }
     let mut items = vec![];
     for (state, stage) in run.stages.iter().zip(&run.workflow.stages) {

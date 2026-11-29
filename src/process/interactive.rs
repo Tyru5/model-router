@@ -736,14 +736,13 @@ impl NativeModes {
             &mut self.primary
         };
         drawing.process(csi);
-        if let Some(params) = csi.strip_prefix(b"?") {
-            if matches!(params.last(), Some(b'h' | b'l'))
-                && params[..params.len() - 1]
-                    .split(|b| *b == b';')
-                    .any(|p| p == b"1004")
-            {
-                self.focus = params.last() == Some(&b'h');
-            }
+        if let Some(params) = csi.strip_prefix(b"?")
+            && matches!(params.last(), Some(b'h' | b'l'))
+            && params[..params.len() - 1]
+                .split(|b| *b == b';')
+                .any(|p| p == b"1004")
+        {
+            self.focus = params.last() == Some(&b'h');
         }
         if let Some(style) = csi.strip_suffix(b" q") {
             self.cursor_style = number(style, 0).min(6);
@@ -810,22 +809,22 @@ pub(super) struct DrawingModes {
 
 impl DrawingModes {
     pub(super) fn process(&mut self, csi: &[u8]) {
-        if let Some(params) = csi.strip_suffix(b"r") {
-            if params.iter().all(|b| b.is_ascii_digit() || *b == b';') {
-                let mut params = params.split(|b| *b == b';');
-                self.top = number(params.next().unwrap_or_default(), 1).max(1);
-                self.bottom = number(params.next().unwrap_or_default(), 0);
-            }
+        if let Some(params) = csi.strip_suffix(b"r")
+            && params.iter().all(|b| b.is_ascii_digit() || *b == b';')
+        {
+            let mut params = params.split(|b| *b == b';');
+            self.top = number(params.next().unwrap_or_default(), 1).max(1);
+            self.bottom = number(params.next().unwrap_or_default(), 0);
         }
-        if let Some(params) = csi.strip_prefix(b"?") {
-            if matches!(params.last(), Some(b'h' | b'l')) {
-                let enabled = params.last() == Some(&b'h');
-                for param in params[..params.len() - 1].split(|b| *b == b';') {
-                    match param {
-                        b"6" => self.origin = enabled,
-                        b"7" => self.no_wrap = !enabled,
-                        _ => {}
-                    }
+        if let Some(params) = csi.strip_prefix(b"?")
+            && matches!(params.last(), Some(b'h' | b'l'))
+        {
+            let enabled = params.last() == Some(&b'h');
+            for param in params[..params.len() - 1].split(|b| *b == b';') {
+                match param {
+                    b"6" => self.origin = enabled,
+                    b"7" => self.no_wrap = !enabled,
+                    _ => {}
                 }
             }
         }

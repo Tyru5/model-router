@@ -1146,13 +1146,13 @@ pub fn auth_hint_with(
             signals.push(var.to_owned());
         }
     }
-    if harness == "codex" {
-        if let Some(codex_home) = env_path("CODEX_HOME") {
-            if codex_home.join("auth.json").exists() {
-                signals.push("$CODEX_HOME/auth.json".into());
-            } else if codex_home.join("config.toml").exists() {
-                signals.push("$CODEX_HOME/config.toml".into());
-            }
+    if harness == "codex"
+        && let Some(codex_home) = env_path("CODEX_HOME")
+    {
+        if codex_home.join("auth.json").exists() {
+            signals.push("$CODEX_HOME/auth.json".into());
+        } else if codex_home.join("config.toml").exists() {
+            signals.push("$CODEX_HOME/config.toml".into());
         }
     }
     if let Some(home) = home {

@@ -359,23 +359,22 @@ fn validate(value: &Value, schema: &Value, path: &str, closed: bool, errors: &mu
             return;
         }
     }
-    if let Some(options) = schema.get("enum").and_then(Value::as_array) {
-        if !options.contains(value) {
-            let options: Vec<String> = options.iter().map(Value::to_string).collect();
-            let shown = storage::clean_terminal(&storage::truncate(&value.to_string(), 200));
-            errors.push(format!(
-                "{at} is {shown}; expected one of {}",
-                options.join(", ")
-            ));
-        }
+    if let Some(options) = schema.get("enum").and_then(Value::as_array)
+        && !options.contains(value)
+    {
+        let options: Vec<String> = options.iter().map(Value::to_string).collect();
+        let shown = storage::clean_terminal(&storage::truncate(&value.to_string(), 200));
+        errors.push(format!(
+            "{at} is {shown}; expected one of {}",
+            options.join(", ")
+        ));
     }
     if let (Some(min), Some(text)) = (
         schema.get("minLength").and_then(Value::as_u64),
         value.as_str(),
-    ) {
-        if (text.trim().chars().count() as u64) < min {
-            errors.push(format!("{at} is empty"));
-        }
+    ) && (text.trim().chars().count() as u64) < min
+    {
+        errors.push(format!("{at} is empty"));
     }
     let child = |key: &str| {
         if path.is_empty() {
@@ -665,11 +664,10 @@ fn try_handoff_candidate(
 /// text, marked unstructured.
 pub fn resolve(sources: Sources<'_>, role: Role) -> Result<(Handoff, HandoffSource)> {
     let mut rejected = vec![];
-    if let Some(json) = sources.native {
-        if let Some(found) = try_handoff_candidate(json, HandoffSource::Native, role, &mut rejected)
-        {
-            return Ok(found);
-        }
+    if let Some(json) = sources.native
+        && let Some(found) = try_handoff_candidate(json, HandoffSource::Native, role, &mut rejected)
+    {
+        return Ok(found);
     }
     let cleaned_file = sources.file.map(storage::clean_terminal);
     if let Some(file_text) = cleaned_file.as_deref() {

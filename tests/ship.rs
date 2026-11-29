@@ -430,6 +430,32 @@ fn files_changed_before_and_during_the_run_block_unless_included() {
 }
 
 #[test]
+fn apply_refuses_different_content_at_the_same_planned_path() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let options = ship::Options {
+        secret_scan: false,
+        ..Default::default()
+    };
+    let path = fx.dir().join("src/new.txt");
+    fs::write(&path, "one line before approval\n").unwrap();
+    let (plan, dir) = ship::plan_completed(&run, &options).unwrap();
+    fs::write(path, "one line after approval\n").unwrap();
+    let outcome = ship::apply(&plan, &dir, |_| {});
+    assert!(
+        outcome
+            .error
+            .unwrap()
+            .contains("changed after the ship preview")
+    );
+    assert_eq!(git(fx.dir(), &["rev-parse", "HEAD"]), plan.head);
+    assert_ne!(ship::plan(&run, &options).unwrap().digest(), plan.digest());
+}
+
+#[test]
 fn a_changed_plan_needs_confirming_again() {
     let Some(fx) = fixture(two_writers(), Some(ship::Options::default())) else {
         return;

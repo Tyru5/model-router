@@ -435,16 +435,7 @@ pub fn usage_total(run: &Run) -> UsageTotal {
 pub fn usage_total_with(run: &Run, pricing: &Pricing) -> UsageTotal {
     let mut sum = UsageTotal::default();
     for (index, state) in run.stages.iter().enumerate() {
-        let (provider, billing) = cost::stage_estimate_params(run, index);
-        let candidates = state.candidate_attempts().map(|(_, a)| a);
-        for attempt in state.attempts.iter().chain(candidates) {
-            let estimate = cost::estimate_with_billing(
-                attempt.usage.as_ref(),
-                &attempt.model,
-                provider,
-                billing,
-                pricing,
-            );
+        for (_, attempt, estimate) in cost::priced_attempts(run, index, pricing) {
             sum.attempts += 1;
             sum.cost.add(&estimate);
             if let Some(usage) = attempt.usage {
@@ -508,7 +499,12 @@ pub fn build_with(run: &Run, pricing: &Pricing) -> RunReport {
                 .collect(),
         );
         // The current round's candidates first: `FanOutReport` slices them.
-        candidate_estimates.push(state.candidate_attempts().map(|(_, a)| est(a)).collect());
+        candidate_estimates.push(
+            state
+                .candidate_attempts()
+                .map(|(c, a)| cost::candidate_estimate(run, index, c, a, pricing))
+                .collect(),
+        );
     }
     // Only an unfinished attempt reads the clock.
     let now = Utc::now();
@@ -1225,10 +1221,10 @@ pub fn render(report: &RunReport, changes: Option<&Changes>) -> String {
                 cost_text(&stage.usage.cost, &stage.budget)
             );
         }
-        if stage.attempts > 0 {
-            if let Some(source) = stage.handoff_source {
-                let _ = write!(text, " · handoff: {}", source.label());
-            }
+        if stage.attempts > 0
+            && let Some(source) = stage.handoff_source
+        {
+            let _ = write!(text, " · handoff: {}", source.label());
         }
         text.push('\n');
         if let Some(fan) = &stage.fan_out {

@@ -382,10 +382,10 @@ else:
     let mut run = Run::create(dir.path(), &settings, &wf, "cancel repair".into(), false).unwrap();
     let cancel = AtomicBool::new(false);
     let action = engine::drive(&mut run, &cancel, |event| {
-        if let Event::Output(text) = event {
-            if text.contains("repair-running") {
-                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-            }
+        if let Event::Output(text) = event
+            && text.contains("repair-running")
+        {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         }
     })
     .unwrap();

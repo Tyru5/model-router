@@ -744,23 +744,22 @@ impl Workflow {
             return;
         }
         let mut stage = crate::presets::stage("summary").build();
-        if crate::adapters::executable(&stage.harness).is_none() {
-            if let Some(first) = self.stages.iter().find(|s| s.enabled) {
-                if first.harness != stage.harness {
-                    stage.harness = first.harness.clone();
-                    stage.model.clear();
-                    stage.effort.clear();
-                    stage.harness_settings.clear();
-                    if let Some((key, value)) =
-                        crate::harness::get(&stage.harness).and_then(|spec| spec.read_only)
-                    {
-                        stage
-                            .harness_settings
-                            .insert(key.to_owned(), value.to_owned());
-                    } else if self.sandbox_default.resolve(Role::Summary) != Sandbox::ReadOnly {
-                        stage.sandbox = Some(Sandbox::ReadOnly);
-                    }
-                }
+        if crate::adapters::executable(&stage.harness).is_none()
+            && let Some(first) = self.stages.iter().find(|s| s.enabled)
+            && first.harness != stage.harness
+        {
+            stage.harness = first.harness.clone();
+            stage.model.clear();
+            stage.effort.clear();
+            stage.harness_settings.clear();
+            if let Some((key, value)) =
+                crate::harness::get(&stage.harness).and_then(|spec| spec.read_only)
+            {
+                stage
+                    .harness_settings
+                    .insert(key.to_owned(), value.to_owned());
+            } else if self.sandbox_default.resolve(Role::Summary) != Sandbox::ReadOnly {
+                stage.sandbox = Some(Sandbox::ReadOnly);
             }
         }
         let base = stage.id.clone();
@@ -1752,16 +1751,17 @@ impl Settings {
         let mut warnings = vec![];
         for workflow in &self.workflows {
             for stage in workflow.stages.iter().filter(|s| s.enabled) {
-                if let Some(levels) = crate::catalog::known_efforts(&stage.harness) {
-                    if !stage.effort.is_empty() && !levels.contains(&stage.effort.as_str()) {
-                        warnings.push(format!(
-                            "Stage {} effort {:?} is not a documented {} level ({}).",
-                            stage.id,
-                            stage.effort,
-                            stage.harness,
-                            levels.join(", ")
-                        ));
-                    }
+                if let Some(levels) = crate::catalog::known_efforts(&stage.harness)
+                    && !stage.effort.is_empty()
+                    && !levels.contains(&stage.effort.as_str())
+                {
+                    warnings.push(format!(
+                        "Stage {} effort {:?} is not a documented {} level ({}).",
+                        stage.id,
+                        stage.effort,
+                        stage.harness,
+                        levels.join(", ")
+                    ));
                 }
             }
         }
@@ -1943,12 +1943,12 @@ pub fn load_config(project: &Path, explicit: Option<&Path>) -> Result<Loaded> {
         }
         _ => Settings::default(),
     };
-    if origin == Origin::Project {
-        if let Some(global_text) = read_config_file(&global, false)? {
-            let global_settings =
-                parse(&global_text).with_context(|| format!("Parse {}", global.display()))?;
-            layer_global(&mut settings, global_settings);
-        }
+    if origin == Origin::Project
+        && let Some(global_text) = read_config_file(&global, false)?
+    {
+        let global_settings =
+            parse(&global_text).with_context(|| format!("Parse {}", global.display()))?;
+        layer_global(&mut settings, global_settings);
     }
     settings.explicit_config = explicit.map(Path::to_path_buf);
     settings.validate()?;

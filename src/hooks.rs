@@ -294,11 +294,11 @@ pub fn run(
         if run_result.cancelled {
             break;
         }
-        if let Some(message) = failed_message {
-            if abort_on_failure {
-                run_result.failed = Some(message);
-                break;
-            }
+        if let Some(message) = failed_message
+            && abort_on_failure
+        {
+            run_result.failed = Some(message);
+            break;
         }
     }
 

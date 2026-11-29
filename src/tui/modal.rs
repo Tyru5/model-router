@@ -1667,15 +1667,16 @@ pub(super) fn draw_modal(
             );
         }
     }
-    if let Some(hint) = modal.active_input().and_then(|field| field.mode_hint()) {
-        if rect.width > 4 && rect.height > 0 {
-            frame.render_widget(
-                Paragraph::new(format!(" {hint} "))
-                    .style(Style::default().fg(palette.accent).bg(palette.panel))
-                    .centered(),
-                ratatui::layout::Rect::new(rect.x + 2, rect.bottom() - 1, rect.width - 4, 1),
-            );
-        }
+    if let Some(hint) = modal.active_input().and_then(|field| field.mode_hint())
+        && rect.width > 4
+        && rect.height > 0
+    {
+        frame.render_widget(
+            Paragraph::new(format!(" {hint} "))
+                .style(Style::default().fg(palette.accent).bg(palette.panel))
+                .centered(),
+            ratatui::layout::Rect::new(rect.x + 2, rect.bottom() - 1, rect.width - 4, 1),
+        );
     }
 }
 

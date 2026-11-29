@@ -97,7 +97,6 @@ fn report_lists_files_a_stage_wrote_in_a_git_workspace() {
         return;
     }
     // A change made before the run starts is not attributed to it.
-    fs::write(dir.path().join("tracked.txt"), "edited by the user\n").unwrap();
     settings.save(&dir.path().join("config.toml")).unwrap();
     let mut run = Run::create(
         dir.path(),
@@ -107,7 +106,8 @@ fn report_lists_files_a_stage_wrote_in_a_git_workspace() {
         false,
     )
     .unwrap();
-    assert!(run.baseline.is_some());
+    // Another writer finishes while the in-place run is queued.
+    fs::write(dir.path().join("tracked.txt"), "edited by the user\n").unwrap();
     assert_eq!(drive(&mut run), Action::Complete);
     let attempt = &run.stages[0].attempts[0];
     assert!(attempt.tree_before.is_some());

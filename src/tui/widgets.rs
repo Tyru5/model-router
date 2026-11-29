@@ -309,10 +309,10 @@ pub(super) fn stage_strip(
 /// columns; wide characters (CJK, emoji) take two.
 pub(super) fn short_path(path: &std::path::Path, width: usize) -> String {
     let mut text = path.display().to_string();
-    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
-        if let Ok(rest) = path.strip_prefix(&home) {
-            text = format!("~/{}", rest.display());
-        }
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty())
+        && let Ok(rest) = path.strip_prefix(&home)
+    {
+        text = format!("~/{}", rest.display());
     }
     let text = storage::clean_terminal(&text);
     if text.width() <= width {

@@ -23,8 +23,8 @@ use std::{
 pub const MIN_SAMPLES: usize = 5;
 /// How much higher a suggestion's clean-success rate must be.
 pub const MIN_GAIN: f64 = 0.15;
-// 2: samples record router-check verification and known cost.
-const CACHE_VERSION: u32 = 2;
+// 3: attribute repairs to engine decisions and reviews to graph ancestors.
+const CACHE_VERSION: u32 = 3;
 
 /// One stage of one saved run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,56 +77,40 @@ pub fn samples(run: &Run) -> Vec<Sample> {
 /// Like `samples`, reusing an already-loaded `Pricing` table.
 pub fn samples_with(run: &Run, pricing: &crate::cost::Pricing) -> Vec<Sample> {
     let stages = &run.workflow.stages;
-    // Every attempt in start order: a completed review followed by an
-    // earlier stage's attempt sent work back for repair.
-    let mut timeline: Vec<(usize, &engine::Attempt)> = run
-        .stages
-        .iter()
-        .enumerate()
-        .flat_map(|(index, state)| state.attempts.iter().map(move |a| (index, a)))
-        .collect();
-    timeline.sort_by_key(|(_, a)| a.started_at);
+    let order = run.order();
     let mut caused = vec![0u32; stages.len()];
     let mut requested = vec![0u32; stages.len()];
     // (stage, attempt number) of review attempts that requested a repair.
     let mut repairing = vec![];
-    for pair in timeline.windows(2) {
-        let ((review, attempt), (next, _)) = (pair[0], pair[1]);
-        if stages[review].role == Role::Review
-            && attempt.status == Status::Complete
-            && next < review
-        {
-            requested[review] += 1;
-            caused[next] += 1;
+    for repair in &run.repairs {
+        if repair.review < stages.len() && repair.target < stages.len() {
+            requested[repair.review] += 1;
+            caused[repair.target] += 1;
+            repairing.push((repair.review, repair.attempt));
+        }
+    }
+    // Older runs recorded the total but not necessarily who requested a pass.
+    // Don't credit a first-pass success when the evidence is incomplete.
+    let attributed = repairing.len() == run.repair_passes as usize;
+    // A blocked review still requested changes even if it had no repair target.
+    // Fan-out judges select candidates instead of requesting repairs.
+    if run.status == Status::Blocked
+        && run.review_failures().is_some()
+        && crate::graph::judged_by(&run.workflow, run.cursor).is_none()
+    {
+        let review = run.cursor;
+        requested[review] += 1;
+        if let Some(target) = run.repair_target(review) {
+            caused[target] += 1;
+        }
+        if let Some(attempt) = run.stages[review].attempts.last() {
             repairing.push((review, attempt.number));
         }
     }
-    // A review the repair limit stopped still requested one.
-    if run.status == Status::Blocked && run.cursor < stages.len() {
-        let review = run.cursor;
-        let requests = run.stages[review]
-            .handoff
-            .as_ref()
-            .is_some_and(crate::handoff::Handoff::requires_repair);
-        if stages[review].role == Role::Review && requests {
-            requested[review] += 1;
-            let target = stages[..review].iter().rposition(|s| {
-                s.enabled
-                    && s.role == Role::Implementation
-                    && (stages[review].repair_target.is_empty()
-                        || s.id == stages[review].repair_target)
-            });
-            if let Some(target) = target {
-                caused[target] += 1;
-            }
-            if let Some(attempt) = run.stages[review].attempts.last() {
-                repairing.push((review, attempt.number));
-            }
-        }
-    }
     let reviewed = |index: usize| {
-        (index + 1..stages.len()).any(|i| {
-            stages[i].role == Role::Review
+        (0..stages.len()).any(|i| {
+            order.precedes(index, i)
+                && stages[i].role == Role::Review
                 && (requested[i] > 0 || run.stages[i].status == Status::Complete)
         })
     };
@@ -202,6 +186,7 @@ pub fn samples_with(run: &Run, pricing: &crate::cost::Pricing) -> Vec<Sample> {
             })
             .sum::<Option<f64>>();
         let first_pass = match stage.role {
+            Role::Review | Role::Implementation if !attributed => None,
             Role::Review => state.attempts.first().map(|first| {
                 first.status == Status::Complete && !repairing.contains(&(index, first.number))
             }),

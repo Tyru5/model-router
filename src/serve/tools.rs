@@ -959,10 +959,10 @@ fn get_handoffs(server: &Server, a: HandoffsArgs) -> Result<Value> {
     };
     let inspection = engine::inspect_handoffs(&run, stage_id.as_deref())?;
     let mut value = serde_json::to_value(&inspection)?;
-    if !a.include_prompt {
-        if let Some(obj) = value.as_object_mut() {
-            obj.remove("prompt");
-        }
+    if !a.include_prompt
+        && let Some(obj) = value.as_object_mut()
+    {
+        obj.remove("prompt");
     }
     value["run_id"] = json!(run.id);
     value["budget_total"] = json!(inspection.budget_bytes);

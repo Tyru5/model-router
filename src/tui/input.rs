@@ -2,7 +2,7 @@
 use crossterm::event::{KeyCode as Key, KeyEvent, KeyModifiers as Mods};
 use ratatui::{buffer::Buffer, layout::Rect, widgets::Widget};
 use std::ops::{Deref, DerefMut};
-use tui_textarea::{CursorMove, TextArea};
+use tui_textarea::{CursorMove, DataCursor, TextArea};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Default)]
@@ -97,7 +97,7 @@ impl InputField<'_> {
 
     /// Normal mode rests on a whole character, not the insertion point after it.
     fn clamp_normal(&mut self) {
-        let (row, col) = self.text.cursor();
+        let DataCursor(row, col) = self.text.cursor();
         let col = self
             .boundaries()
             .into_iter()
@@ -108,7 +108,7 @@ impl InputField<'_> {
     }
 
     fn first_nonblank(&mut self) {
-        let (row, _) = self.text.cursor();
+        let DataCursor(row, _) = self.text.cursor();
         let col = self.text.lines()[row]
             .chars()
             .position(|c| !c.is_whitespace())
@@ -132,7 +132,7 @@ impl InputField<'_> {
             }
             self.text.cancel_selection();
             self.normal = true;
-            let (row, col) = self.text.cursor();
+            let DataCursor(row, col) = self.text.cursor();
             let previous = self
                 .boundaries()
                 .into_iter()
@@ -152,7 +152,7 @@ impl InputField<'_> {
         {
             return false;
         }
-        let (row, col) = self.text.cursor();
+        let DataCursor(row, col) = self.text.cursor();
         match key.code {
             Key::Char('h') => {
                 let previous = self

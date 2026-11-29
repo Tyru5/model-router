@@ -493,11 +493,11 @@ impl App {
                 self.repo.reading = false;
                 self.repo.checked = Some(std::time::Instant::now());
                 // Read periodically; only a change needs a frame.
-                if let Ok(info) = result {
-                    if info != self.repo.info {
-                        self.repo.info = info;
-                        self.ui.redraw = true;
-                    }
+                if let Ok(info) = result
+                    && info != self.repo.info
+                {
+                    self.repo.info = info;
+                    self.ui.redraw = true;
                 }
             }
             // Esc closed the wait and went back to the browser.
@@ -524,12 +524,12 @@ impl App {
             }
             Msg::Imported { ticket, result } => {
                 for dialog in &mut self.ui.dialogs {
-                    if let Modal::Import(importer) = dialog {
-                        if importer.import_waits_for(ticket) {
-                            importer.imported(ticket, result);
-                            self.ui.redraw = true;
-                            break;
-                        }
+                    if let Modal::Import(importer) = dialog
+                        && importer.import_waits_for(ticket)
+                    {
+                        importer.imported(ticket, result);
+                        self.ui.redraw = true;
+                        break;
                     }
                 }
             }

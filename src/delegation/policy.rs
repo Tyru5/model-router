@@ -214,17 +214,16 @@ pub fn exceeds(child: &Ceiling, parent: &Ceiling) -> Option<String> {
         return Some("it would run unsandboxed under a sandboxed parent".into());
     }
     // An unsandboxed parent can already write anywhere.
-    if parent.enforcement == Enforcement::Enforced {
-        if let Some(path) = child
+    if parent.enforcement == Enforcement::Enforced
+        && let Some(path) = child
             .writable
             .iter()
             .find(|c| !parent.writable.iter().any(|p| c.starts_with(p)))
-        {
-            return Some(format!(
-                "it could write {}, which its parent cannot",
-                path.display()
-            ));
-        }
+    {
+        return Some(format!(
+            "it could write {}, which its parent cannot",
+            path.display()
+        ));
     }
     None
 }

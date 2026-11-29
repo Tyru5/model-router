@@ -178,7 +178,7 @@ impl Registry {
             })
             .map(|(id, _)| format!("run {id}"))
             .or_else(|| {
-                let lock = storage::metadata_dir(project).ok()?.join("workspace.lock");
+                let lock = storage::workspace_lock_path(project).ok()?;
                 storage::is_locked(&lock).then(|| "another router process".to_owned())
             });
         let Some(holder) = holder else {

@@ -150,6 +150,9 @@ pub struct Plan {
     pub workspace: PathBuf,
     /// The commit the branch starts from.
     pub head: String,
+    /// Git tree approved for the commit. Older plans must be regenerated.
+    #[serde(default)]
+    pub tree: String,
     /// The checkout's branch, or "detached HEAD".
     pub from: String,
     pub branch: String,
@@ -622,12 +625,11 @@ fn exec_with(
             })
         });
         let output = child.wait_with_output()?;
-        if let Some(handle) = writer {
-            if let Ok(Err(err)) = handle.join() {
-                if output.status.success() {
-                    return Err(err.into());
-                }
-            }
+        if let Some(handle) = writer
+            && let Ok(Err(err)) = handle.join()
+            && output.status.success()
+        {
+            return Err(err.into());
         }
         Ok(output)
     })?;
@@ -895,7 +897,7 @@ pub fn plan(run: &Run, options: &Options) -> Result<Plan> {
         .filter(|p| p.action == PolicyAction::Block && !p.pattern.is_empty())
         .cloned()
         .collect();
-    if options.secret_scan || !options.secret_scanner.is_empty() || !block_policies.is_empty() {
+    let tree = {
         // The same private index the commit is built from, in a scratch
         // directory: the scans see exactly the planned files as they would
         // be committed now, not skipped files or the user's own index.
@@ -918,20 +920,21 @@ pub fn plan(run: &Run, options: &Options) -> Result<Plan> {
             &block_policies,
             ("", "refusing to ship"),
         )?;
-    }
+        tree
+    };
     // Edits since the run's last attempt are committed as they are now.
-    if let Ok(Some(now)) = snapshot::current_tree(dir) {
-        if now != end {
-            let later: Vec<_> = snapshot::changed_paths(dir, &end, &now)?
-                .into_iter()
-                .filter(|p| files.iter().any(|f| f.path == *p))
-                .collect();
-            if !later.is_empty() {
-                warnings.push(format!(
-                    "Changed again after the run; committed as they are now: {}",
-                    later.join(", ")
-                ));
-            }
+    if let Ok(Some(now)) = snapshot::current_tree(dir)
+        && now != end
+    {
+        let later: Vec<_> = snapshot::changed_paths(dir, &end, &now)?
+            .into_iter()
+            .filter(|p| files.iter().any(|f| f.path == *p))
+            .collect();
+        if !later.is_empty() {
+            warnings.push(format!(
+                "Changed again after the run; committed as they are now: {}",
+                later.join(", ")
+            ));
         }
     }
     let preexisting = before_paths.difference(&changed_paths).cloned().collect();
@@ -1010,6 +1013,7 @@ pub fn plan(run: &Run, options: &Options) -> Result<Plan> {
         run: run.id.clone(),
         workspace: dir.to_path_buf(),
         head,
+        tree,
         from,
         branch,
         files,
@@ -1040,12 +1044,10 @@ fn default_base(dir: &Path, remote: &str) -> Result<String> {
             "--symbolic-full-name",
             "@{upstream}",
         ],
-    ) {
-        if let Some(branch) = upstream.strip_prefix(&format!("{remote}/")) {
-            if !branch.is_empty() {
-                return Ok(branch.to_owned());
-            }
-        }
+    ) && let Some(branch) = upstream.strip_prefix(&format!("{remote}/"))
+        && !branch.is_empty()
+    {
+        return Ok(branch.to_owned());
     }
     let name = exec(
         "gh",
@@ -1212,12 +1214,11 @@ fn exec_sanitized_git(
             })
         });
         let output = child.wait_with_output()?;
-        if let Some(handle) = writer {
-            if let Ok(Err(err)) = handle.join() {
-                if output.status.success() {
-                    return Err(err.into());
-                }
-            }
+        if let Some(handle) = writer
+            && let Ok(Err(err)) = handle.join()
+            && output.status.success()
+        {
+            return Err(err.into());
         }
         Ok(output)
     })?;
@@ -1378,6 +1379,10 @@ fn apply_steps(
         &plan.block_policies,
         (" in staged changes", "refusing to commit"),
     )?;
+    ensure!(
+        tree == plan.tree,
+        "The planned files changed after the ship preview; plan again and confirm the new content"
+    );
     drop(index);
     let message = std::path::absolute(dir.join("commit-message.txt"))?;
     let message = message.to_str().context("Attempt path must be UTF-8")?;
@@ -1655,10 +1660,10 @@ fn run_ship_stage_hooks(
         },
         |text| emit(Event::Output(text)),
     )?;
-    if let Some(group) = &result.survivor {
-        if run.retained_groups.iter().all(|g| g.pgid != group.pgid) {
-            run.retained_groups.push(group.clone());
-        }
+    if let Some(group) = &result.survivor
+        && run.retained_groups.iter().all(|g| g.pgid != group.pgid)
+    {
+        run.retained_groups.push(group.clone());
     }
     Ok(result)
 }

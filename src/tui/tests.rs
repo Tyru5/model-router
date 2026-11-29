@@ -3825,6 +3825,7 @@ fn ad_hoc_ship_shows_preview_and_never_commits_without_confirmation() {
             .unwrap();
     // Simulate a completed run that modified a tracked file.
     let before = crate::snapshot::tree(project.path(), &run.directory).unwrap();
+    run.baseline = Some(before.clone());
     std::fs::write(project.path().join("hello.txt"), "updated\n").unwrap();
     let after = crate::snapshot::tree(project.path(), &run.directory).unwrap();
     run.stages[0].status = Status::Complete;

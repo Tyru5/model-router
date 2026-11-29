@@ -25,13 +25,13 @@ fn atomic_write_inner(path: &Path, data: &[u8], sync: bool) -> Result<()> {
     fs::create_dir_all(parent)?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     #[cfg(unix)]
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if meta.file_type().is_file() {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = temp
-                .as_file()
-                .set_permissions(fs::Permissions::from_mode(meta.permissions().mode()));
-        }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_file()
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = temp
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(meta.permissions().mode()));
     }
     temp.write_all(data)?;
     if sync {
@@ -40,19 +40,16 @@ fn atomic_write_inner(path: &Path, data: &[u8], sync: bool) -> Result<()> {
     temp.persist(path)
         .with_context(|| format!("Save {}", path.display()))?;
     #[cfg(unix)]
-    if sync {
-        if let Ok(dir) = File::open(parent) {
-            if let Err(error) = dir.sync_all() {
-                let unsupported = matches!(
-                    error.kind(),
-                    ErrorKind::InvalidInput
-                        | ErrorKind::PermissionDenied
-                        | ErrorKind::ReadOnlyFilesystem
-                ) || error.raw_os_error() == Some(libc::EBADF);
-                if !unsupported {
-                    return Err(error.into());
-                }
-            }
+    if sync
+        && let Ok(dir) = File::open(parent)
+        && let Err(error) = dir.sync_all()
+    {
+        let unsupported = matches!(
+            error.kind(),
+            ErrorKind::InvalidInput | ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+        ) || error.raw_os_error() == Some(libc::EBADF);
+        if !unsupported {
+            return Err(error.into());
         }
     }
     Ok(())
@@ -97,6 +94,12 @@ pub fn metadata_dir(project: &Path) -> Result<PathBuf> {
         file.write_all(b"*\n")?;
     }
     Ok(dir)
+}
+
+/// Snapshots cover the whole Git worktree even when `-C` names a subdirectory.
+pub fn workspace_lock_path(project: &Path) -> Result<PathBuf> {
+    let root = crate::snapshot::rev_parse_path(project, "--show-toplevel");
+    Ok(metadata_dir(root.as_deref().unwrap_or(project))?.join("workspace.lock"))
 }
 
 fn flock(file: &File, operation: libc::c_int) -> std::io::Result<()> {

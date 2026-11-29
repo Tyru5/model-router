@@ -309,13 +309,13 @@ pub fn remember_version(program: &str, line: Option<&str>) {
 /// overrides detection; otherwise the first line of `<program> --version`,
 /// detected once per process.
 pub fn harness_version(harness: &str, program: &str) -> Option<String> {
-    if let Ok(overrides) = env::var("MODEL_ROUTER_HARNESS_VERSIONS") {
-        if let Some(version) = overrides.split(',').find_map(|pair| {
+    if let Ok(overrides) = env::var("MODEL_ROUTER_HARNESS_VERSIONS")
+        && let Some(version) = overrides.split(',').find_map(|pair| {
             let (name, version) = pair.split_once('=')?;
             (name.trim() == harness).then(|| version.trim().to_owned())
-        }) {
-            return Some(version);
-        }
+        })
+    {
+        return Some(version);
     }
     if let Some(known) = versions().lock().ok().and_then(|v| v.get(program).cloned()) {
         return known;
@@ -340,13 +340,13 @@ pub fn detected_version(harness: &str, program: &str) -> Option<String> {
     if harness::get(harness).is_some() {
         return harness_version(harness, program);
     }
-    if let Ok(overrides) = env::var("MODEL_ROUTER_HARNESS_VERSIONS") {
-        if let Some(version) = overrides.split(',').find_map(|pair| {
+    if let Ok(overrides) = env::var("MODEL_ROUTER_HARNESS_VERSIONS")
+        && let Some(version) = overrides.split(',').find_map(|pair| {
             let (name, version) = pair.split_once('=')?;
             (name.trim() == harness).then(|| version.trim().to_owned())
-        }) {
-            return Some(version);
-        }
+        })
+    {
+        return Some(version);
     }
     versions()
         .lock()
@@ -1235,10 +1235,10 @@ fn build_custom(
     let a = &mut invocation.args;
     a.extend(template.iter().map(|arg| expand(arg, &values)));
     // Unless the template places the config itself.
-    if let (false, Some(args)) = (mcp_config.is_empty(), &adapter.mcp_config_args) {
-        if !template.iter().any(|t| t.contains("{mcp_config}")) {
-            a.extend(args.iter().map(|arg| expand(arg, &values)));
-        }
+    if let (false, Some(args)) = (mcp_config.is_empty(), &adapter.mcp_config_args)
+        && !template.iter().any(|t| t.contains("{mcp_config}"))
+    {
+        a.extend(args.iter().map(|arg| expand(arg, &values)));
     }
     for (flag, value) in [
         (&adapter.model_flag, &stage.model),

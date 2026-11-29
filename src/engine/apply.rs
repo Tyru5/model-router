@@ -123,10 +123,7 @@ pub fn apply_worktree_plan(run: &Run) -> Result<ApplyPlan> {
 pub fn apply_worktree(run: &Run, check_only: bool) -> Result<(ApplyPlan, fanout::Applied)> {
     let project = fs::canonicalize(&run.project).unwrap_or_else(|_| run.project.clone());
     let _run_lock = storage::lock_wait(&run.directory.join("run.lock"), LOCK_WAIT)?;
-    let _checkout_lock = storage::lock_wait(
-        &storage::metadata_dir(&project)?.join("workspace.lock"),
-        LOCK_WAIT,
-    )?;
+    let _checkout_lock = storage::lock_wait(&storage::workspace_lock_path(&project)?, LOCK_WAIT)?;
     run.check_revision()?;
     let plan = apply_worktree_plan(run)?;
     let scratch = tempfile::tempdir().context("Create apply scratch directory")?;

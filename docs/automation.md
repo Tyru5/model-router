@@ -228,6 +228,9 @@ repairs caused (implementation) or requested (review), review first-try pass
 rate, failures, blocks, median duration, reported tokens and cost, router
 check pass rate. Rows with fewer than five samples are marked `*`. Damaged
 records are counted and skipped. Cached in `.model-router/stats-cache.json`.
+Repair counts use the review and implementation the engine recorded, not
+the order stages started. First-pass scores exclude implementations with no
+downstream review and older runs whose repair targets were not recorded.
 
 | Option | Meaning |
 | --- | --- |
@@ -353,7 +356,8 @@ only after approval, and again after any edit, pause, or enable.
 | `schedules tick` | Fire every approved, due schedule and drive its runs to an end; exits non-zero when one failed. For cron or systemd/launchd timers. |
 
 `serve` fires due schedules every 30 s and drives their runs; `serve --http`
-adds `POST /schedules/<id>/trigger` for webhook schedules.
+adds `POST /schedules/<id>/trigger` for webhook schedules. A tick that
+neither claims an occurrence nor pauses a schedule leaves `schedules.json` untouched.
 
 ## Metrics export
 

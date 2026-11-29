@@ -499,10 +499,8 @@ impl<'a> Owner<'a> {
                 .as_ref()
                 .err()
                 .is_some_and(|e| e.downcast_ref::<process::Survivor>().is_some());
-            if !survived {
-                if let Some(pgid) = spawned.get() {
-                    journal.recorded(pgid);
-                }
+            if !survived && let Some(pgid) = spawned.get() {
+                journal.recorded(pgid);
             }
             let live_usage = own(usage_tracker.current());
             let _ = tx.send(match who {
@@ -803,10 +801,10 @@ impl<'a> Owner<'a> {
         attempt.finished_at.get_or_insert_with(Utc::now);
         run.cursor = self.index;
         run.stop(status, message, Actor::Engine, true)?;
-        if let Some(attempt) = run.stages[self.index].attempts.last_mut() {
-            if attempt.tree_after.is_none() {
-                attempt.tree_after = snapshot::tree(&run.workspace, &run.directory);
-            }
+        if let Some(attempt) = run.stages[self.index].attempts.last_mut()
+            && attempt.tree_after.is_none()
+        {
+            attempt.tree_after = snapshot::tree(&run.workspace, &run.directory);
         }
         run.persist()?;
         emit(Event::State(Box::new(run.clone())));
@@ -894,11 +892,11 @@ impl<'a> Owner<'a> {
         let succeeded = outcome
             .as_ref()
             .is_ok_and(|o| o.success() && !o.cancelled && !o.timed_out && !o.stalled);
-        if turn_number > 1 {
-            if let Some(turn) = self.attempt_mut(run).turns.last_mut() {
-                turn.finished_at = Some(ended);
-                turn.exit_code = outcome.as_ref().ok().and_then(|o| o.code);
-            }
+        if turn_number > 1
+            && let Some(turn) = self.attempt_mut(run).turns.last_mut()
+        {
+            turn.finished_at = Some(ended);
+            turn.exit_code = outcome.as_ref().ok().and_then(|o| o.code);
         }
         let undelivered: Vec<String> = self
             .attempt(run)
@@ -937,10 +935,10 @@ impl<'a> Owner<'a> {
         // final turn's conclusion replaces it with that turn's plus these.
         self.attempt_mut(run).usage = self.earlier_usage;
         self.live_spend.settle(run, PARENT_SPEND);
-        if turn_number > 1 {
-            if let Some(turn) = self.attempt_mut(run).turns.last_mut() {
-                turn.usage = turn_usage;
-            }
+        if turn_number > 1
+            && let Some(turn) = self.attempt_mut(run).turns.last_mut()
+        {
+            turn.usage = turn_usage;
         }
         self.attempt_mut(run).set_group(None);
         if !unread.is_empty() {
@@ -1495,21 +1493,20 @@ impl<'a> Owner<'a> {
             "title": arguments.get("title"),
         }))
         .unwrap_or_default()]);
-        if let Some(key) = &key {
-            if let Some(existing) = self
+        if let Some(key) = &key
+            && let Some(existing) = self
                 .attempt(run)
                 .tasks
                 .iter()
                 .find(|t| &t.client_request_id == key)
-            {
-                if existing.fingerprint != fingerprint {
-                    return Err(ToolError::new(
-                        "request_conflict",
-                        format!("client_request_id {key} was used for a different request"),
-                    ));
-                }
-                return Ok(self.view(run, existing));
+        {
+            if existing.fingerprint != fingerprint {
+                return Err(ToolError::new(
+                    "request_conflict",
+                    format!("client_request_id {key} was used for a different request"),
+                ));
             }
+            return Ok(self.view(run, existing));
         }
         let attempt = self.attempt(run);
         if attempt.tasks.len() >= self.delegation.max_tasks as usize {
@@ -1810,10 +1807,10 @@ impl<'a> Owner<'a> {
                 program: &invocation.program,
             },
         )?;
-        if task.isolation == Isolation::Worktree {
-            if let Some(plan) = &mut sandbox {
-                plan.confine_shared_git(&cwd);
-            }
+        if task.isolation == Isolation::Worktree
+            && let Some(plan) = &mut sandbox
+        {
+            plan.confine_shared_git(&cwd);
         }
         let harness_version = adapters::detected_version(&stage.harness, &invocation.program);
         storage::write_json_fast(
@@ -2131,11 +2128,10 @@ impl<'a> Owner<'a> {
                 && !task.status.is_live()
                 && task.queued_messages.is_empty()
                 && !task.delivered
+                && let Some(task) = self.task_mut(run, id)
             {
-                if let Some(task) = self.task_mut(run, id) {
-                    task.delivered = true;
-                    changed = true;
-                }
+                task.delivered = true;
+                changed = true;
             }
             let task = self.task(run, id).expect("exists");
             views.push(self.view(run, task));
@@ -2210,16 +2206,16 @@ impl<'a> Owner<'a> {
             "restart": restart,
         }))
         .unwrap_or_default()]);
-        if let Some(key) = &key {
-            if let Some(existing) = task.sends.iter().find(|s| &s.client_request_id == key) {
-                if existing.fingerprint != fingerprint {
-                    return Err(ToolError::new(
-                        "request_conflict",
-                        format!("client_request_id {key} was used for a different message"),
-                    ));
-                }
-                return Ok(self.view(run, &task));
+        if let Some(key) = &key
+            && let Some(existing) = task.sends.iter().find(|s| &s.client_request_id == key)
+        {
+            if existing.fingerprint != fingerprint {
+                return Err(ToolError::new(
+                    "request_conflict",
+                    format!("client_request_id {key} was used for a different message"),
+                ));
             }
+            return Ok(self.view(run, &task));
         }
         let has_session = task.turns.iter().any(|t| t.session.is_some());
         if !adapters::has_follow_up(&task.target.harness, &run.adapters) || !has_session {
@@ -2262,10 +2258,8 @@ impl<'a> Owner<'a> {
                 TaskStatus::Queued
             };
         }
-        if restart {
-            if let Some(job) = self.running.get(&id) {
-                job.abort.store(true, Ordering::SeqCst);
-            }
+        if restart && let Some(job) = self.running.get(&id) {
+            job.abort.store(true, Ordering::SeqCst);
         }
         run.persist()
             .map_err(|e| ToolError::new("orchestration_error", format!("{e:#}")))?;

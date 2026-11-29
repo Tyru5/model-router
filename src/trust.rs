@@ -780,10 +780,10 @@ pub(crate) fn restore_cow(settings: &Settings) -> Cow<'_, Settings> {
     };
     let mut saved = settings.clone();
     for (name, original) in &ignored.adapters {
-        if let Some(adapter) = saved.adapters.get_mut(name) {
-            if adapter.command == BLOCKED_COMMAND {
-                *adapter = original.clone();
-            }
+        if let Some(adapter) = saved.adapters.get_mut(name)
+            && adapter.command == BLOCKED_COMMAND
+        {
+            *adapter = original.clone();
         }
     }
     for (name, provider) in &ignored.providers {
@@ -799,10 +799,10 @@ pub(crate) fn restore_cow(settings: &Settings) -> Cow<'_, Settings> {
             .or_insert_with(|| delegate.clone());
     }
     for workflow in &mut saved.workflows {
-        if workflow.hooks.is_empty() {
-            if let Some(original) = ignored.workflows.get(&workflow.name) {
-                workflow.hooks = original.clone();
-            }
+        if workflow.hooks.is_empty()
+            && let Some(original) = ignored.workflows.get(&workflow.name)
+        {
+            workflow.hooks = original.clone();
         }
         for stage in &mut workflow.stages {
             let Some(original) = ignored

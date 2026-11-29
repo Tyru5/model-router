@@ -58,7 +58,10 @@ pub(super) fn play<B: Backend>(
     terminal: &mut Terminal<B>,
     cancel: &AtomicBool,
     palette: Palette,
-) -> Result<bool> {
+) -> Result<bool>
+where
+    B::Error: Send + Sync + 'static,
+{
     let started = Instant::now();
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -353,10 +356,10 @@ mod tests {
                     })
                     .unwrap();
                 let buffer = terminal.backend().buffer().clone();
-                if let Some(previous) = previous {
-                    if width >= 40 {
-                        assert_ne!(buffer, previous, "Animation must advance between frames");
-                    }
+                if let Some(previous) = previous
+                    && width >= 40
+                {
+                    assert_ne!(buffer, previous, "Animation must advance between frames");
                 }
                 let text: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
                 if width >= 40 {

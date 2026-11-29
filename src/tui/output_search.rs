@@ -300,10 +300,12 @@ impl RunSlot {
         query: &str,
     ) -> super::run_slot::SearchMatches {
         let mut cache = self.cache.borrow_mut();
-        if let Some(((cw, cv, cq), matches)) = &cache.search {
-            if *cw == width && *cv == version && cq == query {
-                return matches.clone();
-            }
+        if let Some(((cw, cv, cq), matches)) = &cache.search
+            && *cw == width
+            && *cv == version
+            && cq == query
+        {
+            return matches.clone();
         }
         let matches = std::rc::Rc::new(wrapped.matches(query));
         cache.search = Some(((width, version, query.to_owned()), matches.clone()));

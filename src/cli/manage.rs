@@ -302,7 +302,7 @@ pub fn ship(project: &Path, id: &str, push: bool, draft_pr: bool, yes: bool) -> 
     let _run_lock = storage::lock_wait(&run.directory.join("run.lock"), wait)?;
     let _workspace_lock = if run.workspace.is_dir() {
         Some(storage::lock_wait(
-            &storage::metadata_dir(&run.workspace)?.join("workspace.lock"),
+            &storage::workspace_lock_path(&run.workspace)?,
             wait,
         )?)
     } else {

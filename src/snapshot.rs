@@ -379,10 +379,10 @@ fn parse_and_build_sanitized_config(
 
         if section.eq_ignore_ascii_case(b"core") && !rest.contains(&b'.') {
             if is_repo_scope && rest.eq_ignore_ascii_case(b"repositoryformatversion") {
-                if let Some(v) = val.and_then(|b| std::str::from_utf8(b).ok()) {
-                    if let Ok(ver) = v.trim().parse::<u32>() {
-                        repo_format_version = ver;
-                    }
+                if let Some(v) = val.and_then(|b| std::str::from_utf8(b).ok())
+                    && let Ok(ver) = v.trim().parse::<u32>()
+                {
+                    repo_format_version = ver;
                 }
                 continue;
             }
@@ -397,10 +397,10 @@ fn parse_and_build_sanitized_config(
 
         if is_trusted_scope {
             if section.eq_ignore_ascii_case(b"lfs") && rest.eq_ignore_ascii_case(b"storage") {
-                if let Some(v) = val {
-                    if !v.is_empty() {
-                        trusted_lfs_storage = Some(v.to_vec());
-                    }
+                if let Some(v) = val
+                    && !v.is_empty()
+                {
+                    trusted_lfs_storage = Some(v.to_vec());
                 }
                 continue;
             }
@@ -412,13 +412,13 @@ fn parse_and_build_sanitized_config(
                     Some((sub, var)) => (Some(sub.to_vec()), var.to_vec()),
                     None => (None, rest.to_vec()),
                 };
-                if section.eq_ignore_ascii_case(b"filter") && var.eq_ignore_ascii_case(b"required")
+                if section.eq_ignore_ascii_case(b"filter")
+                    && var.eq_ignore_ascii_case(b"required")
+                    && let Some(sub) = subsection.as_ref()
+                    && !sub.is_empty()
+                    && !trusted_filter_required.iter().any(|d| d == sub)
                 {
-                    if let Some(sub) = subsection.as_ref() {
-                        if !sub.is_empty() && !trusted_filter_required.iter().any(|d| d == sub) {
-                            trusted_filter_required.push(sub.clone());
-                        }
-                    }
+                    trusted_filter_required.push(sub.clone());
                 }
                 trusted_driver_entries.push(ConfigEntry {
                     section: section.to_ascii_lowercase(),
@@ -443,10 +443,12 @@ fn parse_and_build_sanitized_config(
                 continue;
             }
             if matches!(lower.as_slice(), b"objectformat" | b"refstorage") {
-                if let Some(value) = val {
-                    if !value.contains(&b'\n') && !value.contains(&b'\r') && !value.contains(&0) {
-                        set_last(&mut extensions, lower, value.to_vec());
-                    }
+                if let Some(value) = val
+                    && !value.contains(&b'\n')
+                    && !value.contains(&b'\r')
+                    && !value.contains(&0)
+                {
+                    set_last(&mut extensions, lower, value.to_vec());
                 }
             } else {
                 let name = String::from_utf8_lossy(&lower).into_owned();
@@ -468,10 +470,11 @@ fn parse_and_build_sanitized_config(
             push_lfs_endpoint(&mut lfs_endpoints, b"remote", None, &var, val);
         } else if section.eq_ignore_ascii_case(b"branch") {
             // git-lfs fetches from the current branch's remote.
-            if let Some((sub, var)) = split_last(rest, b'.') {
-                if !sub.is_empty() && var.eq_ignore_ascii_case(b"remote") {
-                    push_lfs_endpoint(&mut lfs_endpoints, b"branch", Some(sub), b"remote", val);
-                }
+            if let Some((sub, var)) = split_last(rest, b'.')
+                && !sub.is_empty()
+                && var.eq_ignore_ascii_case(b"remote")
+            {
+                push_lfs_endpoint(&mut lfs_endpoints, b"branch", Some(sub), b"remote", val);
             }
         } else if section.eq_ignore_ascii_case(b"remote") {
             if let Some((sub, var)) = split_last(rest, b'.') {
@@ -511,17 +514,16 @@ fn parse_and_build_sanitized_config(
             if [&b"clean"[..], b"smudge", b"process"]
                 .iter()
                 .any(|name| var.eq_ignore_ascii_case(name))
+                && let Some(value) = val
             {
-                if let Some(value) = val {
-                    let var = var.to_ascii_lowercase();
-                    let empty = value.is_empty();
-                    match local_filter_commands
-                        .iter_mut()
-                        .find(|(d, v, _)| d == subsection && *v == var)
-                    {
-                        Some(entry) => entry.2 = empty,
-                        None => local_filter_commands.push((subsection.to_vec(), var, empty)),
-                    }
+                let var = var.to_ascii_lowercase();
+                let empty = value.is_empty();
+                match local_filter_commands
+                    .iter_mut()
+                    .find(|(d, v, _)| d == subsection && *v == var)
+                {
+                    Some(entry) => entry.2 = empty,
+                    None => local_filter_commands.push((subsection.to_vec(), var, empty)),
                 }
             }
             if var.eq_ignore_ascii_case(b"required") {
@@ -975,12 +977,11 @@ fn check_attr(
             })
         });
         let output = child.wait_with_output().context("Wait for Git")?;
-        if let Some(handle) = writer {
-            if let Ok(Err(err)) = handle.join() {
-                if output.status.success() {
-                    return Err(err.into());
-                }
-            }
+        if let Some(handle) = writer
+            && let Ok(Err(err)) = handle.join()
+            && output.status.success()
+        {
+            return Err(err.into());
         }
         Ok(output)
     })?;
@@ -2132,10 +2133,10 @@ pub fn patch(dir: &Path, from: &str, to: &str, max: usize) -> Result<String> {
             .rposition(|&b| (b & 0b1100_0000) != 0b1000_0000)
         {
             let pos = tail_start + rel;
-            if let Err(err) = std::str::from_utf8(&bytes[pos..]) {
-                if err.error_len().is_none() {
-                    bytes.truncate(pos);
-                }
+            if let Err(err) = std::str::from_utf8(&bytes[pos..])
+                && err.error_len().is_none()
+            {
+                bytes.truncate(pos);
             }
         }
     }

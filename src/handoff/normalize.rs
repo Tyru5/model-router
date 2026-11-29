@@ -164,23 +164,18 @@ pub fn normalize(raw: &str, kind: OutputKind) -> Normalized {
                 process_event(&event, kind, &mut result, &mut recognized, &mut message_id);
             }
         }
-        if !parsed_any && trimmed.starts_with('{') {
-            if let Some(value) = parse_json_clean(trimmed) {
-                match value {
-                    Value::Array(events) => {
-                        for event in &events {
-                            process_event(
-                                event,
-                                kind,
-                                &mut result,
-                                &mut recognized,
-                                &mut message_id,
-                            );
-                        }
+        if !parsed_any
+            && trimmed.starts_with('{')
+            && let Some(value) = parse_json_clean(trimmed)
+        {
+            match value {
+                Value::Array(events) => {
+                    for event in &events {
+                        process_event(event, kind, &mut result, &mut recognized, &mut message_id);
                     }
-                    event => {
-                        process_event(&event, kind, &mut result, &mut recognized, &mut message_id);
-                    }
+                }
+                event => {
+                    process_event(&event, kind, &mut result, &mut recognized, &mut message_id);
                 }
             }
         }
@@ -254,16 +249,16 @@ fn process_event(
                     result.structured = Some(output.to_string());
                     *recognized = true;
                 }
-            } else if kind_name == "assistant" {
-                if let Some(content) = event.pointer("/message/content").and_then(Value::as_array) {
-                    for block in content {
-                        if block.get("type").and_then(Value::as_str) == Some("text") {
-                            if let Some(text) = block.get("text").and_then(Value::as_str) {
-                                result.text.push_str(text);
-                                result.text.push('\n');
-                                *recognized = true;
-                            }
-                        }
+            } else if kind_name == "assistant"
+                && let Some(content) = event.pointer("/message/content").and_then(Value::as_array)
+            {
+                for block in content {
+                    if block.get("type").and_then(Value::as_str) == Some("text")
+                        && let Some(text) = block.get("text").and_then(Value::as_str)
+                    {
+                        result.text.push_str(text);
+                        result.text.push('\n');
+                        *recognized = true;
                     }
                 }
             }
@@ -312,11 +307,10 @@ fn process_event(
         OutputKind::Codex => {
             if kind_name == "item.completed"
                 && event.pointer("/item/type").and_then(Value::as_str) == Some("agent_message")
+                && let Some(text) = event.pointer("/item/text").and_then(Value::as_str)
             {
-                if let Some(text) = event.pointer("/item/text").and_then(Value::as_str) {
-                    result.text = text.into();
-                    *recognized = true;
-                }
+                result.text = text.into();
+                *recognized = true;
             }
             // Stream retries ("Reconnecting...") arrive as error events; a
             // fatal error ends the turn with turn.failed instead.
@@ -353,22 +347,22 @@ fn process_event(
             }
         }
         OutputKind::OpenCode => {
-            if kind_name == "text" {
-                if let Some(text) = event.pointer("/part/text").and_then(Value::as_str) {
-                    // Each step is its own message; only the latest one
-                    // with text is the final answer.
-                    let id = event
-                        .pointer("/part/messageID")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned);
-                    if id != *message_id {
-                        result.text.clear();
-                        *message_id = id;
-                    }
-                    result.text.push_str(text);
-                    result.text.push('\n');
-                    *recognized = true;
+            if kind_name == "text"
+                && let Some(text) = event.pointer("/part/text").and_then(Value::as_str)
+            {
+                // Each step is its own message; only the latest one
+                // with text is the final answer.
+                let id = event
+                    .pointer("/part/messageID")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                if id != *message_id {
+                    result.text.clear();
+                    *message_id = id;
                 }
+                result.text.push_str(text);
+                result.text.push('\n');
+                *recognized = true;
             }
             // A step that finished normally ends the turn after any retry.
             if kind_name == "step_finish"

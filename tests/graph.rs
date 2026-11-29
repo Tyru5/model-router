@@ -732,13 +732,12 @@ fn auto_judge_conflict_blocks_and_retry_candidate_applies_on_next_round() {
     let cancel = AtomicBool::new(false);
     let mut injected = false;
     let action = engine::drive(&mut run, &cancel, |event| {
-        if !injected {
-            if let Event::State(state) = event {
-                if state.stages[0].status == Status::Running {
-                    fs::write(dir.path().join("out.txt"), "external conflicting change\n").unwrap();
-                    injected = true;
-                }
-            }
+        if !injected
+            && let Event::State(state) = event
+            && state.stages[0].status == Status::Running
+        {
+            fs::write(dir.path().join("out.txt"), "external conflicting change\n").unwrap();
+            injected = true;
         }
     })
     .unwrap();

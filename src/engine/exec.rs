@@ -879,16 +879,14 @@ pub(super) fn run_checks(
     if configured.is_empty() {
         return Ok(true);
     }
-    if reattached {
-        if let Err(error) = crate::trust::authorize_run(run) {
-            run.stop(
-                Status::Failed,
-                format!("The harness ended, but the stage's checks did not run: {error:#}"),
-                Actor::Engine,
-                true,
-            )?;
-            return Ok(false);
-        }
+    if reattached && let Err(error) = crate::trust::authorize_run(run) {
+        run.stop(
+            Status::Failed,
+            format!("The harness ended, but the stage's checks did not run: {error:#}"),
+            Actor::Engine,
+            true,
+        )?;
+        return Ok(false);
     }
     let workspace = run.workspace.clone();
     // The receipt: exactly what the checks are about to test.
@@ -1061,14 +1059,12 @@ pub(super) fn run_stage_hooks(
     if configured.is_empty() {
         return Ok(crate::hooks::HookRun::default());
     }
-    if reattached {
-        if let Err(error) = crate::trust::authorize_run(run) {
-            emit(Event::Output(format!(
-                "[hook {}] skipped on reattached stage: {error:#}\n",
-                event.label()
-            )));
-            return Ok(crate::hooks::HookRun::default());
-        }
+    if reattached && let Err(error) = crate::trust::authorize_run(run) {
+        emit(Event::Output(format!(
+            "[hook {}] skipped on reattached stage: {error:#}\n",
+            event.label()
+        )));
+        return Ok(crate::hooks::HookRun::default());
     }
     let ctx = crate::hooks::HookContext {
         run_id: run.id.clone(),
@@ -1102,10 +1098,10 @@ pub(super) fn run_stage_hooks(
         },
         |text| emit(Event::Output(text)),
     )?;
-    if let Some(group) = &result.survivor {
-        if run.retained_groups.iter().all(|g| g.pgid != group.pgid) {
-            run.retained_groups.push(group.clone());
-        }
+    if let Some(group) = &result.survivor
+        && run.retained_groups.iter().all(|g| g.pgid != group.pgid)
+    {
+        run.retained_groups.push(group.clone());
     }
     Ok(result)
 }
@@ -1150,10 +1146,10 @@ pub(super) fn run_post_stage_hooks(
     }
     if ran {
         let tree = snapshot::tree(&run.workspace, &run.directory);
-        if let Some(attempt) = run.stages[index].attempts.last_mut() {
-            if tree.is_some() {
-                attempt.tree_after = tree;
-            }
+        if let Some(attempt) = run.stages[index].attempts.last_mut()
+            && tree.is_some()
+        {
+            attempt.tree_after = tree;
         }
     }
 }
@@ -1604,10 +1600,10 @@ impl HandoffWatcher {
         if self.seen == Some(fingerprint) {
             return None;
         }
-        if let Some(at) = self.last_err {
-            if at.elapsed() < Duration::from_secs(1) {
-                return None;
-            }
+        if let Some(at) = self.last_err
+            && at.elapsed() < Duration::from_secs(1)
+        {
+            return None;
         }
         let text = match process::read_tail(&self.path, 1024 * 1024) {
             Ok(text) => text,
@@ -1741,16 +1737,14 @@ pub(super) fn execute_stage(
                         storage::clean_terminal(text)
                     )));
                 } else {
-                    if let Some(monitor) = &live_budget {
-                        if budget_exceeded.is_none() {
-                            if let Some(live_usage) = usage_tracker.push(text) {
-                                if let Some(reason) = monitor.check(live_usage) {
-                                    budget_exceeded = Some(reason.clone());
-                                    budget_abort.store(true, Ordering::Relaxed);
-                                    emit(Event::Output(format!("\n{reason}\n")));
-                                }
-                            }
-                        }
+                    if let Some(monitor) = &live_budget
+                        && budget_exceeded.is_none()
+                        && let Some(live_usage) = usage_tracker.push(text)
+                        && let Some(reason) = monitor.check(live_usage)
+                    {
+                        budget_exceeded = Some(reason.clone());
+                        budget_abort.store(true, Ordering::Relaxed);
+                        emit(Event::Output(format!("\n{reason}\n")));
                     }
                     if let Some(lines) = formatter.push(text) {
                         emit(Event::Output(lines));
@@ -1942,7 +1936,7 @@ pub fn detached_terminal(run: &Run) -> Option<PathBuf> {
 pub(super) fn lock_paths(run: &Run) -> Result<Vec<PathBuf>> {
     Ok(vec![
         run.directory.join("run.lock"),
-        storage::metadata_dir(&run.workspace)?.join("workspace.lock"),
+        storage::workspace_lock_path(&run.workspace)?,
     ])
 }
 
@@ -2052,11 +2046,9 @@ pub(super) fn reattach_stage(
                 }
                 terminal.set_marker(attempt.process_identity.marker.clone());
             }
-            if updated {
-                if let Err(error) = run.persist() {
-                    terminal.hand_over(&[], &locks.each_ref());
-                    return Err(error);
-                }
+            if updated && let Err(error) = run.persist() {
+                terminal.hand_over(&[], &locks.each_ref());
+                return Err(error);
             }
             emit(Event::Output(format!(
                 "Reattached to {} in its terminal\n",
@@ -2076,12 +2068,11 @@ pub(super) fn reattach_stage(
                 None => {
                     // Its host died without recording an exit: stop whatever
                     // it left, and forget the dead socket.
-                    if let Some(group) = run.stages[index].attempts.last().and_then(|a| a.group()) {
-                        if stop_recorded(&group, "its terminal host", emit)
-                            && run.retained_groups.iter().all(|g| g.pgid != group.pgid)
-                        {
-                            run.retained_groups.push(group);
-                        }
+                    if let Some(group) = run.stages[index].attempts.last().and_then(|a| a.group())
+                        && stop_recorded(&group, "its terminal host", emit)
+                        && run.retained_groups.iter().all(|g| g.pgid != group.pgid)
+                    {
+                        run.retained_groups.push(group);
                     }
                     // Only ever a socket: run.json names this path.
                     if fs::symlink_metadata(socket)
