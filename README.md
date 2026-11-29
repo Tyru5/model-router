@@ -103,7 +103,7 @@ Codex stages leave `model` blank to inherit your harness default. `w` adds prese
 | `1` `2` `3` / `Tab` | Workflow, Runs, Harnesses / next view |
 | `p` | Choose repository |
 | `t` / `f` | Edit task / import task |
-| `←→` | Select stage |
+| `↑↓` | Select stage |
 | `e` / `c` / `m` | Edit stage / harness settings / pick model |
 | `o` | Enable or disable stage |
 | `a` / `x` / `J` `K` | Add / remove / move stage |

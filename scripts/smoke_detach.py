@@ -142,7 +142,7 @@ def record(project):
 
 def start(terminal, project, *, cli):
     if not cli:
-        terminal.wait_for_text("Workflow", message="TUI did not render")
+        terminal.wait_for_text("workflow   runs", message="TUI did not render")
         terminal.send(b"t")
         terminal.send(TASK.encode() + b"\x13")
         terminal.send(b"r", settle=None)
@@ -167,7 +167,7 @@ def detach(terminal, project, *, cli):
         lambda: (
             "Harness still running" in terminal.text()
             if cli
-            else "MODEL ROUTER" in terminal.text()
+            else "model-router" in terminal.text()
         ),
         "Ctrl+B did not return to the waiting view",
     )
@@ -260,7 +260,7 @@ def round_trip(*, cli=False):
                 lambda: (
                     "Save and stop" in terminal.text()
                     if cli
-                    else "MODEL ROUTER" in terminal.text()
+                    else "model-router" in terminal.text()
                 ),
                 "Router was not restored after harness exit",
             )
@@ -291,7 +291,7 @@ def detached_end(action, *, cli=False, controlling=True):
                     lambda: (
                         "Save and stop" in terminal.text()
                         if cli
-                        else "MODEL ROUTER" in terminal.text()
+                        else "model-router" in terminal.text()
                     ),
                     "Detached completion did not update the foreground",
                 )
@@ -381,7 +381,7 @@ def leave_running(*, cli=False):
                 lambda: (
                     "Save and stop" in later.text()
                     if cli
-                    else "MODEL ROUTER" in later.text()
+                    else "model-router" in later.text()
                 ),
                 "Router was not restored after harness exit",
             )
@@ -433,7 +433,7 @@ def finish_from_handoff(*, cli=False):
                 lambda: (
                     "Save and stop" in terminal.text()
                     if cli
-                    else "MODEL ROUTER" in terminal.text()
+                    else "model-router" in terminal.text()
                 ),
                 "Router did not return to checkpoint after [e] finish",
             )

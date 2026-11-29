@@ -69,7 +69,7 @@ mode = "interactive"
         terminal = Terminal(project, ["--no-animation"], env=env)
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "App did not start"
+                lambda: "workflow   runs" in terminal.text(), "App did not start"
             )
             original = save(terminal, config)
             terminal.send("c")
@@ -195,7 +195,7 @@ mode = "interactive"
         terminal = Terminal(project, ["--no-animation"], env=env, size=(65, 20))
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "App did not restart"
+                lambda: "workflow   runs" in terminal.text(), "App did not restart"
             )
             terminal.send("c")
             terminal.wait_for(

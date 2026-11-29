@@ -5,7 +5,7 @@ use crossterm::event::{KeyCode as Key, KeyEvent, KeyModifiers as Mods};
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, Paragraph, Wrap},
 };
@@ -147,6 +147,14 @@ pub(super) fn menu_key(key: KeyEvent) -> Key {
         code => code,
     }
 }
+/// Rows `lines` take when drawn word-wrapped (`Wrap { trim: false }`) in
+/// `width` columns: measured by the same wrapper that draws them.
+pub(super) fn wrapped_rows(lines: &[Line<'_>], width: u16) -> u16 {
+    let paragraph = ratatui::widgets::Paragraph::new(lines.to_vec())
+        .wrap(ratatui::widgets::Wrap { trim: false });
+    u16::try_from(paragraph.line_count(width)).unwrap_or(u16::MAX)
+}
+
 /// Lines needed to show `line` wrapped at `width`, capped at `max`.
 pub(super) fn rows_for(line: &Line<'_>, width: u16, max: u16) -> u16 {
     if max == 0 {
@@ -220,90 +228,6 @@ pub(super) fn key_chips(palette: Palette, keys: &[(&str, &str)], width: usize) -
         spans.push(Span::styled(format!(" {label}"), label_style));
     }
     Line::from(spans)
-}
-/// One stage in a stage strip.
-pub(super) struct StripStage {
-    pub(super) glyph: &'static str,
-    pub(super) color: Color,
-    pub(super) name: String,
-    /// Off stages, and the arrows into them, are drawn faint.
-    pub(super) on: bool,
-}
-/// Stages in order with arrows between them, `selected` highlighted. When
-/// every name does not fit in `width`, only the selected stage and its
-/// neighbours keep theirs, then only the selected one. Stages that still do
-/// not fit become `+N` counts, first after the selected stage, then before it.
-pub(super) fn stage_strip(
-    stages: &[StripStage],
-    selected: usize,
-    width: usize,
-    palette: Palette,
-) -> Line<'static> {
-    let selected = selected.min(stages.len().saturating_sub(1));
-    let line = |named: &dyn Fn(usize) -> bool, first: usize, shown: usize| {
-        let mut spans = vec![];
-        if first > 0 {
-            spans.push(Span::styled(
-                format!("+{} ", first),
-                Style::default().fg(palette.muted),
-            ));
-        }
-        for (index, stage) in stages.iter().enumerate().take(shown).skip(first) {
-            if index > first {
-                let arrow = if stages[index - 1].on && stage.on {
-                    "━▶"
-                } else {
-                    "┄▶"
-                };
-                spans.push(Span::styled(arrow, Style::default().fg(palette.line)));
-            }
-            let base = if index == selected {
-                palette.selected_style()
-            } else {
-                Style::default()
-            };
-            spans.push(Span::styled(
-                format!(" {} ", stage.glyph),
-                base.fg(stage.color),
-            ));
-            if named(index) {
-                let style = if index == selected {
-                    base
-                } else {
-                    base.fg(if stage.on { palette.fg } else { palette.muted })
-                };
-                spans.push(Span::styled(format!("{} ", stage.name), style));
-            }
-        }
-        if shown < stages.len() {
-            spans.push(Span::styled(
-                format!(" +{}", stages.len() - shown),
-                Style::default().fg(palette.muted),
-            ));
-        }
-        Line::from(spans)
-    };
-    let all = stages.len();
-    let only = |index: usize| index == selected;
-    for named in [
-        &(|_| true) as &dyn Fn(usize) -> bool,
-        &|index: usize| index.abs_diff(selected) <= 1,
-        &only,
-    ] {
-        let fitted = line(named, 0, all);
-        if fitted.width() <= width {
-            return fitted;
-        }
-    }
-    // Still too wide: drop stages after the selected one, then before it.
-    let last = (selected + 1).min(all);
-    (last..all)
-        .rev()
-        .map(|shown| (0, shown))
-        .chain((1..last).map(|first| (first, last)))
-        .map(|(first, shown)| line(&only, first, shown))
-        .find(|fitted| fitted.width() <= width)
-        .unwrap_or_else(|| line(&only, last.saturating_sub(1), last))
 }
 /// Home-relative path, trimmed from the left to fit `width` display
 /// columns; wide characters (CJK, emoji) take two.
@@ -485,42 +409,6 @@ mod tests {
             field.insert_char('!');
             assert_eq!(content(&field), format!("{value}!"));
         }
-    }
-
-    #[test]
-    fn stage_strip_drops_names_before_stages() {
-        let palette = super::super::theme::Theme::ModelRouter.palette();
-        let stages: Vec<StripStage> = ["Investigate", "Implement", "Review", "Test", "Summary"]
-            .into_iter()
-            .map(|name| StripStage {
-                glyph: "○",
-                color: palette.muted,
-                name: name.into(),
-                on: name != "Review",
-            })
-            .collect();
-        let text = |width| {
-            let line = stage_strip(&stages, 1, width, palette);
-            assert!(line.width() <= width, "{width}: {line}");
-            line.to_string()
-        };
-        assert_eq!(
-            text(120),
-            " ○ Investigate ━▶ ○ Implement ┄▶ ○ Review ┄▶ ○ Test ━▶ ○ Summary "
-        );
-        // The selected stage keeps its neighbours' names, then only its own.
-        assert_eq!(
-            text(52),
-            " ○ Investigate ━▶ ○ Implement ┄▶ ○ Review ┄▶ ○ ━▶ ○ "
-        );
-        assert_eq!(text(51), " ○ ━▶ ○ Implement ┄▶ ○ ┄▶ ○ ━▶ ○ ");
-        // Then stages after it give way to a count.
-        assert_eq!(text(32), " ○ ━▶ ○ Implement ┄▶ ○ ┄▶ ○  +1");
-        assert_eq!(text(25), " ○ ━▶ ○ Implement  +3");
-        // Selected near the end, stages before it give way too.
-        let last = |width| stage_strip(&stages, 4, width, palette).to_string();
-        assert_eq!(last(19), "+3  ○ ━▶ ○ Summary ");
-        assert_eq!(last(18), "+4  ○ Summary ");
     }
 
     #[test]

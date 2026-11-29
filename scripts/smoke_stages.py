@@ -36,7 +36,7 @@ def main():
         terminal = Terminal(project, ["--no-animation"])
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "TUI did not start"
+                lambda: "workflow   runs" in terminal.text(), "TUI did not start"
             )
             terminal.send("t")
             terminal.send("Keep this task while changing workflows")

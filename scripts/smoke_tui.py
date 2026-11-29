@@ -26,13 +26,13 @@ def main():
         path.write_text(demo_config())
         terminal = Terminal(project)
         try:
-            terminal.wait_for_text("1 Workflow", message="TUI did not render")
+            terminal.wait_for_text("workflow   runs", message="TUI did not render")
             assert not records(project), "Opening the router started a run"
             terminal.snapshot("workflow-120x36.txt")
             terminal.resize(80, 24)
             terminal.wait_for_line(
-                r"○ Review \(optional\)",
-                message="Optional review stage is hidden from the strip at 80x24",
+                r"○\s+Review \(optional\)\s+off",
+                message="Optional review stage is not listed as off at 80x24",
             )
             terminal.snapshot("workflow-80x24.txt")
             terminal.resize(120, 36)
@@ -43,7 +43,7 @@ def main():
             )
             terminal.send("gh")
             terminal.wait_for_text(
-                "╭ Harnesses", message="Space g h did not go to Harnesses"
+                "CAPABILITIES", message="Space g h did not go to Harnesses"
             )
             terminal.send("1")
             # t edits the task in its panel; the stages stay in view.
@@ -78,10 +78,12 @@ def main():
             # The editor stays open for the next workflow; the run announces
             # its interactive stage instead of taking over the screen.
             terminal.wait_for(
-                lambda: "ready in its native terminal" in terminal.text(),
+                lambda: "ready in its native" in terminal.text(),
                 "Interactive stage was not announced",
             )
-            assert "1 Workflow" in terminal.text() and "Runs ●1" in terminal.text()
+            assert (
+                "workflow   runs" in terminal.text() and "runs ●1" in terminal.text()
+            ), terminal.text()
             terminal.send("2")
             terminal.send("i", settle="quiet")
             terminal.wait_for(
@@ -197,7 +199,7 @@ mode = "interactive"
         finally:
             terminal.cleanup()
     print(
-        "PASS: Space menu, in-place task editing, stage strip selection, Unicode paste, 80x24 resize, optional review, PTY input, needs-you card, handoff checkpoint, brief, history, terminal restoration, and rejection of unrecorded review verdicts."
+        "PASS: Space menu, in-place task editing, stage list selection, Unicode paste, 80x24 resize, optional review, PTY input, needs-you card, handoff checkpoint, brief, history, terminal restoration, and rejection of unrecorded review verdicts."
     )
     print(f"Artifacts: {ARTIFACTS}")
 

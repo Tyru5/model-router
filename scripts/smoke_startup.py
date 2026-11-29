@@ -69,7 +69,7 @@ def main():
             started = time.monotonic()
             wait_for_intro(terminal)
             frames, timings, states = [], [], set()
-            while "1 Workflow" not in terminal.text():
+            while "workflow   runs" not in terminal.text():
                 frames.append(render(terminal.screen))
                 timings.append(time.monotonic())
                 states.add(terminal.text())
@@ -102,7 +102,7 @@ def main():
         terminal = Terminal(project, env=animation_env)
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(),
+                lambda: "workflow   runs" in terminal.text(),
                 "Second launch did not open the TUI",
                 timeout=1,
             )
@@ -122,7 +122,7 @@ def main():
             # The TUI redraws on demand; a second frame may wait for the 1s tick.
             terminal.send("e", settle=None)
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(),
+                lambda: "workflow   runs" in terminal.text(),
                 "Key did not skip animation",
                 timeout=1,
             )
@@ -142,7 +142,7 @@ def main():
             terminal = first_launch(extra, env)
             try:
                 terminal.wait_for(
-                    lambda terminal=terminal: "1 Workflow" in terminal.text(),
+                    lambda terminal=terminal: "workflow   runs" in terminal.text(),
                     "Bypass did not open the TUI",
                     timeout=1,
                 )
@@ -169,7 +169,7 @@ def main():
             terminal.resize(80, 24, settle="clear")
             terminal.send("\x1b[200~pasted text\x1b[201~")
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(),
+                lambda: "workflow   runs" in terminal.text(),
                 "Paste/resize failed to return to the TUI",
             )
             terminal.send("q")
@@ -186,7 +186,7 @@ def main():
                 else:
                     os.kill(terminal.pid, signal.SIGTERM)
                 terminal.exit()
-                assert b"1 Workflow" not in terminal.raw, (
+                assert b"harnesses" not in terminal.raw, (
                     "Interrupted startup entered the workflow"
                 )
             finally:

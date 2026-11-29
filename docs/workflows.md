@@ -166,7 +166,7 @@ after = ["implement"]   # also waits for the judge
 
 TUI: **Fan-out candidates** field, one per line
 `[id:] harness [model] [provider] [effort]`, plus a `judge = auto|ID` line.
-The run view lists candidates under the stage strip while they run, and its brief lists them afterwards; ★ marks the choice.
+The run view lists candidates under the run title while they run, and its brief lists them afterwards; ★ marks the choice.
 
 ## Handoffs
 

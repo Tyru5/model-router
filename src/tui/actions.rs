@@ -329,8 +329,8 @@ const ACTIONS: &[Entry] = {
         act(RenameWorkflow, Workflow, ch('R'), "rename", "Rename workflow").menu(WorkflowMenu, 'r'),
         act(DeleteWorkflow, Workflow, ch('X'), "delete", "Delete workflow ([y] confirms; [u] undoes)").menu(WorkflowMenu, 'X'),
         act(WorkflowSettings, Workflow, ch('W'), "settings", "Edit workflow settings (repairs, parallel, sandbox, protected paths, handoff repair, budget)").menu(WorkflowMenu, 'W'),
-        act(PreviousStage, Workflow, key(KeyCode::Left), "stage", "Select previous stage").also(&[key(KeyCode::Up), ch('k')]).alias("←→"),
-        act(NextStage, Workflow, key(KeyCode::Right), "stage", "Select next stage").also(&[key(KeyCode::Down), ch('j')]).alias("←→"),
+        act(PreviousStage, Workflow, key(KeyCode::Up), "stage", "Select previous stage").also(&[key(KeyCode::Left), ch('k')]).alias("↑↓"),
+        act(NextStage, Workflow, key(KeyCode::Down), "stage", "Select next stage").also(&[key(KeyCode::Right), ch('j')]).alias("↑↓"),
         act(EditStage, Workflow, ch('e'), "edit", "Edit selected stage").also(&[key(KeyCode::Enter)]).alias("e").footer().menu(Stage, 'e'),
         act(HarnessSettings, Workflow, ch('c'), "harness", "Configure selected harness (model, effort, execution, permissions)")
             .more(&[

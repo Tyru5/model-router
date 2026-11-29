@@ -44,7 +44,7 @@ fn theme_app(project: &std::path::Path) -> App {
 }
 
 #[test]
-fn the_new_run_view_strips_stages_and_edits_the_task_in_place() {
+fn the_new_run_view_lists_stages_and_edits_the_task_in_place() {
     let project = tempfile::tempdir().unwrap();
     let mut app = theme_app(project.path());
     let names: Vec<String> = app.editor.settings.workflows[0]
@@ -58,15 +58,16 @@ fn the_new_run_view_strips_stages_and_edits_the_task_in_place() {
         screen.contains(&format!("stage 1 of {}", names.len())),
         "{screen}"
     );
-    // At the minimum size the stage keys give way to the label.
-    let small = rows(&mut app, 65, 20);
-    let label = small.iter().find(|row| row.contains("Stages")).unwrap();
-    assert!(label.contains("Stages  "), "{label}");
+    // Even at the minimum size every stage keeps its name.
+    let small = rows(&mut app, 65, 20).join("\n");
+    for name in &names {
+        assert!(small.contains(name.as_str()), "lacks {name}\n{small}");
+    }
     assert!(
         screen.contains("Instructions"),
         "details show at 80 columns\n{screen}"
     );
-    // → selects the next stage; its neighbours keep their names in the strip.
+    // → opens the next stage; the others stay listed by name.
     app.key(key(Key::Right)).unwrap();
     assert_eq!(app.editor.selected, 1);
     let screen = rows(&mut app, 80, 24).join("\n");
@@ -74,7 +75,7 @@ fn the_new_run_view_strips_stages_and_edits_the_task_in_place() {
         screen.contains(&format!("stage 2 of {}", names.len())),
         "{screen}"
     );
-    for name in &names[..3] {
+    for name in &names {
         assert!(screen.contains(name.as_str()), "lacks {name}\n{screen}");
     }
     app.key(key(Key::Left)).unwrap();
@@ -85,7 +86,7 @@ fn the_new_run_view_strips_stages_and_edits_the_task_in_place() {
     let screen = rows(&mut app, 80, 24).join("\n");
     assert!(screen.contains("Fix the cache 雪"), "{screen}");
     assert!(screen.contains("[Ctrl+S] done"), "{screen}");
-    assert!(screen.contains("Stages"), "{screen}");
+    assert!(screen.contains(names[0].as_str()), "{screen}");
     // Keys type text now, so the footer names the editor's keys.
     let footer = rows(&mut app, 80, 24).pop().unwrap();
     assert!(footer.contains("[Enter] new line"), "{footer}");
@@ -96,7 +97,8 @@ fn the_new_run_view_strips_stages_and_edits_the_task_in_place() {
     app.key(ctrl('s')).unwrap();
     assert!(app.ui.dialog().is_none());
     assert_eq!(app.editor.task, "Fix the cache 雪");
-    assert!(rows(&mut app, 80, 24).join("\n").contains("[t] edit"));
+    let footer = rows(&mut app, 80, 24).pop().unwrap();
+    assert!(footer.contains("[t] task"), "{footer}");
 }
 
 #[test]
@@ -130,7 +132,7 @@ fn vim_opt_in_persists_without_changing_the_theme_or_project() {
 }
 
 #[test]
-fn vim_toggle_sits_below_header_options_on_the_right() {
+fn vim_shows_in_the_header_only_while_on() {
     let project = tempfile::tempdir().unwrap();
     let mut app = theme_app(project.path());
     for width in [65, 80, 120] {
@@ -141,32 +143,14 @@ fn vim_toggle_sits_below_header_options_on_the_right() {
                 app.ui.page = page;
                 terminal.draw(|frame| draw(frame, &mut app)).unwrap();
                 let buffer = terminal.backend().buffer();
-                let first_row = (0..width)
-                    .map(|x| buffer[(x, 0)].symbol())
-                    .collect::<String>();
-                assert!(!first_row.contains("[F8]"), "{first_row}");
-                let label = if enabled {
-                    "[F8] VIM ON"
-                } else {
-                    "[F8] Vim OFF"
-                };
-                let toggle_row = (1..4)
-                    .find_map(|y| {
-                        let row = (0..width)
-                            .map(|x| buffer[(x, y)].symbol())
-                            .collect::<String>();
-                        row.contains(label).then_some(row)
-                    })
-                    .expect("Vim toggle below the header");
-                assert_eq!(
-                    toggle_row,
-                    format!("{:>width$} ", label, width = usize::from(width) - 1)
-                );
-                let header = buffer.content[..usize::from(width) * 3]
+                // The header takes two rows when narrow; the page starts after.
+                let header = buffer.content[..usize::from(width) * 2]
                     .iter()
                     .map(|c| c.symbol())
                     .collect::<String>();
-                assert!(header.contains("3 Harnesses"), "{header}");
+                assert!(header.contains("harnesses"), "{header}");
+                assert_eq!(header.contains("VIM"), enabled, "{header}");
+                assert!(!header.contains("[F8]"), "{header}");
             }
         }
     }
@@ -190,6 +174,41 @@ fn vim_toggle_sits_below_header_options_on_the_right() {
     let field = app.ui.dialog_mut().unwrap().active_input().unwrap();
     assert_eq!(super::widgets::content(field), "Keep this draft");
     assert!(field.mode_hint().unwrap().contains("INSERT"));
+}
+
+#[test]
+fn narrow_workflow_heading_keeps_unsaved_and_stays_clear_of_the_vim_hint() {
+    let project = tempfile::tempdir().unwrap();
+    let mut app = theme_app(project.path());
+    app.ui.page = Page::Workflow;
+    app.editor.dirty = true;
+    for (width, height) in [(80, 24), (65, 20)] {
+        let mut terminal =
+            Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let display = screen(&terminal);
+        assert!(display.contains("● unsaved"), "{width}x{height}");
+    }
+    app.ui.vim_motions = true;
+    app.key(key(Key::Char('t'))).unwrap();
+    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    let display = screen(&terminal);
+    assert!(display.contains("VIM INSERT"));
+    assert!(display.contains("stages on"), "the hint covers the heading");
+}
+
+#[test]
+fn a_task_that_word_wraps_keeps_its_last_line() {
+    let project = tempfile::tempdir().unwrap();
+    let mut app = theme_app(project.path());
+    app.ui.page = Page::Workflow;
+    // 7 words of 20: 147 characters fit 2 rows of 78 by count, but only 3
+    // words fit a row, so they take 3.
+    app.editor.task = format!("Title\n{}\nLASTLINE", ["abcdefghijklmnopqrst"; 7].join(" "));
+    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(80, 30)).unwrap();
+    terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+    assert!(screen(&terminal).contains("LASTLINE"));
 }
 
 #[test]
@@ -557,7 +576,7 @@ fn renders_starter_at_common_sizes() {
                 .iter()
                 .map(|c| c.symbol())
                 .collect::<String>();
-            assert!(text.contains("MODEL ROUTER"));
+            assert!(text.contains("model-router"));
         }
         app.ui.open(Modal::Repositories(Box::new(
             PathPicker::new(&app.project, vec![], app.tasks.spawner()).unwrap(),
@@ -796,17 +815,17 @@ fn repository_line_follows_the_project() {
         .iter()
         .map(|c| c.symbol())
         .collect();
-    assert!(header.contains("⎇ repo  trunk  ● 1 changed"), "{header}");
+    assert!(header.contains("repo  ⎇ trunk  ● 1 changed"), "{header}");
     // Wide enough: the repository shares the header row, flush right.
     let row: String = terminal.backend().buffer().content()[..120]
         .iter()
         .map(|c| c.symbol())
         .collect();
     assert!(
-        row.contains("3 Harnesses") && row.contains("⎇ repo"),
+        row.contains("harnesses") && row.contains("repo  ⎇"),
         "{row}"
     );
-    assert!(row.trim_end().ends_with("repo"), "{row}");
+    assert!(row.trim_end().ends_with("1 changed"), "{row}");
 }
 
 #[test]
@@ -2806,6 +2825,9 @@ fn every_fan_out_candidate_shows_its_status_at_80_columns() {
     // Too wide with models, so they go and each status shows.
     assert!(line.contains("c3 · opencode ✗"), "{line}");
     assert!(!line.contains("sonnet"), "{line}");
+    // With room, models show beside harnesses.
+    let fan = app.slot_mut().run.stages[0].fan_out.as_mut().unwrap();
+    fan.candidates[2].model = "glm".into();
     let screen = rows(&mut app, 200, 24);
     let line = screen.iter().find(|row| row.contains("fan-out")).unwrap();
     assert!(line.contains("c1 · claude sonnet ✓"), "{line}");
@@ -3331,7 +3353,8 @@ fn hiding_the_tour_early_saves_it_and_small_screens_keep_the_page() {
     // At the minimum size the page keeps its rows, and the panel keeps the
     // line that says what to press.
     let small = rows(&mut app, 65, 20).join("\n");
-    assert!(small.contains("Stages"), "{small}");
+    let first = app.editor.settings.workflows[0].stages[0].name.clone();
+    assert!(small.contains(first.as_str()), "{small}");
     assert!(small.contains("Press [3]"), "{small}");
     assert!(!small.contains("Model Router runs"), "{small}");
     assert!(rows(&mut app, 80, 30).join("\n").contains("Tour · 1 of 6"));

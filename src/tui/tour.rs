@@ -209,7 +209,7 @@ fn text(step: &Step, page: Page) -> Vec<String> {
         ],
         Step::NoStage => &[
             "Every stage is off, so the run has nothing to do.",
-            "Select one with [←] [→] and press [o] to turn it on.",
+            "Select one with [↑] [↓] and press [o] to turn it on.",
         ],
         Step::Stage {
             name,
@@ -226,13 +226,13 @@ fn text(step: &Step, page: Page) -> Vec<String> {
             };
             return vec![
                 format!(
-                    "Stage “{name}” {uses} {harness}, which is not installed. Select it with [←] [→]."
+                    "Stage “{name}” {uses} {harness}, which is not installed. Select it with [↑] [↓]."
                 ),
                 action.into(),
             ];
         }
         Step::Task => &[
-            "The strip shows this workflow's stages, run left to right. [e] edits the selected stage; [w] switches workflow or adds a preset.",
+            "The list shows this workflow's stages, run top to bottom; the selected one is open. [e] edits it; [w] switches workflow or adds a preset.",
             "Press [t], describe a small task, then [Ctrl+S].",
         ],
         Step::Start => &[

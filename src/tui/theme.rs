@@ -353,9 +353,7 @@ impl Palette {
             }
             spans.push(Span::styled(
                 key_label(key),
-                Style::default()
-                    .fg(self.accent)
-                    .add_modifier(Modifier::BOLD),
+                Style::default().fg(self.fg).add_modifier(Modifier::BOLD),
             ));
             spans.push(Span::styled(
                 format!(" {label}"),

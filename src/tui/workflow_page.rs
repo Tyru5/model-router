@@ -8,8 +8,7 @@ use super::{
     task_importer::TaskImporter,
     theme::Palette,
     widgets::{
-        StripStage, content, fit, focus_textarea, kv, or_default, rows_for, stage_strip, textarea,
-        wrapped_textarea,
+        content, fit, focus_textarea, kv, or_default, pad, textarea, wrapped_rows, wrapped_textarea,
     },
     workflow_editor::{WorkflowEditor, format_usd_field, parse_budget, parse_nonempty_lines},
 };
@@ -30,7 +29,10 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, HighlightSpacing, List, ListItem, ListState, Padding, Paragraph, Wrap},
+    widgets::{
+        Block, BorderType, Borders, HighlightSpacing, List, ListItem, ListState, Padding,
+        Paragraph, Wrap,
+    },
 };
 use tui_textarea::CursorMove;
 use unicode_width::UnicodeWidthStr;
@@ -1141,8 +1143,7 @@ impl App {
     }
 }
 
-const NO_TASK: &str =
-    "No task yet. Press [t] to write one, or [f] to import a file, URL, or GitHub issue.";
+const NO_TASK: &str = "No task yet. [t] writes one; [f] imports a file, URL, or GitHub issue.";
 
 /// Whether the task is being edited in its panel on this page.
 pub(super) fn editing_task(app: &App) -> bool {
@@ -1155,9 +1156,9 @@ pub(super) fn editing_task(app: &App) -> bool {
     )
 }
 
-/// The next run: its workflow, task, a strip of its stages, and the
-/// selected stage's settings below. Returns the task panel's inner area,
-/// where the app draws the task editor while it is open.
+/// The next run in one quiet column: the task, the workflow, then its stages
+/// as a list, the selected one opened in place with its settings. Returns
+/// the task's area, where the app draws the task editor while it is open.
 pub(super) fn draw_workflow(
     frame: &mut Frame<'_>,
     app: &App,
@@ -1166,133 +1167,88 @@ pub(super) fn draw_workflow(
 ) -> Rect {
     let workflow = &app.editor.settings.workflows[app.editor.workflow];
     let editing = editing_task(app);
-    let width = area.width.saturating_sub(4).max(1);
+    let muted = Style::default().fg(palette.muted);
     let task_text = storage::clean_terminal(&app.editor.task);
-    // With no task, the hint takes the rows.
-    let task_rows: u16 = if task_text.is_empty() {
-        NO_TASK
+    // The first line is the task's title; the rest reads as its body.
+    let task_lines: Vec<Line> = if task_text.is_empty() {
+        vec![Line::styled(NO_TASK, muted.add_modifier(Modifier::ITALIC))]
     } else {
-        &task_text
-    }
-    .lines()
-    .map(|line| rows_for(&Line::raw(line.to_owned()), width, u16::MAX))
-    .fold(0, u16::saturating_add)
-    .max(1);
+        task_text
+            .lines()
+            .enumerate()
+            .map(|(index, line)| {
+                let style = if index == 0 {
+                    Style::default().fg(palette.fg).add_modifier(Modifier::BOLD)
+                } else {
+                    muted
+                };
+                Line::styled(line.to_owned(), style)
+            })
+            .collect()
+    };
+    let task_rows = wrapped_rows(&task_lines, area.width).max(1);
     // The task takes what it needs, up to a third of the page; the editor
     // gets room to type.
-    let most = (area.height / 3).max(3);
     let task_height = if editing {
         (area.height * 2 / 5).max(5)
     } else {
-        task_rows.min(most) + 2
+        task_rows.min((area.height / 3).max(2))
     };
-    let roomy = area.height >= 26;
-    let [heading, _, task, _, label, strip, rule, detail, summary] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(u16::from(roomy)),
+    let gap = u16::from(area.height >= 22);
+    let [task, _, heading, _, list] = Layout::vertical([
         Constraint::Length(task_height),
-        Constraint::Length(u16::from(roomy)),
+        Constraint::Length(gap),
         Constraint::Length(1),
-        Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Length(gap),
         Constraint::Min(1),
-        Constraint::Length(1),
     ])
     .areas(area);
 
-    // Heading: what this page is, and which workflow it runs. A long name is
-    // cut so it never runs into the title.
-    let mut rest = vec![];
+    let task_inner = if editing {
+        let block = Block::default()
+            .borders(Borders::LEFT)
+            .border_type(BorderType::Thick)
+            .border_style(Style::default().fg(palette.accent))
+            .padding(Padding::left(1));
+        let inner = block.inner(task);
+        frame.render_widget(block, task);
+        inner
+    } else {
+        frame.render_widget(Paragraph::new(task_lines).wrap(Wrap { trim: false }), task);
+        task
+    };
+
+    // The workflow and what the run will be, on one row.
+    let count = workflow.stages.len();
+    let enabled = workflow.stages.iter().filter(|s| s.enabled).count();
+    // Unsaved edits show beside the name, ahead of the summary a narrow row cuts.
+    let mut about = vec![Span::styled(
+        fit(&workflow.name, usize::from(heading.width / 2)),
+        Style::default()
+            .fg(palette.accent)
+            .add_modifier(Modifier::BOLD),
+    )];
     if app.editor.dirty {
-        rest.push(Span::styled(
-            "  ● unsaved",
+        about.push(Span::styled(
+            "   ● unsaved",
             Style::default().fg(palette.warn),
         ));
     }
-    rest.push(Span::raw("   "));
-    rest.extend(palette.hints(&[("w", "switch")]).spans);
-    let fixed = "New run  Workflow  ".width() + Line::from(rest.clone()).width();
-    let mut right = vec![
-        Span::styled("Workflow  ", Style::default().fg(palette.muted)),
-        Span::styled(
-            fit(
-                &workflow.name,
-                usize::from(heading.width).saturating_sub(fixed),
-            ),
-            Style::default().fg(palette.fg).add_modifier(Modifier::BOLD),
-        ),
-    ];
-    right.extend(rest);
-    frame.render_widget(Paragraph::new(Line::from(right)).right_aligned(), heading);
-    frame.render_widget(
-        Paragraph::new(Line::styled(
-            "New run",
-            Style::default().fg(palette.fg).add_modifier(Modifier::BOLD),
-        )),
-        heading,
-    );
-
-    // Task.
-    let block = if editing {
-        palette
-            .panel_with("Task", &[("Ctrl+S", "done"), ("Esc", "cancel")])
-            .border_style(Style::default().fg(palette.accent))
-    } else {
-        palette.panel_with("Task", &[("t", "edit"), ("f", "import")])
-    };
-    let task_inner = block.inner(task);
-    if editing {
-        frame.render_widget(block, task);
-    } else {
-        let body = if task_text.is_empty() {
-            Paragraph::new(Line::styled(
-                NO_TASK,
-                Style::default()
-                    .fg(palette.muted)
-                    .add_modifier(Modifier::ITALIC),
-            ))
-        } else {
-            Paragraph::new(task_text).style(Style::default().fg(palette.fg))
-        };
-        frame.render_widget(body.wrap(Wrap { trim: false }).block(block), task);
-    }
-
-    // Stages: a strip, then the selected one's settings.
-    let selected = app.editor.selected;
-    let count = workflow.stages.len();
-    frame.render_widget(
-        Paragraph::new(stage_hints(palette, label.width)).right_aligned(),
-        label,
-    );
-    frame.render_widget(
-        Paragraph::new(Line::styled("Stages", palette.header_style())),
-        label,
-    );
-    let stages: Vec<StripStage> = workflow
-        .stages
-        .iter()
-        .map(|stage| StripStage {
-            glyph: if stage.enabled { "●" } else { "○" },
-            color: if stage.enabled {
-                palette.accent
+    about.push(Span::styled(
+        format!(
+            "   {enabled} of {count} stages on · repairs up to {} · {}",
+            workflow.max_repair_passes,
+            if app.editor.worktree {
+                "isolated worktree"
             } else {
-                palette.muted
+                "current directory"
             },
-            name: stage.name.clone(),
-            on: stage.enabled,
-        })
-        .collect();
-    frame.render_widget(
-        Paragraph::new(stage_strip(&stages, selected, strip.width.into(), palette)),
-        strip,
-    );
-    frame.render_widget(
-        Paragraph::new(Line::styled(
-            "─".repeat(rule.width.into()),
-            Style::default().fg(palette.line),
-        )),
-        rule,
-    );
+        ),
+        muted,
+    ));
+    frame.render_widget(Paragraph::new(Line::from(about)), heading);
+
+    let selected = app.editor.selected.min(count.saturating_sub(1));
     let stage = app.editor.stage();
     // A checks-only stage launches no harness to be missing flags.
     let warning = app
@@ -1312,43 +1268,206 @@ pub(super) fn draw_workflow(
         effort_note: effort,
         hint: app.stats_hint(stage),
     };
-    draw_stage_detail(frame, stage, (selected + 1, count), notes, detail, palette);
-
-    // What the run will be.
-    let enabled = workflow.stages.iter().filter(|s| s.enabled).count();
-    frame.render_widget(
-        Paragraph::new(Line::styled(
-            format!(
-                "{enabled} of {count} stages on   ·   repairs up to {}   ·   {}",
-                workflow.max_repair_passes,
-                if app.editor.worktree {
-                    "isolated worktree"
-                } else {
-                    "current directory"
-                },
+    let name_width = name_column(&workflow.stages);
+    let detail_width = list.width.saturating_sub(RAIL);
+    let detail = stage_detail_lines(
+        stage,
+        (selected + 1, count),
+        notes,
+        name_width,
+        detail_width,
+        palette,
+    );
+    draw_stage_list(
+        frame,
+        list,
+        StageList {
+            rows: workflow
+                .stages
+                .iter()
+                .map(|stage| stage_row(stage, name_width, palette))
+                .collect(),
+            selected,
+            marker: Span::styled(
+                "◆",
+                Style::default()
+                    .fg(palette.accent)
+                    .add_modifier(Modifier::BOLD),
             ),
-            Style::default().fg(palette.muted),
-        )),
-        summary,
+            detail,
+            fill: None,
+        },
+        palette,
     );
     task_inner
 }
 
-/// The stage keys beside the "Stages" label, as many as fit after it.
-fn stage_hints(palette: Palette, width: u16) -> Line<'static> {
-    let keys = [
-        ("←→", "stage"),
-        ("e", "edit"),
-        ("c", "harness"),
-        ("o", "on/off"),
-        ("a", "add"),
+/// Columns before a stage list's names: the glyph, then a gap. The rail of
+/// the opened stage runs down the glyph column.
+pub(super) const RAIL: u16 = 4;
+
+/// Width of a stage list's name column: the longest name, within limits.
+pub(super) fn name_column(stages: &[Stage]) -> usize {
+    stages
+        .iter()
+        .map(|stage| storage::clean_terminal(&stage.name).width())
+        .max()
+        .unwrap_or(0)
+        .clamp(8, 28)
+}
+
+/// What a stage runs on: its harness and model, or what replaces them.
+fn route(stage: &Stage, palette: Palette, base: Style) -> Vec<Span<'static>> {
+    if let Some(fan) = &stage.fan_out {
+        return vec![Span::styled(
+            format!("fan-out · {} candidates", fan.candidates.len()),
+            base,
+        )];
+    }
+    if stage.checks_only() {
+        return vec![Span::styled("router checks", base)];
+    }
+    let mut spans = vec![Span::styled(
+        storage::clean_terminal(&format!(
+            "{} · {}",
+            stage.harness,
+            or_default(&stage.model, "default").0
+        )),
+        base,
+    )];
+    if stage.mode == Mode::Interactive {
+        spans.push(Span::styled(" · ", base));
+        spans.push(Span::styled(
+            stage.mode.label(),
+            Style::default().fg(palette.blue),
+        ));
+    }
+    spans
+}
+
+/// One closed stage: on or off, its name, and what it runs on.
+fn stage_row(stage: &Stage, name_width: usize, palette: Palette) -> Line<'static> {
+    let (glyph, name, rest) = if stage.enabled {
+        (
+            Style::default().fg(palette.fg),
+            Style::default().fg(palette.fg),
+            Style::default().fg(palette.muted),
+        )
+    } else {
+        let off = Style::default()
+            .fg(palette.muted)
+            .add_modifier(Modifier::DIM);
+        (off, off, off)
+    };
+    let mut spans = vec![
+        Span::styled(if stage.enabled { "●" } else { "○" }, glyph),
+        Span::raw(" ".repeat(usize::from(RAIL) - 1)),
+        Span::styled(pad(&storage::clean_terminal(&stage.name), name_width), name),
+        Span::raw("  "),
     ];
-    let room = usize::from(width).saturating_sub("Stages".width() + 2);
-    (0..=keys.len())
-        .rev()
-        .map(|count| palette.hints(&keys[..count]))
-        .find(|line| line.width() <= room)
-        .unwrap_or_default()
+    if stage.enabled {
+        spans.extend(route(stage, palette, rest));
+    } else {
+        spans.push(Span::styled("off", rest));
+    }
+    Line::from(spans)
+}
+
+/// A vertical list of stages with one opened in place.
+pub(super) struct StageList {
+    /// One closed row per stage.
+    pub(super) rows: Vec<Line<'static>>,
+    pub(super) selected: usize,
+    /// The glyph at the head of the opened stage's rail.
+    pub(super) marker: Span<'static>,
+    /// The opened stage: its title row (which replaces its closed row),
+    /// then what is under it.
+    pub(super) detail: Vec<Line<'static>>,
+    /// `Some(rows)`: the opened stage takes every row the others leave, as a
+    /// live feed does, and at least `rows`, before the others get any.
+    /// `None`: only the rows it needs.
+    pub(super) fill: Option<u16>,
+}
+
+/// The stages above the opened one, the opened one with a rail down its
+/// left, and the stages below it. When they do not all fit, the opened stage
+/// keeps at least eight rows (with `fill`, two thirds or what it asks for)
+/// and the others are cut
+/// from both ends.
+/// Returns the area under the opened stage's title row.
+pub(super) fn draw_stage_list(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    list: StageList,
+    palette: Palette,
+) -> Rect {
+    let StageList {
+        rows,
+        selected,
+        marker,
+        detail,
+        fill,
+    } = list;
+    if rows.is_empty() {
+        return area;
+    }
+    let selected = selected.min(rows.len() - 1);
+    let width = area.width.saturating_sub(RAIL);
+    // A feed's title is one row, cut like the others; the rows under it are
+    // the feed's. Other details word-wrap, and are measured the same way.
+    let detail = Paragraph::new(detail);
+    let detail = if fill.is_some() {
+        detail
+    } else {
+        detail.wrap(Wrap { trim: false })
+    };
+    let wanted = u16::try_from(detail.line_count(width))
+        .unwrap_or(u16::MAX)
+        .max(1);
+    let others = rows.len().saturating_sub(1);
+    let spare = usize::from(area.height).saturating_sub(others);
+    let opened = if let Some(least) = fill {
+        // A live feed gets two thirds of the rows however many stages wait.
+        spare
+            .max(usize::from(area.height) * 2 / 3)
+            .max(usize::from(least))
+            .min(usize::from(area.height))
+    } else {
+        usize::from(wanted).min(spare.max(usize::from(area.height.min(8))))
+    };
+    let room = usize::from(area.height).saturating_sub(opened);
+    let (before_all, after_all) = (selected, others.saturating_sub(selected));
+    let after = after_all.min(room.saturating_sub(before_all.min(room / 2)));
+    let before = before_all.min(room - after);
+    let line = |y: u16| Rect::new(area.x, y, area.width, 1);
+    let mut y = area.y;
+    for row in &rows[selected - before..selected] {
+        frame.render_widget(Paragraph::new(row.clone()), line(y));
+        y += 1;
+    }
+    let opened = opened as u16;
+    let accent = Style::default().fg(palette.accent);
+    if opened > 0 {
+        frame.render_widget(marker, Rect::new(area.x, y, 1, 1));
+    }
+    for offset in 1..opened {
+        frame.render_widget(
+            Span::styled("│", accent),
+            Rect::new(area.x, y + offset, 1, 1),
+        );
+    }
+    let body = Rect::new(area.x + RAIL, y, width, opened);
+    frame.render_widget(detail, body);
+    y += opened;
+    for row in rows.iter().skip(selected + 1).take(after) {
+        frame.render_widget(Paragraph::new(row.clone()), line(y));
+        y += 1;
+    }
+    Rect {
+        y: body.y + 1,
+        height: body.height.saturating_sub(1),
+        ..body
+    }
 }
 
 /// How the stage's effort compares with what its harness catalog lists.
@@ -1386,17 +1505,18 @@ struct StageNotes {
     hint: Option<String>,
 }
 
-/// The selected stage under the strip: its name, harness, model, and
-/// execution, then its settings (in two columns when wide), instructions,
-/// checks, and harness settings. `position` is its number and the count.
-fn draw_stage_detail(
-    frame: &mut Frame<'_>,
+/// The opened stage in a stage list: a title row with its name (padded to
+/// `name_width`), what it runs on, and its place, then its settings (in two
+/// columns when wide), instructions, checks, and harness settings, and the
+/// keys that change it. `position` is its number and the count.
+fn stage_detail_lines(
     stage: &Stage,
     position: (usize, usize),
     notes: StageNotes,
-    area: Rect,
+    name_width: usize,
+    width: u16,
     palette: Palette,
-) {
+) -> Vec<Line<'static>> {
     let StageNotes {
         sandbox,
         warning,
@@ -1405,45 +1525,42 @@ fn draw_stage_detail(
     } = notes;
     let muted = Style::default().fg(palette.muted);
     let fg = Style::default().fg(palette.fg);
-    let model = or_default(&stage.model, "harness default");
-    let provider = or_default(&stage.provider, "harness default");
-    let effort = or_default(&stage.effort, "harness default");
+    let model = or_default(&stage.model, "default");
+    let provider = or_default(&stage.provider, "default");
+    let effort = or_default(&stage.effort, "default");
 
-    let mut summary = vec![
+    let mut title = vec![
         Span::styled(
-            stage.name.clone(),
+            pad(&storage::clean_terminal(&stage.name), name_width),
             Style::default().fg(palette.fg).add_modifier(Modifier::BOLD),
         ),
-        Span::raw("   "),
+        Span::raw("  "),
     ];
-    if let Some(fan) = &stage.fan_out {
-        summary.push(Span::styled(
-            format!("fan-out · {} candidates", fan.candidates.len()),
-            fg,
-        ));
-    } else if stage.checks_only() {
-        summary.push(Span::styled("router checks  no harness", fg));
-    } else {
-        summary.push(Span::styled(format!("{}  {}", stage.harness, model.0), fg));
-    }
-    if !stage.checks_only() {
-        summary.push(Span::styled(
-            format!("  {}", stage.mode.label()),
-            Style::default().fg(if stage.mode == Mode::Interactive {
-                palette.blue
-            } else {
-                palette.fg
-            }),
-        ));
-    }
+    // Off leads the route, so a narrow row never drops it.
     if !stage.enabled {
-        summary.push(Span::styled("   ○ off", muted));
+        title.push(Span::styled("○ off  ", muted));
     }
-    let title = Line::from(summary);
-    let place = Line::styled(format!("stage {} of {}", position.0, position.1), muted);
+    title.extend(route(stage, palette, fg));
+    let place = vec![Span::styled(
+        format!("stage {} of {}", position.0, position.1),
+        muted,
+    )];
+    // The position gives way when the stage's name and route need the row.
+    let used = Line::from(title.clone()).width();
+    let place_width = Line::from(place.clone()).width();
+    if used + place_width + 2 <= usize::from(width) {
+        title.push(Span::raw(
+            " ".repeat(usize::from(width) - used - place_width),
+        ));
+        title.extend(place);
+    }
+    let mut lines = vec![Line::from(title), Line::raw("")];
 
     // Missing harness flags get their own row, wrapped, above the settings.
-    let warning = warning.map(|text| Line::styled(text, Style::default().fg(palette.warn)));
+    if let Some(text) = warning {
+        lines.push(Line::styled(text, Style::default().fg(palette.warn)));
+        lines.push(Line::raw(""));
+    }
     let mut facts = vec![kv(palette, "Role", stage.role.label(), true)];
     facts.extend([
         kv(palette, "Model", model.0, model.1),
@@ -1579,75 +1696,57 @@ fn draw_stage_detail(
         // Advice from saved runs; the router never applies it.
         more.push(Line::styled(hint, muted.add_modifier(Modifier::DIM)));
     }
-    more.push(Line::styled(
-        if stage.role == Role::Review {
-            "Optional. [o] toggles it; blocking findings request repairs."
-        } else {
-            "[c] configures this stage's harness; [e] edits everything else."
-        },
-        muted.add_modifier(Modifier::ITALIC),
-    ));
+    if stage.role == Role::Review {
+        more.push(Line::styled(
+            "Optional. Blocking findings request repairs.",
+            muted.add_modifier(Modifier::ITALIC),
+        ));
+    }
+    more.push(palette.hints(&[
+        ("e", "edit"),
+        ("c", "harness"),
+        ("o", if stage.enabled { "turn off" } else { "turn on" }),
+    ]));
 
     // Settings in two columns when every one fits its half, so the
     // instructions stay in view; otherwise one column that wraps.
-    let column = usize::from(area.width / 2).saturating_sub(1);
-    let columns = area.width >= 70 && facts.iter().all(|line| line.width() <= column);
-    let half = facts.len().div_ceil(2);
-    let fact_rows = if columns {
-        u16::try_from(half).unwrap_or(u16::MAX)
+    let column = usize::from(width / 2).saturating_sub(1);
+    if width >= 70 && facts.iter().all(|line| line.width() <= column) {
+        let right = facts.split_off(facts.len().div_ceil(2));
+        let mut right = right.into_iter();
+        for mut left in facts {
+            let room = (column + 1).saturating_sub(left.width());
+            left.spans.push(Span::raw(" ".repeat(room)));
+            if let Some(next) = right.next() {
+                left.spans.extend(next.spans);
+            }
+            lines.push(left);
+        }
     } else {
-        facts
-            .iter()
-            .map(|line| rows_for(line, area.width, u16::MAX))
-            .fold(0, u16::saturating_add)
-    };
-    let warning_rows = warning
-        .as_ref()
-        .map_or(0, |line| rows_for(line, area.width, 3).saturating_add(1));
-    // Blank rows only when the settings all fit with them.
-    let gap = u16::from(
-        area.height
-            >= 1u16
-                .saturating_add(warning_rows)
-                .saturating_add(fact_rows)
-                .saturating_add(3),
-    );
-    let [title_row, _, warning_area, facts_area, _, more_area] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Length(gap),
-        Constraint::Length(warning_rows),
-        Constraint::Length(fact_rows),
-        Constraint::Length(gap),
-        Constraint::Min(0),
-    ])
-    .areas(area);
-    // The position gives way when the stage's name and model need the row.
-    if title.width() + place.width() + 2 <= usize::from(title_row.width) {
-        frame.render_widget(Paragraph::new(place).right_aligned(), title_row);
+        lines.extend(facts);
     }
-    frame.render_widget(Paragraph::new(title), title_row);
-    if let Some(warning) = warning {
-        frame.render_widget(
-            Paragraph::new(warning).wrap(Wrap { trim: false }),
-            warning_area,
-        );
-    }
-    if columns {
-        let right = facts.split_off(half);
-        let [left_area, right_area] =
-            Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)])
-                .areas(facts_area);
-        frame.render_widget(Paragraph::new(facts), left_area);
-        frame.render_widget(Paragraph::new(right), right_area);
-    } else {
-        frame.render_widget(Paragraph::new(facts).wrap(Wrap { trim: false }), facts_area);
-    }
-    frame.render_widget(Paragraph::new(more).wrap(Wrap { trim: false }), more_area);
+    lines.push(Line::raw(""));
+    lines.extend(more);
+    lines
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The opened stage's lines, wrapped into `area` as the stage list shows them.
+    fn draw_stage_detail(
+        frame: &mut Frame<'_>,
+        stage: &Stage,
+        position: (usize, usize),
+        notes: StageNotes,
+        area: Rect,
+        palette: Palette,
+    ) {
+        let name_width = stage.name.width();
+        let lines = stage_detail_lines(stage, position, notes, name_width, area.width, palette);
+        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), area);
+    }
 
     #[test]
     fn arrow_keys_navigate_every_stage_field_including_model_and_multiline_fields() {
@@ -1830,14 +1929,122 @@ mod tests {
             .unwrap();
         let buffer = terminal.backend().buffer();
         let title: String = (0..80).map(|x| buffer[(x, 0)].symbol()).collect();
-        assert!(
-            title.contains("Verify   router checks  no harness"),
-            "{title}"
-        );
+        assert!(title.contains("Verify  router checks"), "{title}");
         assert!(
             !title.contains("opencode") && !title.contains("unattended"),
             "{title}"
         );
+    }
+
+    #[test]
+    fn an_off_stage_title_says_off_even_when_narrow() {
+        let stage = Stage {
+            name: "Review against conventions".into(),
+            harness: "codex".into(),
+            enabled: false,
+            ..Stage::default()
+        };
+        let palette = crate::tui::theme::Theme::default().palette();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(50, 20)).unwrap();
+        terminal
+            .draw(|frame| {
+                let notes = StageNotes {
+                    sandbox: Sandbox::Off,
+                    warning: None,
+                    effort_note: None,
+                    hint: None,
+                };
+                draw_stage_detail(frame, &stage, (3, 4), notes, frame.area(), palette)
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let title: String = (0..50).map(|x| buffer[(x, 0)].symbol()).collect();
+        assert!(title.contains("○ off"), "{title}");
+        assert!(!title.contains("stage 3 of 4"), "{title}");
+    }
+
+    #[test]
+    fn stage_list_opens_one_stage_and_cuts_the_others_from_both_ends() {
+        let palette = super::super::theme::Theme::default().palette();
+        let draw = |height: u16, detail: usize| {
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, height)).unwrap();
+            terminal
+                .draw(|frame| {
+                    let list = StageList {
+                        rows: (0..11).map(|i| Line::raw(format!("row{i}"))).collect(),
+                        selected: 5,
+                        marker: Span::raw("◆"),
+                        detail: (0..detail)
+                            .map(|i| Line::raw(format!("detail{i}")))
+                            .collect(),
+                        fill: None,
+                    };
+                    draw_stage_list(frame, frame.area(), list, palette);
+                })
+                .unwrap();
+            let buffer = terminal.backend().buffer().clone();
+            (0..height)
+                .map(|y| {
+                    (0..40)
+                        .map(|x| buffer[(x, y)].symbol())
+                        .collect::<String>()
+                        .trim_end()
+                        .to_owned()
+                })
+                .collect::<Vec<_>>()
+        };
+        // Room for all: the opened stage takes only its rows, and the next
+        // stage follows it with no gap.
+        let rows = draw(20, 2);
+        assert_eq!(rows[4], "row4");
+        assert_eq!(rows[5], "◆   detail0");
+        assert_eq!(rows[6], "│   detail1");
+        assert_eq!(rows[7], "row6");
+        assert_eq!(rows[11], "row10");
+        assert_eq!(rows[12], "");
+        // Cramped: the opened stage keeps 8 rows; the 6 left go to its
+        // neighbours, 3 on each side.
+        let rows = draw(14, 20);
+        assert_eq!(&rows[..3], ["row2", "row3", "row4"]);
+        assert_eq!(rows[3], "◆   detail0");
+        assert_eq!(rows[10], "│   detail7");
+        assert_eq!(&rows[11..], ["row6", "row7", "row8"]);
+
+        // A line that word-wraps to more rows than its length suggests still
+        // shows its last row: 5 words of 12 fit 2 to a 36-column row.
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(40, 12)).unwrap();
+        terminal
+            .draw(|frame| {
+                let list = StageList {
+                    rows: (0..3).map(|i| Line::raw(format!("row{i}"))).collect(),
+                    selected: 0,
+                    marker: Span::raw("◆"),
+                    detail: vec![
+                        Line::raw("title"),
+                        Line::raw(["abcdefghijkl"; 5].join(" ")),
+                        Line::raw("last"),
+                    ],
+                    fill: None,
+                };
+                draw_stage_list(frame, frame.area(), list, palette);
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let rows: Vec<String> = (0..12)
+            .map(|y| {
+                (0..40)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(rows[3], "│   abcdefghijkl", "{rows:#?}");
+        assert_eq!(rows[4], "│   last", "{rows:#?}");
+        assert_eq!(rows[5], "row1", "{rows:#?}");
     }
 
     #[test]

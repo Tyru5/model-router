@@ -41,7 +41,7 @@ def main():
         terminal = Terminal(project)
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "TUI did not render"
+                lambda: "workflow   runs" in terminal.text(), "TUI did not render"
             )
             terminal.send("e")
             terminal.send(b"\x01\x0b")
@@ -169,7 +169,7 @@ def main():
         terminal = Terminal(project)
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "TUI did not restart"
+                lambda: "workflow   runs" in terminal.text(), "TUI did not restart"
             )
             terminal.send("p\tbeta\r")
             terminal.wait_for(

@@ -863,7 +863,7 @@ load unchanged.
 
 ## Surfaces
 
-- TUI: a line under the stage strip lists each task's target and status, and
+- TUI: a line under the run title lists each task's target and status, and
   wake turns; task output appears in the feed under
   `── Implement · task t3 (codex-review) ──`; `C` cancels the stage and its
   tasks; runs the agent launches join the session in the background.

@@ -828,7 +828,7 @@ mod tests {
         // What changed and what was checked lead, under the header's totals.
         let lead = [
             "✓ complete  2m 10s  ·  cost $0.25+? reported  ·  repairs 1/2",
-            "✓ Implement ━▶ ✓ Verify ┄▶ – Review",
+            "Feature · 20231114-221320-abcd1234",
             "Changed during this run",
             "1 file, +40 -5",
             "M src/lib.rs  +40 -5",
@@ -900,7 +900,7 @@ mod tests {
         ] {
             assert!(text.contains(expected), "lacks {expected:?}\n{text}");
         }
-        // While it runs, a line under the strip lists the candidates.
+        // While it runs, a line under the title lists the candidates.
         run.status = Status::Running;
         let mut monitor = app(run);
         let text = screen(&mut monitor, 120, 40);
@@ -1032,8 +1032,46 @@ mod tests {
             assert!(text.contains("[a] accept without checks"), "{text}");
             assert!(
                 text.contains("◆ Verify"),
-                "the strip marks the waiting stage"
+                "the stage list marks the waiting stage"
             );
+        }
+    }
+
+    #[test]
+    fn a_needs_you_card_sized_by_word_wrap_keeps_its_summary() {
+        let mut run = sample();
+        run.status = Status::AwaitingConfirmation;
+        run.cursor = 0;
+        run.stages[1].status = Status::Pending;
+        run.stages[0].handoff = Some(crate::handoff::Handoff::unstructured(
+            "Scoped the key.".into(),
+        ));
+        // 217 characters fit 3 rows of 75 by count; 3 words of 20 fit a
+        // row, so they take 4.
+        run.error = Some(format!(
+            "{} ZZZLAST",
+            ["abcdefghijklmnopqrst"; 10].join(" ")
+        ));
+        let mut app = app(run);
+        let text = screen(&mut app, 120, 40);
+        for expected in ["ZZZLAST", "Scoped the key.", "[a] accept"] {
+            assert!(text.contains(expected), "lacks {expected:?}\n{text}");
+        }
+    }
+
+    #[test]
+    fn a_long_opened_stage_title_is_cut_not_wrapped_into_the_feed() {
+        let mut run = sample();
+        run.status = Status::Running;
+        run.cursor = 0;
+        run.stages[0].status = Status::Running;
+        run.stages[0].attempts.last_mut().unwrap().model =
+            "openrouter/anthropic/claude-sonnet-4.5-20250929-thinking-extended".into();
+        let mut app = app(run);
+        for (width, height) in [(65, 20), (80, 24)] {
+            let text = screen(&mut app, width, height);
+            assert!(text.contains("Implement  claude · openrouter"), "{text}");
+            assert!(!text.contains("extended"), "{width}x{height}\n{text}");
         }
     }
 
@@ -1050,6 +1088,8 @@ mod tests {
         handoff.files_changed = vec!["a.rs".into(), "b.rs".into()];
         handoff.unresolved = vec!["Sweep stale keys?".into()];
         run.stages[0].handoff = Some(handoff);
+        // A stage that is off reads off, whatever it would run.
+        run.workflow.stages[2].execution = crate::config::Execution::ChecksOnly;
         let mut app = app(run);
         app.slot_mut()
             .push_log("── Implement · attempt 2 · claude sonnet ──".into());
@@ -1065,7 +1105,10 @@ mod tests {
             "Scoped the key.",
             "… [h] shows the rest",
             "[a] accept   [t] reopen session",
-            "◆ Implement ━▶ ○ Verify",
+            // The stages list above and below the output; the waiting one is open.
+            "◆   Implement  claude · model-a",
+            "○   Verify",
+            "Review     off",
         ] {
             assert!(text.contains(expected), "lacks {expected:?}\n{text}");
         }
@@ -1079,6 +1122,18 @@ mod tests {
                 !inner.ends_with(']') || inner.ends_with("More: [Space]"),
                 "{narrow}"
             );
+        }
+        // At 65x20 the other stages give way so the card keeps its text and keys.
+        let small = screen(&mut app, 65, 20);
+        for expected in ["Accept it to", "[a] accept"] {
+            assert!(small.contains(expected), "lacks {expected:?}\n{small}");
+        }
+        // Paused output's notice row comes out of the other stages, not the card.
+        app.slot_mut().log_view.follow = false;
+        let paused = screen(&mut app, 80, 24);
+        app.slot_mut().log_view.follow = true;
+        for expected in ["▲ paused", "… [h] shows the rest", "[a] accept"] {
+            assert!(paused.contains(expected), "lacks {expected:?}\n{paused}");
         }
         // Diff waits for the run to finish, so the footer leaves it out.
         let footer = text.lines().last().unwrap();

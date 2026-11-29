@@ -114,7 +114,7 @@ def main():
         config(project)
         terminal = Terminal(project, ["--no-animation"])
         try:
-            terminal.wait_for_text("1 Workflow", message="TUI did not start")
+            terminal.wait_for_text("workflow   runs", message="TUI did not start")
             terminal.send("t")
             terminal.send("Delegate a look around")
             terminal.send(b"\x13")

@@ -123,6 +123,12 @@ impl App {
 const REPO_EVERY_ACTIVE: Duration = Duration::from_secs(5);
 const REPO_EVERY_IDLE: Duration = Duration::from_secs(30);
 const RUNS_EVERY: Duration = Duration::from_secs(3);
+/// The widest the reading column grows; wider terminals centre it. Runs
+/// read harness output beside the run list, so they get more.
+const COLUMN: u16 = 100;
+const RUNS_COLUMN: u16 = 140;
+/// Page keys in the footer; the Space menu reaches the rest.
+const FOOTER_KEYS: usize = 3;
 impl App {
     pub(super) fn new(
         project: PathBuf,
@@ -958,8 +964,20 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
         );
         return;
     }
-    // One footer row: the view's hints left, as many as fit before the menu
-    // and guide keys on the right.
+    // Everything reads in one centred column; wide terminals get margins.
+    let column = if app.ui.page == Page::Runs {
+        RUNS_COLUMN
+    } else {
+        COLUMN
+    };
+    let margin = area.width.saturating_sub(column) / 2;
+    let area = Rect {
+        x: area.x + margin,
+        width: area.width - 2 * margin,
+        ..area
+    };
+    // One footer row: the view's first few hints left, before the menu and
+    // guide keys on the right. The Space menu reaches every other action.
     // While the task is edited in place, keys type text: the footer names
     // the editor's keys instead of the page's.
     // So do a feed search and the Runs filter while they are typed.
@@ -1044,7 +1062,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
         } else {
             used_width + 3 + item_width
         };
-        if next_width > room {
+        if next_width > room || keys.len() == FOOTER_KEYS {
             break;
         }
         used_width = next_width;
@@ -1086,7 +1104,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
     let (tour_lines, tour_height) = super::tour::fit(tour_lines, body_width, spare.min(8));
     let chunks = Layout::vertical([
         Constraint::Length(header_height),
-        Constraint::Length(1), // Vim toggle below the header, aligned right
+        Constraint::Length(1),
         Constraint::Min(10),
         Constraint::Length(tour_height),
         Constraint::Length(status_height),
@@ -1106,11 +1124,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
             row(index as u16),
         );
     }
-    draw_repository(frame, app, repo, repo_area, used, palette);
-    frame.render_widget(
-        Paragraph::new(vim_toggle(app.ui.vim_motions, palette)).right_aligned(),
-        chunks[1].inner(Margin::new(1, 0)),
-    );
+    draw_repository(frame, repo, repo_area, used);
     let body = chunks[2].inner(Margin::new(1, 0));
     // The task editor opens in the Workflow page's task panel, not as a dialog.
     let mut task_area = None;
@@ -1167,13 +1181,25 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
         }
         if let (Some(area), Modal::Input { text, .. }) = (inline, &mut *modal) {
             palette.style_textarea(text);
-            super::widgets::wrapped_textarea(frame, text, area, Block::default());
-            if let Some(hint) = text.mode_hint() {
+            // The Vim hint takes the editor's last row; the row under it is
+            // the page's.
+            let hint = text.mode_hint().filter(|_| area.height > 1);
+            let rows = area.height - u16::from(hint.is_some());
+            super::widgets::wrapped_textarea(
+                frame,
+                text,
+                Rect {
+                    height: rows,
+                    ..area
+                },
+                Block::default(),
+            );
+            if let Some(hint) = hint {
                 frame.render_widget(
                     Paragraph::new(format!(" {hint} "))
                         .style(Style::default().fg(palette.accent).bg(palette.panel))
                         .centered(),
-                    Rect::new(area.x, area.bottom(), area.width, 1),
+                    Rect::new(area.x, area.y + rows, area.width, 1),
                 );
             }
             return;
@@ -1198,15 +1224,9 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
 }
 
 fn header_lines(app: &App, palette: Palette, width: u16) -> Vec<Line<'static>> {
-    let mut spans = vec![
-        Span::styled(" ◆ ", Style::default().fg(palette.accent)),
-        Span::styled(
-            "MODEL ROUTER",
-            Style::default().fg(palette.fg).add_modifier(Modifier::BOLD),
-        ),
-        Span::raw("  "),
-    ];
-    // The Runs tab counts runs still in progress, so they stay visible
+    let muted = Style::default().fg(palette.muted);
+    let mut spans = vec![Span::styled(" model-router", muted)];
+    // The Runs page counts runs still in progress, so they stay visible
     // while the next workflow is being set up.
     let live = app
         .session
@@ -1215,29 +1235,27 @@ fn header_lines(app: &App, palette: Palette, width: u16) -> Vec<Line<'static>> {
         .filter(|slot| slot.in_progress())
         .count();
     let mut tabs = Vec::new();
-    for (index, page) in Page::ALL.into_iter().enumerate() {
-        let name = page.name();
-        let count = if page == Page::Runs && live > 0 {
-            format!(" ●{live}")
-        } else {
-            String::new()
-        };
+    for page in Page::ALL {
+        tabs.push(Span::raw("   "));
         tabs.push(Span::styled(
-            format!(" {} {name}{count} ", index + 1),
+            page.name().to_lowercase(),
             if page == app.ui.page {
-                Style::default()
-                    .fg(palette.on_accent())
-                    .bg(palette.accent)
-                    .add_modifier(Modifier::BOLD)
+                Style::default().fg(palette.fg).add_modifier(Modifier::BOLD)
             } else {
-                Style::default().fg(palette.muted)
+                muted
             },
         ));
+        if page == Page::Runs && live > 0 {
+            tabs.push(Span::styled(
+                format!(" ●{live}"),
+                Style::default().fg(palette.accent),
+            ));
+        }
     }
     let waiting = app.session.needing_input();
     if waiting > 0 {
         tabs.push(Span::styled(
-            format!("  ◆ {waiting} need input [N] "),
+            format!("   ◆ {waiting} need input [N]"),
             Style::default()
                 .fg(palette.warn)
                 .add_modifier(Modifier::BOLD),
@@ -1252,92 +1270,58 @@ fn header_lines(app: &App, palette: Palette, width: u16) -> Vec<Line<'static>> {
     }
 }
 
-fn vim_toggle(enabled: bool, palette: Palette) -> Line<'static> {
-    Line::from(vec![
-        Span::styled("[F8] ", Style::default().fg(palette.muted)),
-        Span::styled(
-            if enabled { "VIM ON" } else { "Vim OFF" },
-            Style::default()
-                .fg(if enabled {
-                    palette.accent
-                } else {
-                    palette.muted
-                })
-                .add_modifier(if enabled {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
-        ),
-    ])
-}
-
-/// Repository name and branch, or the project directory when not a Git repository.
+/// Repository name and branch, or the project directory when not a Git
+/// repository; VIM first while Vim motions are on.
 fn repository_line(app: &App, palette: Palette) -> Line<'static> {
-    let spans = match &app.repo.info {
+    let muted = Style::default().fg(palette.muted);
+    let warn = Style::default().fg(palette.warn);
+    let mut spans = vec![];
+    if app.ui.vim_motions {
+        spans.push(Span::styled(
+            "VIM   ",
+            Style::default()
+                .fg(palette.accent)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    match &app.repo.info {
         Some(repo) => {
-            let mut spans = vec![
-                Span::styled(" ⎇ ", Style::default().fg(palette.accent)),
-                Span::styled(
-                    repo.name.clone(),
-                    Style::default().fg(palette.fg).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled("  ", Style::default()),
+            spans.extend([
+                Span::styled(repo.name.clone(), Style::default().fg(palette.fg)),
+                Span::styled("  ⎇ ", muted),
                 Span::styled(
                     if repo.detached {
                         format!("@ {}", repo.head)
                     } else {
                         repo.head.clone()
                     },
-                    Style::default().fg(palette.accent),
+                    muted,
                 ),
-            ];
+            ]);
             if repo.changes > 0 {
-                spans.push(Span::styled(
-                    format!("  ● {} changed", repo.changes),
-                    Style::default().fg(palette.warn),
-                ));
+                spans.push(Span::styled(format!("  ● {} changed", repo.changes), warn));
             }
             if let Some(error) = &repo.status_error {
-                spans.push(Span::styled(
-                    format!("  status unavailable: {error}"),
-                    Style::default().fg(palette.warn),
-                ));
+                spans.push(Span::styled(format!("  status unavailable: {error}"), warn));
             }
-            spans
         }
-        None => vec![
-            Span::styled(" ▫ ", Style::default().fg(palette.muted)),
+        None => spans.extend([
             Span::styled(
                 app.project
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| app.project.display().to_string()),
-                Style::default().fg(palette.fg).add_modifier(Modifier::BOLD),
+                Style::default().fg(palette.fg),
             ),
-            Span::styled("  not a Git repository", Style::default().fg(palette.muted)),
-        ],
-    };
+            Span::styled("  not a Git repository", muted),
+        ]),
+    }
     Line::from(spans)
 }
 
-/// Right-align the repository line, adding the path when there is room.
-/// `used` is how much of the row the left-hand content already takes.
-fn draw_repository(
-    frame: &mut Frame<'_>,
-    app: &App,
-    mut line: Line<'static>,
-    area: Rect,
-    used: usize,
-    palette: Palette,
-) {
-    let room = (area.width as usize).saturating_sub(used + line.width() + 4);
-    if room >= 12 {
-        line.spans.push(Span::styled(
-            format!("  {}", short_path(&app.project, room)),
-            Style::default().fg(palette.muted),
-        ));
-    }
+/// Right-align the repository line; `used` is how much of the row the
+/// left-hand content already takes.
+fn draw_repository(frame: &mut Frame<'_>, mut line: Line<'static>, area: Rect, used: usize) {
     line.spans.push(Span::raw(" "));
     let width = (line.width() as u16).min(area.width.saturating_sub(used as u16));
     let x = area.x + area.width - width;

@@ -17,7 +17,7 @@ use ratatui::{
     layout::{Constraint, Rect},
     style::{Color, Style},
     text::Line,
-    widgets::{Cell, HighlightSpacing, Row, Table, TableState},
+    widgets::{Block, Cell, HighlightSpacing, Row, Table, TableState},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -806,14 +806,14 @@ pub(super) fn draw_harnesses(
 ) {
     let checks = &app.harnesses.checks;
     let tests = &app.harnesses.tests;
-    let wide = area.width >= 110;
+    let wide = area.width >= 96;
     let names = app.harnesses.names(&app.editor.settings);
     let name_width = names.iter().map(|n| n.chars().count()).max().unwrap_or(7);
     let name_width = name_width.clamp(7, 14);
-    let version_width = if area.width >= 140 { 22 } else { 10 };
-    // Borders, padding, highlight symbol, and column gaps.
-    let fixed = 4
-        + 1
+    // The page is at most 100 columns wide; long versions show whole in details.
+    let version_width = 10;
+    // Highlight symbol and column gaps.
+    let fixed = 1
         + name_width
         + 11
         + version_width
@@ -822,7 +822,16 @@ pub(super) fn draw_harnesses(
         + if marks { 4 } else { 0 };
     let rest = (area.width as usize).saturating_sub(fixed);
     let (caps_width, path_width) = if wide {
-        let caps = rest.min(48);
+        // Capabilities as wide as the longest (up to 48), then the path,
+        // which keeps at least 15 columns.
+        let longest = names
+            .iter()
+            .filter_map(|name| checks.report(name))
+            .map(|r| r.summary.chars().count())
+            .max()
+            .unwrap_or(0)
+            .max("CAPABILITIES".len() + 1);
+        let caps = rest.min(48).min(longest).min(rest.saturating_sub(16));
         (caps, rest.saturating_sub(caps + 1))
     } else {
         (rest, 0)
@@ -939,9 +948,10 @@ pub(super) fn draw_harnesses(
         [harness] => format!(" testing {harness}… "),
         many => format!(" testing {} harnesses… ", many.len()),
     };
-    let block = palette
-        .panel(" Harnesses ")
-        .title(Line::styled(note, Style::default().fg(palette.muted)).right_aligned());
+    let block = Block::default().title(Line::styled(
+        note.trim().to_owned(),
+        Style::default().fg(palette.muted),
+    ));
     let mut widths = vec![];
     let mut header = vec![];
     if marks {
@@ -1122,10 +1132,11 @@ mod tests {
         assert_eq!(render(&mut app, 80, "untested").1, Some(palette.warn));
         assert_eq!(render(&mut app, 80, "ok ").1, Some(palette.accent));
         assert_eq!(render(&mut app, 80, "○ not found").1, Some(palette.muted));
+        // The page reads in a 100-column column, so a wide terminal shows
+        // paths beside capabilities cut to fit; details show them whole.
         let (text, _) = render(&mut app, 140, "PATH");
         assert!(
-            text.contains("missing: --variant, --interactive (interactive)")
-                && text.contains("/usr/bin/opencode"),
+            text.contains("missing: --variant, --interactive") && text.contains("bin/opencode"),
             "{text}"
         );
 

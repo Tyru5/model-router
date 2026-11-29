@@ -128,7 +128,7 @@ def main():
         }
         terminal = Terminal(project, ["--no-animation"], env=env)
         try:
-            terminal.wait_for_text("1 Workflow", message="TUI did not start")
+            terminal.wait_for_text("workflow   runs", message="TUI did not start")
             terminal.send("t")
             terminal.send("Change two files")
             terminal.send(b"\x13")

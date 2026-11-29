@@ -65,7 +65,7 @@ def main():
         terminal = Terminal(project, ["--no-animation"], env=env, size=(80, 24))
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "App did not start"
+                lambda: "workflow   runs" in terminal.text(), "App did not start"
             )
             assert background(terminal) == "0d1421"
             assert "[Space] menu   [?] keys" in terminal.text()
@@ -163,7 +163,7 @@ def main():
             assert background(terminal) == "1b1e28", "Startup ignored the saved theme"
             terminal.send(" ")
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(), "Intro did not finish"
+                lambda: "workflow   runs" in terminal.text(), "Intro did not finish"
             )
             terminal.send("T")
             assert "Poimandres · dark (current)" in terminal.text()
@@ -179,7 +179,7 @@ def main():
         terminal = Terminal(project, ["--no-animation"], env=env)
         try:
             terminal.wait_for(
-                lambda: "1 Workflow" in terminal.text(),
+                lambda: "workflow   runs" in terminal.text(),
                 "Bad preferences blocked startup",
             )
             assert background(terminal) == "0d1421"

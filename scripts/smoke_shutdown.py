@@ -62,7 +62,7 @@ def check_hangup(
         terminal = Terminal(project, animate=animate, controlling=controlling)
         pids = []
         try:
-            marker = b"Any key to skip" if animate else b"Workflow"
+            marker = b"Any key to skip" if animate else b"harnesses"
             terminal.wait_for(
                 lambda: marker in terminal.raw, "Initial screen did not render"
             )
@@ -123,7 +123,7 @@ def main():
             terminal = Terminal(Path(directory).resolve())
             try:
                 terminal.wait_for(
-                    lambda terminal=terminal: b"Workflow" in terminal.raw,
+                    lambda terminal=terminal: b"harnesses" in terminal.raw,
                     "Initial screen did not render",
                 )
                 terminal.signal_exit(sig)

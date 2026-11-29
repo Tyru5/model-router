@@ -23,7 +23,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, HighlightSpacing, List, ListItem, ListState, Padding, Paragraph, Wrap},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -1201,9 +1201,8 @@ fn draw_sidebar(
     palette: Palette,
     visible: &[&Entry],
 ) {
-    let block = Block::default()
-        .borders(Borders::RIGHT)
-        .border_style(Style::default().fg(palette.line));
+    // Space, not a rule, sets the list apart from the run.
+    let block = Block::default().padding(Padding::right(2));
     let mut inner = block.inner(area);
     frame.render_widget(block, area);
     if app.runs.filtering {

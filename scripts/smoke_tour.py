@@ -69,7 +69,7 @@ def main():
         # A finished tour does not open again.
         terminal = Terminal(project, ["--no-animation"], tour=True)
         try:
-            terminal.wait_for_text("1 Workflow", message="TUI did not render")
+            terminal.wait_for_text("workflow   runs", message="TUI did not render")
             terminal.drain()
             assert "Tour ·" not in terminal.text(), terminal.text()
             terminal.send("q")
@@ -85,7 +85,7 @@ def main():
         for launch in ("first", "second"):
             terminal = Terminal(project, ["--no-animation"], env=env, tour=True)
             try:
-                terminal.wait_for_text("1 Workflow", message="TUI did not render")
+                terminal.wait_for_text("workflow   runs", message="TUI did not render")
                 terminal.drain()
                 screen = terminal.text()
                 assert "Tour ·" not in screen, screen

@@ -8,8 +8,8 @@ the one-row footer, are built from the same action table as this page
 
 Three pages, on `1` `2` `3`:
 
-- **Workflow** sets up the next run: its task, a strip of its stages, and the
-  selected stage's settings. `r` starts it.
+- **Workflow** sets up the next run: its task, a list of its stages, and the
+  selected stage's settings opened in place. `r` starts it.
 - **Runs** lists this session's runs and saved ones beside the selected run:
   a feed of its output while it runs, a card when it needs you, and a brief
   once it has finished.
@@ -28,8 +28,11 @@ delete the file to see it again. Any key skips it (the key is consumed);
 or `TERM=dumb`; these leave the first play for a later launch. CLI
 subcommands never play it.
 
-The header line shows the project: repository name, branch (or detached
-commit), changed-file count, and path; non-Git folders are labelled.
+The page reads in one column centred in the terminal: up to 100 columns on
+Workflow and Harnesses, 140 on Runs. The header row names the pages
+(`workflow   runs   harnesses`, the current one bold) and, on the right, the
+project (on a second row when the terminal is too narrow for both): repository name, branch (or detached commit), and changed-file count;
+non-Git folders are labelled. `VIM` leads it while Vim motions are on (`F8`).
 
 Project detection (TUI and CLI): `-C DIR` as given; otherwise the nearest
 parent with `.model-router.toml`, else the Git root (worktrees and submodules
@@ -84,8 +87,8 @@ them keeps it from opening by itself. `F1` reopens it anytime.
 | `q` | Quit; asks to save unsaved workflow edits (`y` save, `n` discard, `Esc` stay); stops active runs first |
 | `Ctrl+C` | Cancel work, or exit |
 
-The footer shows the current view's most used keys, then `Space menu` and
-`? keys` on the right. It leaves out keys the selected run does not accept, and
+The footer shows the current view's three most used keys, then `Space menu`
+and `? keys` on the right; the menu reaches every other action. It leaves out keys the selected run does not accept, and
 while you type into a field (the task, a feed search, or the Runs filter) it
 shows that field's keys instead.
 
@@ -102,22 +105,25 @@ applies and `Esc` cancels (asking first if there are changes).
 
 ## Workflow (1)
 
-The page sets up the next run: the workflow it runs, the task, a strip of the
-workflow's stages, and the selected stage's settings below the strip. Narrow
-panes keep the selected stage's name and its neighbours' in the strip, then
-only its own, then count the stages past the edge (`+2`). A line at the bottom
-says how many stages are on, the repair limit, and where the run works.
+The page sets up the next run: the task (its first line bold), then the
+workflow's name with how many stages are on, the repair limit, and where the
+run works, then its stages, one row each: `●` on or `○` off, the name, and the
+harness and model (`codex · default`; `interactive` in blue). The selected
+stage opens in place under a rail (`◆`): its settings, instructions, router
+checks, harness settings, and the keys that change it. When the rows do not
+all fit, the selected stage keeps at least eight and stages are cut from both
+ends of the list.
 
 | Key | Action |
 | --- | --- |
 | `r` | Start the workflow (clears the task for the next run) |
-| `t` | Edit the task in its panel (`Enter` adds a line, `Ctrl+S` applies, `Esc` cancels) |
+| `t` | Edit the task in place (`Enter` adds a line, `Ctrl+S` applies, `Esc` cancels) |
 | `f` | Import task/spec ([below](#task-import)) |
 | `p` | Repository browser ([below](#repository-browser)) |
 | `w` | Select/clone a workflow or add a workflow preset |
 | `R` / `X` | Rename / delete workflow (`y` confirms) |
 | `W` | Workflow settings editor (repairs, parallel limit, default sandbox, handoff repair, workflow budget, protected paths) |
-| `←` `→` / `↑` `↓` / `k` `j` | Select stage |
+| `↑` `↓` / `←` `→` / `k` `j` | Select stage |
 | `e` / `Enter` | Stage editor |
 | `c` | Harness settings for the stage ([below](#harness-settings)) |
 | `h` | Pick harness |
@@ -209,13 +215,14 @@ line endings normalized. Runs save their own task copy.
 
 A sidebar lists this session's runs, then the project's saved runs, newest
 first; the selected run fills the rest of the page. A run of this session
-shows its title, a strip of its stages, and a feed of every stage's output
-in order; when it waits on you, a card under the feed says why and which keys
-answer it. Once it stops, it shows its [brief](#brief). A saved run shows a summary until `Enter` opens it here with its latest output.
+shows its title, its workflow and run ID, and its stages as a list with each
+stage's time; the current stage opens with a feed of every stage's output in
+order under it, and the later stages follow. When it waits on you, a card
+under the feed says why and which keys answer it. Once it stops, it shows its [brief](#brief). A saved run shows a summary until `Enter` opens it here with its latest output.
 Below 100 columns a run of this session takes the whole width, and the
 sidebar comes back when a saved run is selected or while you type a filter.
 
-The tab counts active runs (`2 Runs ●2`). The header shows
+The header counts active runs (`runs ●2`) and shows
 `◆ 2 need input [N]` while runs wait.
 
 ### Sidebar
@@ -266,11 +273,11 @@ The saved list loads in the background and refreshes while runs are active.
 | `o` | idle | Brief ↔ output feed |
 | `x` | idle | Close the run here (files stay; it moves to Saved) |
 
-The strip marks each stage's status: `✓` complete, `●` running, `◆` waiting
-on you, `✗` failed, `–` skipped, `○` pending; off stages are faint. Narrow panes
-keep the current stage's name and its neighbours', then only its own, then
-count the stages past the edge (`+2`). While a fan-out stage runs, a line under
-the strip lists its candidates, ★ on the judge's choice.
+The stage list marks each stage's status: `✓` complete, `●` running, `◆`
+waiting on you, `✗` failed, `–` skipped, `○` pending; off stages are faint.
+The feed keeps two thirds of the rows; when the other stages do not fit, they
+are cut from both ends. While a fan-out stage runs, a line under the run's
+title lists its candidates, ★ on the judge's choice.
 
 In the feed, each stage attempt starts with its name, attempt, harness, and
 model; its output is indented under it. Output lines: assistant text `●`, tool
@@ -376,7 +383,7 @@ use `i`. Fan-out stages cannot be taken over. Details:
 
 ### Delegated tasks
 
-While a delegating stage runs, a line under the stage strip lists its
+While a delegating stage runs, a line under the run's title lists its
 tasks (`Implement tasks ↳ t1 · codex-review ●`) with their status and wake
 turns; task output appears in the feed under `── Implement · task t1
 (codex-review) ──`. `C` cancels the stage and its tasks. Runs the stage's
@@ -459,7 +466,7 @@ your terminal's own colours. See [themes.md](themes.md).
 ## Vim motions
 
 Off by default. `F8` (also while editing) or `:` → **Vim motions** toggles;
-saved in `appearance.json`. The toggle shows `[F8] Vim OFF` / `[F8] VIM ON`.
+saved in `appearance.json`. While on, `VIM` leads the header's project line.
 
 Inputs open in Insert mode with the cursor at the end. `Esc` → Normal mode;
 `Esc` again cancels (it first clears an unfinished `g`). The mode shows at the

@@ -102,7 +102,7 @@ def main():
             )
             try:
                 terminal.wait_for(
-                    lambda: "1 Workflow" in terminal.text(), "TUI did not render"
+                    lambda: "workflow   runs" in terminal.text(), "TUI did not render"
                 )
                 assert "[f] import" in terminal.text(), (
                     "Import control is not discoverable"

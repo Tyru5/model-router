@@ -7,7 +7,8 @@ use super::{
     output_search::{Wrapped, format_search_status, visible_lines},
     run_slot::{RunSlot, SETTLE},
     theme::{Palette, Theme},
-    widgets::{StripStage, elapsed, empty_state, fit, key_chips, rows_for, stage_strip, textarea},
+    widgets::{elapsed, empty_state, fit, key_chips, pad, textarea, wrapped_rows},
+    workflow_page::{RAIL, StageList, draw_stage_list, name_column},
 };
 use crate::{
     adapters,
@@ -649,34 +650,159 @@ fn header(slot: &RunSlot, width: u16, palette: Palette) -> Line<'static> {
     Line::from(spans)
 }
 
-/// The run's stages in a strip, the current one highlighted; ◆ marks a
-/// stage waiting on the person.
-fn strip(slot: &RunSlot, width: u16, palette: Palette) -> Line<'static> {
+/// Seconds a stage's attempts have run, the last one up to now if it still
+/// runs; None before its first attempt.
+fn stage_seconds(state: &engine::StageState) -> Option<i64> {
+    if state.attempts.is_empty() {
+        return None;
+    }
+    let now = chrono::Utc::now();
+    Some(
+        state
+            .attempts
+            .iter()
+            .map(|a| {
+                (a.finished_at.unwrap_or(now) - a.started_at)
+                    .num_seconds()
+                    .max(0)
+            })
+            .sum(),
+    )
+}
+
+/// The run's stages as a list, the current one opened: each stage's status,
+/// name, and what it runs on, with its time on the right; ◆ marks a stage
+/// waiting on the person. Returns the rows, and the current stage's glyph
+/// and title.
+fn stage_rows(
+    slot: &RunSlot,
+    width: u16,
+    palette: Palette,
+) -> (Vec<Line<'static>>, Span<'static>, Line<'static>) {
     let run = &slot.run;
-    let stages: Vec<StripStage> = run
+    let name_width = name_column(&run.workflow.stages);
+    let current = run.cursor.min(run.stages.len().saturating_sub(1));
+    let muted = Style::default().fg(palette.muted);
+    let mut title = Line::default();
+    let mut marker = Span::raw(" ");
+    let rows = run
         .stages
         .iter()
         .zip(&run.workflow.stages)
         .enumerate()
         .map(|(index, (state, stage))| {
             let waiting = index == run.cursor && slot.needs_input();
-            StripStage {
-                glyph: if waiting {
-                    "◆"
-                } else {
-                    Palette::status_glyph(state.status)
-                },
-                color: if waiting {
-                    palette.warn
-                } else {
-                    palette.status_color(state.status)
-                },
-                name: stage.name.clone(),
-                on: stage.enabled && state.status != Status::Skipped,
+            let (glyph, color) = if waiting {
+                ("◆", palette.warn)
+            } else {
+                (
+                    Palette::status_glyph(state.status),
+                    palette.status_color(state.status),
+                )
+            };
+            let off = !stage.enabled || state.status == Status::Skipped;
+            let opened = index == current;
+            let name_style = if opened {
+                Style::default().fg(palette.fg).add_modifier(Modifier::BOLD)
+            } else if off {
+                muted.add_modifier(Modifier::DIM)
+            } else if state.attempts.is_empty() {
+                muted
+            } else {
+                Style::default().fg(palette.fg)
+            };
+            // Off or skipped comes first, as on the Workflow page.
+            let route = if off {
+                if stage.enabled { "skipped" } else { "off" }.to_owned()
+            } else if stage.checks_only() {
+                "router checks".to_owned()
+            } else if let Some(fan) = &stage.fan_out {
+                format!("fan-out · {} candidates", fan.candidates.len())
+            } else {
+                let model = state
+                    .attempts
+                    .last()
+                    .map(|a| a.model.as_str())
+                    .filter(|m| !m.is_empty())
+                    .unwrap_or(if stage.model.is_empty() {
+                        "default"
+                    } else {
+                        &stage.model
+                    });
+                storage::clean_terminal(&format!("{} · {model}", stage.harness))
+            };
+            let mut spans = vec![
+                Span::styled(glyph, Style::default().fg(color)),
+                Span::raw(" ".repeat(usize::from(RAIL) - 1)),
+                Span::styled(
+                    pad(&storage::clean_terminal(&stage.name), name_width),
+                    name_style,
+                ),
+                Span::raw("  "),
+                Span::styled(
+                    route,
+                    if opened {
+                        Style::default().fg(palette.fg)
+                    } else if off {
+                        muted.add_modifier(Modifier::DIM)
+                    } else {
+                        muted
+                    },
+                ),
+            ];
+            let mut right = vec![];
+            if opened {
+                if waiting {
+                    right.push(Span::styled(
+                        "needs you   ",
+                        Style::default().fg(palette.warn),
+                    ));
+                } else if state.attempts.len() > 1 {
+                    right.push(Span::styled(
+                        format!("attempt {}   ", state.attempts.len()),
+                        muted,
+                    ));
+                }
             }
+            if let Some(seconds) = stage_seconds(state) {
+                right.push(Span::styled(
+                    elapsed(seconds),
+                    if opened {
+                        Style::default().fg(palette.fg)
+                    } else {
+                        muted
+                    },
+                ));
+            }
+            // The glyph column is the rail's when opened; the title starts after it.
+            let row_width = usize::from(if opened {
+                width.saturating_sub(RAIL)
+            } else {
+                width
+            });
+            let mut line = if opened {
+                Line::from(spans.split_off(2))
+            } else {
+                Line::from(spans)
+            };
+            let used = line.width();
+            let right_width = Line::from(right.clone()).width();
+            if used + right_width + 2 <= row_width {
+                line.spans
+                    .push(Span::raw(" ".repeat(row_width - used - right_width)));
+                line.spans.extend(right);
+            }
+            if opened {
+                marker = Span::styled(
+                    glyph,
+                    Style::default().fg(color).add_modifier(Modifier::BOLD),
+                );
+                title = line.clone();
+            }
+            line
         })
         .collect();
-    stage_strip(&stages, run.cursor, width.into(), palette)
+    (rows, marker, title)
 }
 
 /// One line per fan-out stage: its candidates, ★ marking the judge's choice.
@@ -792,20 +918,9 @@ fn candidate_line(
     Line::from(spans)
 }
 
-/// A rule under the strip, ending in the run's ID.
-fn rule(id: &str, width: u16, palette: Palette) -> Line<'static> {
-    let label = format!(" {id} ");
-    let rest = usize::from(width).saturating_sub(label.width() + 1);
-    Line::from(vec![
-        Span::styled("─".repeat(rest), Style::default().fg(palette.line)),
-        Span::styled(label, Style::default().fg(palette.muted)),
-        Span::styled("─", Style::default().fg(palette.line)),
-    ])
-}
-
-/// The selected run of this session: its title, stage strip, and then the
-/// feed of its output (with a card when it waits on the person), or the
-/// brief once it has finished.
+/// The selected run of this session: its title, then its stages with the
+/// feed of its output under the current one (with a card when it waits on
+/// the person), or the brief once it has finished.
 pub(super) fn draw_run(
     frame: &mut Frame<'_>,
     app: &App,
@@ -833,7 +948,7 @@ pub(super) fn draw_run(
         lines.extend(task_lines(&slot.run, area.width, palette));
         lines
     };
-    let [head, strip_row, candidate_rows, rule_row, body] = Layout::vertical([
+    let [head, about, candidate_rows, _, body] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(candidates.len().min(4) as u16),
@@ -844,18 +959,57 @@ pub(super) fn draw_run(
     frame.render_widget(Paragraph::new(candidates), candidate_rows);
     frame.render_widget(Paragraph::new(header(slot, head.width, palette)), head);
     frame.render_widget(
-        Paragraph::new(strip(slot, strip_row.width, palette)),
-        strip_row,
+        Paragraph::new(Line::styled(
+            fit(
+                &format!(
+                    "{} · {}",
+                    storage::clean_terminal(&slot.run.workflow.name),
+                    slot.run.id
+                ),
+                usize::from(about.width),
+            ),
+            Style::default().fg(palette.muted),
+        )),
+        about,
     );
-    frame.render_widget(
-        Paragraph::new(rule(&slot.run.id, rule_row.width, palette)),
-        rule_row,
-    );
+    // A finished run's brief has its own stage table.
     if results {
         draw_completion(frame, slot, body, theme, palette);
     } else {
-        draw_feed(frame, slot, body, theme, palette);
+        let (rows, marker, title) = stage_rows(slot, body.width, palette);
+        // A waiting run's card, one output row, the paused or search row,
+        // and the title row come before the other stages' rows.
+        let card = needs_card(slot, body.width.saturating_sub(RAIL + 4).into(), palette).map_or(
+            0,
+            |card| {
+                card.height(body.width.saturating_sub(RAIL))
+                    .saturating_add(2)
+                    .saturating_add(u16::from(notice_shown(slot)))
+            },
+        );
+        let feed = draw_stage_list(
+            frame,
+            body,
+            StageList {
+                rows,
+                selected: slot.run.cursor.min(slot.run.stages.len().saturating_sub(1)),
+                marker,
+                detail: vec![title],
+                fill: Some(card),
+            },
+            palette,
+        );
+        draw_feed(frame, slot, feed, theme, palette);
     }
+}
+
+/// Whether a row under the output says it is paused or shows the search.
+fn notice_shown(slot: &RunSlot) -> bool {
+    !slot.log_view.follow
+        || slot
+            .log_search
+            .as_ref()
+            .is_some_and(|s| s.typing || !slot.logs.is_empty())
 }
 
 /// The output of every stage in order, a paused or search line under it,
@@ -870,26 +1024,14 @@ fn draw_feed(frame: &mut Frame<'_>, slot: &RunSlot, area: Rect, theme: Theme, pa
         )
     });
     let card = needs_card(slot, area.width.saturating_sub(4).into(), palette);
-    let inner = area.width.saturating_sub(4);
-    let rows = |lines: &[Line<'_>]| -> u16 {
-        lines
-            .iter()
-            .map(|line| rows_for(line, inner, u16::MAX))
-            .fold(0, u16::saturating_add)
-    };
+    // The output keeps at least one row; the stage list makes room for the
+    // whole card when it can.
     let card_height = card.as_ref().map_or(0, |card| {
-        // A blank row between the text and the keys; the output keeps at
-        // least three rows.
-        rows(&card.body)
-            .saturating_add(1)
-            .saturating_add(rows(&card.keys))
-            .saturating_add(2)
-            .min(area.height.saturating_sub(3))
+        card.height(area.width).min(area.height.saturating_sub(1))
     });
     let paused = !slot.log_view.follow;
     let search = slot.log_search.as_ref();
-    let has_search_notice = search.is_some_and(|s| s.typing || !slot.logs.is_empty());
-    let notice = paused || has_search_notice;
+    let notice = notice_shown(slot);
     let bar_height = done
         .as_ref()
         .map_or(0, |keys| next_height(keys, area.width));
@@ -978,7 +1120,8 @@ fn draw_feed(frame: &mut Frame<'_>, slot: &RunSlot, area: Rect, theme: Theme, pa
         let inside = block.inner(card_row);
         frame.render_widget(block, card_row);
         // The keys keep their rows; a long summary or error is cut instead.
-        let key_rows = rows(&card.keys).min(inside.height);
+        let key_rows =
+            wrapped_rows(&card.keys, card_row.width.saturating_sub(4)).min(inside.height);
         let [text, keys] =
             Layout::vertical([Constraint::Min(0), Constraint::Length(key_rows)]).areas(inside);
         frame.render_widget(
@@ -999,6 +1142,18 @@ struct Card {
     color: Color,
     body: Vec<Line<'static>>,
     keys: Vec<Line<'static>>,
+}
+
+impl Card {
+    /// Its rows in a feed `width` wide: the text, a blank row, the keys, and
+    /// two borders.
+    fn height(&self, width: u16) -> u16 {
+        let inner = width.saturating_sub(4);
+        wrapped_rows(&self.body, inner)
+            .saturating_add(1)
+            .saturating_add(wrapped_rows(&self.keys, inner))
+            .saturating_add(2)
+    }
 }
 
 /// The card under the feed while the run waits on the person: its title,
