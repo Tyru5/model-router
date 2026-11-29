@@ -852,12 +852,15 @@ with open(handoff_path, "w") as f:
 
 /// A Codex-JSONL harness that reports `tokens` once, then waits `sleep`
 /// seconds and writes a complete handoff (or writes it first with
-/// `handoff_first`, exiting right after the usage line).
-fn streamer(dir: &Path, tokens: u64, sleep: u64, handoff_first: bool) -> CustomAdapter {
+/// `handoff_first` and ends with the usage line left unterminated: the live
+/// monitor reads only complete lines, so it never sees that usage and the
+/// post-stage check counts it from `stdout.log` instead).
+fn streamer(dir: &Path, tokens: u64, sleep: f64, handoff_first: bool) -> CustomAdapter {
     let script = dir.join(format!("streamer-{tokens}-{sleep}-{handoff_first}.py"));
     let handoff = r#"open(sys.argv[1], "w").write(json.dumps({"schema_version": 2, "summary": "done", "verdict": "complete"}))"#;
+    let end = if handoff_first { "" } else { "\\n" };
     let usage = format!(
-        r#"print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": {tokens}, "output_tokens": 0}}}}), flush=True)"#
+        r#"print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": {tokens}, "output_tokens": 0}}}}), end="{end}", flush=True)"#
     );
     let body = if handoff_first {
         format!("{handoff}\n{usage}\n")
@@ -900,28 +903,49 @@ fn a_final_stage_over_the_cap_blocks_the_run_instead_of_completing_it() {
     let dir = common::tempdir();
     let settings = Settings {
         adapters: BTreeMap::from([
-            ("small".into(), streamer(dir.path(), 100, 0, true)),
-            ("quick".into(), streamer(dir.path(), 1200, 0, true)),
+            ("small".into(), streamer(dir.path(), 100, 0.0, true)),
+            ("quick".into(), streamer(dir.path(), 1200, 0.0, true)),
+            ("exits".into(), streamer(dir.path(), 1200, 0.3, false)),
         ]),
         ..Settings::default()
     };
-    // The harness exits right after the usage line that crosses the cap, so
-    // the live monitor never needs to signal it; sequential and graph runs.
-    let last = streaming_stage("quick", Role::Implementation, "quick");
-    let graph = vec![
-        streaming_stage("pre", Role::Research, "small"),
-        Stage {
-            after: vec!["pre".into()],
-            ..last.clone()
-        },
-    ];
-    for stages in [vec![last.clone()], graph] {
+    let mut stages_over_cap = Vec::new();
+    // `quick`: the live monitor never sees the usage that crosses the cap
+    // (see `streamer`), so only the check after the attempt counts it.
+    // `exits`: the live monitor sees it and stops the stage, but the harness
+    // writes its handoff and exits on its own 300 ms later, in time to keep
+    // its result. Sequential and graph runs.
+    for harness in ["quick", "exits"] {
+        let last = streaming_stage("quick", Role::Implementation, harness);
+        let graph = vec![
+            streaming_stage("pre", Role::Research, "small"),
+            Stage {
+                after: vec!["pre".into()],
+                ..last.clone()
+            },
+        ];
+        stages_over_cap.extend([(harness, vec![last]), (harness, graph)]);
+    }
+    for (harness, stages) in stages_over_cap {
         let wf = Workflow {
             budget: token_cap(1000),
             ..Workflow::new("QuickCap", stages)
         };
         let mut run = Run::create(dir.path(), &settings, &wf, "quick cap".into(), false).unwrap();
-        assert_eq!(drive(&mut run), Action::Stopped, "{:?}", run.error);
+        let mut output = String::new();
+        let action = engine::drive(&mut run, &AtomicBool::new(false), |ev| {
+            if let Event::Output(text) = ev {
+                output.push_str(&text);
+            }
+        })
+        .unwrap();
+        assert_eq!(action, Action::Stopped, "{:?}", run.error);
+        // Only `exits` is stopped by the live monitor.
+        assert_eq!(
+            output.contains("Budget exceeded"),
+            harness == "exits",
+            "{output}"
+        );
         assert_eq!(run.status, Status::Blocked);
         assert!(cost::budget_blocked(&run), "{:?}", run.error);
         let state = run.stages.last().unwrap();
@@ -939,7 +963,7 @@ fn live_run_cap_counts_parallel_stages_together() {
     common::isolate_config_dir();
     let dir = common::tempdir();
     let settings = Settings {
-        adapters: BTreeMap::from([("slow".into(), streamer(dir.path(), 600, 30, false))]),
+        adapters: BTreeMap::from([("slow".into(), streamer(dir.path(), 600, 30.0, false))]),
         ..Settings::default()
     };
     let join = Stage {
@@ -977,7 +1001,7 @@ fn live_stage_cap_stops_fan_out_candidates() {
     let dir = common::tempdir();
     init_git(dir.path());
     let settings = Settings {
-        adapters: BTreeMap::from([("slow".into(), streamer(dir.path(), 600, 30, false))]),
+        adapters: BTreeMap::from([("slow".into(), streamer(dir.path(), 600, 30.0, false))]),
         ..Settings::default()
     };
     let candidate = |id: &str| model_router::config::Candidate {

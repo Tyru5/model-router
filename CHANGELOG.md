@@ -24,6 +24,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 - MCP servers (`serve` and the delegation bridge) speak protocol `2025-11-25`, which current Claude Code, Gemini CLI, OpenCode, Cursor, Amp, Pi, oh-my-pi, and goose request, and echo `2025-06-18` (Codex), `2025-03-26`, or `2024-11-05` when a client asks for one. `serve` and an active bridge refuse batches at every revision, and answer a message with no `method`, `result`, or `error` with `-32600`.
 - Replaced the built-in `gemini` harness (`gemini`) with `antigravity` (`agy`), supporting `--print` / `--prompt-interactive`, `--output-format stream-json`, `--model`, `--effort`, `--json-schema` native structured output, `--mode` (`plan`, `accept-edits`, `auto`), `--sandbox`, interactive takeover (`--resume`), and unattended `handoff_repair` follow-ups. Custom adapters can select `output = "antigravity-stream"` (replacing `"gemini-json"`).
 
+### Fixed
+
+- A stage or fan-out candidate stopped by a live budget cap gets 2 s, up from 50 ms, to exit on its own before it is signalled, so one that writes its handoff and exits after the usage line that crossed the cap keeps its result and the check after the attempt blocks the run. Before, a harness slower to tear down lost a finished stage. A user cancel during those 2 s, and every other stop (delegated tasks and parents, scheduler aborts, checks, hooks), now signals at once instead of after 50 ms.
+
 ## [0.3.1] - 2026-11-28
 
 ### Security

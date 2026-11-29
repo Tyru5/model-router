@@ -1,5 +1,9 @@
 use super::*;
 
+/// How long a harness may take to exit on its own after a budget flag fires,
+/// before it is signalled. One that exits in time keeps its result.
+const NATURAL_EXIT: Duration = Duration::from_secs(2);
+
 pub fn capture(
     inv: &Invocation,
     cwd: &Path,
@@ -101,6 +105,7 @@ pub fn capture_with_stall_and_abort(
         stall_timeout,
         cancel,
         abort_flags,
+        &[],
         sandbox,
         on_spawn,
         on_output,
@@ -108,7 +113,9 @@ pub fn capture_with_stall_and_abort(
 }
 
 /// `capture_with_stall` accepting zero or more secondary abort flags alongside
-/// `cancel` (e.g. a scheduler abort flag and a live mid-stream budget abort flag).
+/// `cancel` (e.g. a scheduler abort flag), which stop the harness at once,
+/// and budget flags (a live mid-stream budget cap), which first give it
+/// `NATURAL_EXIT` to exit on its own.
 #[allow(clippy::too_many_arguments)]
 pub fn capture_with_controls(
     inv: &Invocation,
@@ -118,6 +125,7 @@ pub fn capture_with_controls(
     stall_timeout: Option<Duration>,
     cancel: &AtomicBool,
     abort_flags: &[&AtomicBool],
+    budget_flags: &[&AtomicBool],
     sandbox: Option<&Plan>,
     on_spawn: impl FnOnce(Group) -> Result<()>,
     mut on_output: impl FnMut(bool, &str),
@@ -238,14 +246,16 @@ pub fn capture_with_controls(
             break status;
         }
         cancelled = is_cancelled(cancel, abort_flags);
-        if cancelled && !cancel.load(Ordering::Relaxed) {
-            // A secondary abort (e.g. live budget cap triggered by a final
-            // result line) may fire micro-seconds before the leader finishes
-            // exiting on its own. Give a brief window for natural exit before
-            // signalling the group.
-            let natural_deadline = Instant::now() + Duration::from_millis(50);
+        if !cancelled && is_cancelled(cancel, budget_flags) {
+            cancelled = true;
+            // A live budget cap may fire on a final result line while the
+            // leader is finishing on its own: harnesses write their handoff
+            // and tear down after their last usage event. Give it time to
+            // exit before signalling the group, unless a stop that acts at
+            // once arrives meanwhile.
+            let natural_deadline = Instant::now() + NATURAL_EXIT;
             let mut exited_naturally = None;
-            while Instant::now() < natural_deadline {
+            while Instant::now() < natural_deadline && !is_cancelled(cancel, abort_flags) {
                 if !stdout_eof {
                     drain(
                         &mut stdout,
@@ -445,4 +455,64 @@ pub fn capture_with_controls(
         released: false,
         finished_with_handoff: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A budget flag gives the harness `NATURAL_EXIT` to exit on its own; a
+    /// stop that acts at once, arriving meanwhile, still signals it at once.
+    #[test]
+    fn a_stop_during_the_budget_window_signals_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let inv = Invocation {
+            program: "sh".into(),
+            args: vec!["-c".into(), "echo usage; exec sleep 30".into()],
+            stdin: None,
+            kind: crate::adapters::OutputKind::Text,
+            final_file: dir.path().join("unused"),
+            env: vec![],
+            files: vec![],
+            assign: None,
+        };
+        for user_cancel in [false, true] {
+            let (cancel, abort, budget) = (
+                AtomicBool::new(false),
+                AtomicBool::new(false),
+                AtomicBool::new(false),
+            );
+            let started = Instant::now();
+            let outcome = thread::scope(|scope| {
+                scope.spawn(|| {
+                    while !budget.load(Ordering::Relaxed) {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                    let stop = if user_cancel { &cancel } else { &abort };
+                    stop.store(true, Ordering::Relaxed);
+                });
+                capture_with_controls(
+                    &inv,
+                    dir.path(),
+                    dir.path(),
+                    Duration::from_secs(60),
+                    None,
+                    &cancel,
+                    &[&abort],
+                    &[&budget],
+                    None,
+                    |_| Ok(()),
+                    |_, _| budget.store(true, Ordering::Relaxed),
+                )
+            })
+            .unwrap();
+            assert!(outcome.cancelled, "user_cancel={user_cancel}");
+            let elapsed = started.elapsed();
+            assert!(
+                elapsed < NATURAL_EXIT,
+                "user_cancel={user_cancel}: {elapsed:?}"
+            );
+        }
+    }
 }

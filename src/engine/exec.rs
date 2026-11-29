@@ -310,8 +310,8 @@ pub(super) fn evaluate_outcome(
                 .into(),
         ));
     }
-    if !outcome.success()
-        && !(mode == Mode::Interactive
+    if !(outcome.success()
+        || mode == Mode::Interactive
             && outcome.finished_with_handoff
             && prepared.handoff_file.is_file())
     {
@@ -1725,6 +1725,7 @@ pub(super) fn execute_stage(
             remaining_timeout,
             stall_timeout,
             cancel,
+            &[],
             &[&budget_abort],
             prepared.sandbox.as_ref(),
             |group| {

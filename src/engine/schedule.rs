@@ -1121,8 +1121,8 @@ fn spawn_worker<'scope, 'env>(
         let budget_abort = AtomicBool::new(false);
         let mut budget_exceeded: Option<String> = None;
         // A cap a sibling's usage crossed stops this one too.
-        let mut abort_flags = vec![abort, &budget_abort];
-        abort_flags.extend(live_budget.map(|m| m.stop_flag()));
+        let mut budget_flags = vec![&budget_abort];
+        budget_flags.extend(live_budget.map(|m| m.stop_flag()));
         let outcome_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             process::capture_with_controls(
                 invocation,
@@ -1131,7 +1131,8 @@ fn spawn_worker<'scope, 'env>(
                 timeout,
                 stall_timeout,
                 cancel,
-                &abort_flags,
+                &[abort],
+                &budget_flags,
                 sandbox,
                 |group| {
                     // Durable before this worker reports it; forgotten below if

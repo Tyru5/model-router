@@ -99,18 +99,20 @@ budget = { max_usd = 2.0, on_exceed = "warn" }
   `discarded` candidates).
 - For unattended streaming stages with `on_exceed = "stop"`, the router also
   tracks incremental usage events mid-stream (`codex`, `claude`, `pi`, `omp`,
-  `opencode`, `amp`, `cursor`, and matching custom stream outputs) and aborts
-  the stage's process group as soon as cumulative run or stage spend/tokens
-  exceed the cap, recording the streamed usage and marking the stage/run
-  **blocked**. A harness that exits on its own right after the usage that
-  crossed the cap keeps its result, and the check after the attempt blocks
-  the run. The same mid-stream check covers fan-out candidates, delegating
-  parents, and delegated tasks. Processes running at the same time share one
-  count: a run cap counts every live stage, candidate, and task, and stops
-  them all; a stage cap counts and stops every live candidate or task of that
-  stage. A candidate stopped this way is **blocked**, and its fan-out stage
-  stops **blocked** without applying a winner while a cap is still exceeded.
-  A delegating stage stops its tasks and parent and ends **blocked**.
+  `opencode`, `amp`, `cursor`, and matching custom stream outputs) and stops
+  the stage once cumulative run or stage spend/tokens exceed the cap,
+  recording the streamed usage and marking the stage/run **blocked**. A
+  stage or fan-out candidate gets 2 s to exit on its own before its process
+  group is signalled; one that exits in time keeps its result, and the check
+  after the attempt blocks the run. A user cancel during those 2 s signals it
+  at once. The same mid-stream check covers delegating parents and delegated
+  tasks, which are signalled at once. Processes running at the same time
+  share one count: a run cap counts every live stage, candidate, and task,
+  and stops them all; a stage cap counts and stops every live candidate or
+  task of that stage. A candidate stopped this way is **blocked**, and its
+  fan-out stage stops **blocked** without applying a winner while a cap is
+  still exceeded. A delegating stage stops its tasks and parent and ends
+  **blocked**.
 - `max_tokens` counts input, output, and cache writes; cache reads are
   excluded. Unknown costs count only toward `max_tokens`.
 - Continue: `model-router resume RUN_ID --budget-usd N` or `--budget-tokens N`
