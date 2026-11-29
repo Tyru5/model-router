@@ -26,7 +26,7 @@ const auto=()=>setTheme(saved()||(m.matches?'dark':'light'));auto();m.addEventLi
 <meta property="og:image" content="https://model-router.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Model Router: run one coding task through several agents. A terminal strip shows Investigate on codex, Implement on claude sonnet, Review on amp, and Review summary on codex, over a painting of a braided river delta.">
+<meta property="og:image:alt" content="Model Router: run one coding task through several agents. A Model Router run lists its stages, all complete: Investigate on codex, Implement on claude sonnet, Review on amp, and Review summary on codex, over a painting of a braided river delta.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Model Router: run one coding task through several agents">
 <meta name="twitter:description" content="Run one task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage.">
@@ -104,18 +104,18 @@ h1{font-weight:600;font-size:clamp(36px,4.6vw,60px);line-height:1.04;letter-spac
 .window .bar{position:relative}
 .window.focused .bar em{color:var(--t-acc)}
 .fit{overflow:hidden}
+.window .tui{margin:0 auto}
 .tui{color:var(--t-fg);font:400 12.5px/1.5 "JetBrains Mono",monospace;padding:10px 6px 8px;width:max-content}
 .tui pre{margin:0;font:inherit;white-space:pre}
-.cols{display:grid;grid-template-columns:auto 1px auto}
-.cols .v{background:var(--t-line)}
+.cols{display:grid;grid-template-columns:auto auto}
 .view{display:none}.view.on{display:block}
 .tabs button{all:unset;cursor:pointer;color:var(--t-mut)}
-.tabs button[aria-selected=true]{background:var(--t-acc);color:#06221f}
-.tabs button:hover{color:var(--t-fg)}
-.tabs button[aria-selected=true]:hover{color:#06221f}
+.tabs button:hover,.tabs button[aria-selected=true]{color:var(--t-fg)}
+.tabs button[aria-selected=true]{font-weight:600}
 .a{color:var(--t-acc)}.m{color:var(--t-mut)}.w{color:var(--t-warn)}.r{color:var(--t-red)}.b{color:var(--t-blue)}.vi{color:var(--t-vio)}.ln{color:var(--t-line)}
 .s{background:var(--t-sel);color:var(--t-acc)}
-.k{color:var(--t-acc)}
+.k{color:var(--t-fg);font-weight:600}
+.inv{background:var(--t-acc);color:var(--t-bg);font-weight:600}
 .bold{font-weight:600}
 .cap{margin:14px 0 0;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 8px rgba(10,24,36,.6)}
 .cap kbd{font-size:12px;background:rgba(13,20,33,.75);border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:0 6px}
@@ -221,7 +221,7 @@ footer a{margin-left:20px}
   .hero::before{top:520px;background-position:center 85%}
   .hide-narrow{display:none}
   .cols{grid-template-columns:auto}
-  .cols .v{display:none}
+  .cols>pre:last-child{padding-left:1ch}
   .tile{--pad:22px}
   .releases li{grid-template-columns:1fr;gap:4px}
 }
@@ -275,119 +275,137 @@ footer a{margin-left:20px}
     <div class="window" id="app" tabindex="0" aria-label="Example Model Router window. Use the tabs, or focus the window and press 1, 2, or 3 to switch pages.">
       <div class="bar"><i></i><i></i><i></i><span>mr ~/src/payments-api</span><em id="focus-note" class="hide-narrow">press 1 2 3</em></div>
       <div class="fit"><div class="tui">
-<pre class="tabs" role="tablist"> <span class="a bold">◆ MODEL ROUTER</span>   <button role="tab" data-v="0" aria-selected="false"> 1 Workflow </button> <button role="tab" data-v="1" aria-selected="true"> 2 Runs </button> <button role="tab" data-v="2" aria-selected="false"> 3 Harnesses </button>       <span class="m">⎇ payments-api  main  ● 3 changed</span>       <span class="m">[F8] Vim OFF</span>
-</pre>
+<pre class="tabs" role="tablist"> <span class="m">model-router</span>   <button role="tab" data-v="0" aria-selected="false">workflow</button>   <button role="tab" data-v="1" aria-selected="true">runs</button>   <button role="tab" data-v="2" aria-selected="false">harnesses</button>                       payments-api<span class="m">  ⎇ main</span><span class="w">  ● 3 changed</span>
+ </pre>
 
 <div class="view" role="tabpanel">
-<pre> <span class="m">New run</span>                                                                    <span class="m">Workflow</span>  Feature development   <span class="k">[w]</span> switch
+<pre>
+ <span class="bold">Webhook retries ignore the Retry-After header. Respect it, cap at 10 minutes, add a test.</span>
 
- <span class="ln">╭</span> Task <span class="ln">────────────────────────────────────────────────────────────────────────────────────</span> <span class="k">[t]</span> edit   <span class="k">[f]</span> import <span class="ln">╮</span>
- <span class="ln">│</span> Webhook retries ignore the Retry-After header. Respect it, cap at 10 minutes, add a test.                       <span class="ln">│</span>
- <span class="ln">╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+ <span class="a bold">Feature development</span><span class="m">   4 of 4 stages on · repairs up to 2 · current directory</span>
 
- <span class="bold">Stages</span>                                                   <span class="k">[←→]</span> stage   <span class="k">[e]</span> edit   <span class="k">[c]</span> harness   <span class="k">[o]</span> on/off   <span class="k">[a]</span> add
-  ● Investigate <span class="a">━▶</span> <span class="s">● Implement</span> <span class="a">━▶</span> ● Review <span class="a">━▶</span> ● Review summary
- <span class="ln">───────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
- <span class="bold">Implement</span>   claude  sonnet  interactive                                                                stage 2 of 4
-
- <span class="m">Role</span>       implementation                                   <span class="m">Effort</span>     harness default
- <span class="m">Model</span>      sonnet                                           <span class="m">Timeout</span>    60 min
- <span class="m">Sandbox</span>    off                                              <span class="m">ID</span>         implement
- <span class="m">Provider</span>   harness default
-
- <span class="m">Instructions</span>
- Implement the task using prior findings and the agreed design or plan. Follow project conventions, preserve
- unrelated work, and make the smallest complete change. Add or update meaningful tests where needed.
-
- <span class="m">Router checks</span>
- cargo test --locked
- ?cargo clippy -- -D warnings
-
- <span class="m">Harness settings</span>
- Permissions: harness default
-
- <span class="m">[c] configures this stage's harness; [e] edits everything else.</span>
-
+ ●   Investigate     <span class="m">codex · default</span>
+ <span class="a bold">◆</span>   <span class="bold">Implement     </span>  claude · sonnet · <span class="b">interactive</span>                                     <span class="m">stage 2 of 4</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="m">Role       </span>implementation                      <span class="m">Effort     default</span>
+ <span class="a">│</span>   <span class="m">Model      </span>sonnet                              <span class="m">Timeout    </span>60 min
+ <span class="a">│</span>   <span class="m">Sandbox    off</span>                                 <span class="m">ID         </span>implement
+ <span class="a">│</span>   <span class="m">Provider   default</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="m bold">Instructions</span>
+ <span class="a">│</span>   Implement the task using prior findings and the agreed design or plan. Follow project
+ <span class="a">│</span>   conventions, preserve unrelated work, and make the smallest complete change. Add or update
+ <span class="a">│</span>   meaningful tests where needed.
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="m bold">Router checks</span>
+ <span class="a">│</span>   cargo test --locked<span class="m">  required · 10 min</span>
+ <span class="a">│</span>   cargo clippy -- -D warnings<span class="m">  optional · 10 min</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="m bold">Harness settings</span>
+ <span class="a">│</span>   Permissions: harness default
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">[e]</span><span class="m"> edit</span>   <span class="bold">[c]</span><span class="m"> harness</span>   <span class="bold">[o]</span><span class="m"> turn off</span>
+ ●   Review          <span class="m">amp · default</span>
+ ●   Review summary  <span class="m">codex · default</span>
 
 
- 4 of 4 stages on   ·   repairs up to 2   ·   current directory
- <span class="m">›</span> Define a task, choose your stages, then run. Review is optional.
- <span class="k">[r]</span> run   <span class="k">[t]</span> task   <span class="k">[e]</span> edit   <span class="k">[m]</span> models   <span class="k">[o]</span> on/off   <span class="k">[s]</span> save                              <span class="k">[Space]</span> menu   <span class="k">[?]</span> keys</pre>
+
+
+
+
+ <span class="a">› </span>Define a task, choose your stages, then run. Review is optional.
+ <span class="bold">[r]</span><span class="m"> run</span>   <span class="bold">[t]</span><span class="m"> task</span>   <span class="bold">[e]</span><span class="m"> edit</span>                                              <span class="bold">[Space]</span><span class="m"> menu</span>   <span class="bold">[?]</span><span class="m"> keys</span></pre>
 </div>
 
 <div class="view on" role="tabpanel">
 <div class="cols">
-<pre class="hide-narrow">  <span class="m">This session</span>
- <span class="s">▌✓ Webhook retries ignore…  </span>
-    <span class="m">complete · Feature develo…</span>
+<pre class="hide-narrow"><span class="m bold">  This session</span>
+ <span class="s">▌✓ Webhook retries ignore th… </span>
+ <span class="s">   complete · Feature develo… </span>
 
-  <span class="m">Saved · 3</span>
-    <span class="a">✓</span> Flaky CI test on macOS
-    <span class="w">◆</span> Rate limiter burst
-    <span class="r">✗</span> Docs: auth flow
+<span class="m bold">  Saved · 3</span>
+  <span class="a">✓</span> Flaky CI test on macOS
+<span class="m">    complete · Nov 27 16:40</span>
+  <span class="r">✗</span> Docs: auth flow
+<span class="m">    failed · Nov 25 11:02</span>
+  <span class="a">✓</span> Rate limiter burst
+<span class="m">    complete · Nov 24 09:18</span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </pre>
-<div class="v hide-narrow"></div>
-<pre> <span class="bold">Webhook retries ignore Retry-After</span>                     <span class="a">✓ complete</span>  7m 42s  ·  $0.61
-  <span class="a">✓</span> Investigate <span class="a">━▶</span> <span class="a">✓</span> Implement <span class="a">━▶</span> <span class="a">✓</span> Review <span class="a">━▶</span> <span class="a">✓</span> Review summary
- <span class="ln">──────────────────────────────────────────────────────</span> <span class="m">20261128-091512-4f1c2e07</span> <span class="ln">─</span>
- <span class="bold">Brief</span>  <span class="m">from the review summary stage</span>
- <span class="a">Outcome</span>
-   Done. schedule_next() honours Retry-After and caps the delay at 10 min.
- <span class="a">Review focus</span>
-   src/webhooks/retry.rs:88  the cap is applied before jitter.
- <span class="a">Try it</span>
-   cargo test --locked webhook_retry
+<pre><span class="bold">Webhook retries igno…</span>  <span class="a">✓ complete</span><span class="m">  7m 42s  ·  cost $0.61 reported</span>
+<span class="m">Feature development · 20261128-091512-4f1c2e07</span>
 
- <span class="bold">Changed during this run</span>
-   src/webhooks/retry.rs          <span class="a">+31</span> <span class="r">−6</span>
-   src/http/client.rs              <span class="a">+4</span> <span class="r">−1</span>
-   tests/webhook_retry.rs         <span class="a">+58</span> <span class="r">−0</span>
+<span class="bold">Brief</span><span class="m">  from the review summary stage</span>
+<span class="a bold">Outcome</span>
+Done. schedule_next() honours Retry-After, capped at 10 min.
+<span class="a bold">Review focus</span>
+src/webhooks/retry.rs:88: the cap is applied before jitter.
 
- <span class="bold">Checks</span>
-   <span class="a">✓</span> cargo test --locked               <span class="m">required · router</span>
-   <span class="a">✓</span> cargo clippy -- -D warnings       <span class="m">optional · router</span>
+<span class="m bold">Changed during this run</span>
+3 files, +93 -7
+<span class="w">M </span>src/webhooks/retry.rs<span class="m">  +31 -6</span>
+<span class="w">M </span>src/http/client.rs<span class="m">  +4 -1</span>
+<span class="a">A </span>tests/webhook_retry.rs<span class="m">  +58 -0</span>
 
- Unresolved: none
+<span class="m bold">Checks performed</span>
+<span class="a">✓ </span>cargo test --locked<span class="m">  required · router · Implement</span>
+<span class="a">✓ </span>cargo clippy -- -D warnings<span class="m">  optional · router · Implement</span>
 
- <span class="bold">Stages</span>                      <span class="m">ATTEMPTS  ACTIVE   CHECKS  HARNESS</span>
- <span class="a">✓</span> Investigate               1         1m 12s   –       codex
- <span class="a">✓</span> Implement                 2         4m 03s   2/2     claude / sonnet
- <span class="a">✓</span> Review                    2         1m 40s   –       amp
- <span class="a">✓</span> Review summary            1         47s      –       codex
+<span class="m bold">Unresolved: none</span>
 
- <span class="bold">Totals</span>
- wall 7m 42s · 6 attempts · 2 retries · repairs 1/2
- Cost $0.61 <span class="m">estimated</span>
+<span class="m bold">Stages            ATTEMPTS  ACTIVE   CHECKS  USAGE</span>
+<span class="a">✓ </span>Investigate     1         1m 12s   –       $0.09 · 31k/2.9k tok
+<span class="a">✓ </span>Implement       2 ↻1      4m 03s   2/2 ✓   $0.38 · 118k/14k tok
+<span class="a">✓ </span>Review          1         1m 40s   –       $0.11 · 21k/3.8k tok
+<span class="a">✓ </span>Review summary  1         47s      –       $0.03 · 12k/1.0k tok
 
-  <span class="m">Next</span> <span class="ln">──────────────────────────────────────────────────────────────────</span>
- <span class="k">[d]</span> diff   <span class="k">[o]</span> output   <span class="k">[h]</span> handoff   <span class="k">[n]</span> rerun   <span class="k">[x]</span> close
-</pre>
+<span class="m bold">Totals</span>
+wall 7m 42s · active 7m 42s · 5 attempts · 1 retry · repairs 0/2
+<span class="m bold">Usage</span> $0.61 · in 182k · out 22k
+<span class="m bold">Cost</span> $0.61 (reported)
+<span class="m bold"> Next </span><span class="ln">───────────────────────────────────────────────────────────</span>
+<span class="inv">[d]</span><span class="bold"> diff</span>   <span class="a bold">[o]</span> output   <span class="a bold">[h]</span> handoff   <span class="a bold">[n]</span> rerun   <span class="a bold">[x]</span> close</pre>
 </div>
-<pre> <span class="m">›</span> Workflow complete. Artifacts and handoffs are saved.
- <span class="k">[h]</span> handoff   <span class="k">[↑↓]</span> runs                                                            <span class="k">[Space]</span> menu   <span class="k">[?]</span> keys</pre>
+<pre> <span class="a">› </span>Workflow complete. Artifacts and handoffs are saved.
+ <span class="bold">[h]</span><span class="m"> handoff</span>   <span class="bold">[↑↓]</span><span class="m"> runs</span>                                                    <span class="bold">[Space]</span><span class="m"> menu</span>   <span class="bold">[?]</span><span class="m"> keys</span></pre>
 </div>
 
 <div class="view" role="tabpanel">
-<pre> <span class="bold">Harnesses</span>                                                              <span class="m">checked by doctor in the background, no model request</span>
+<pre>
+ <span class="m">uses existing logins and provider settings</span>
+ <span class="m bold"> HARNESS     STATUS      VERSION    TESTED   CAPABILITIES  PATH                                   </span>
 
- <span class="m">HARNESS    STATUS       VERSION              TESTED     CAPABILITIES</span>
-<span class="s">▌codex      installed    0.172.0              untested   ok                                                            </span>
-  claude     <span class="a">installed</span>    2.1.332              untested   ok
-  pi         <span class="m">missing      -                    -          not checked</span>
-  omp        <span class="a">installed</span>    18.20.0              untested   ok
-  cursor     <span class="a">installed</span>    2026.11.22-e9042b2   untested   ok
-  antigravity <span class="m">missing     -                    -          not checked</span>
-  opencode   <span class="a">installed</span>    2.1.1                untested   ok
-  aider      <span class="m">missing      -                    -          not checked</span>
-  goose      <span class="m">missing      -                    -          not checked</span>
-  amp        <span class="a">installed</span>    0.0.1795838433-g2f…  untested   ok
-  copilot    <span class="m">missing      -                    -          not checked</span>
-
- <span class="ln">─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
- Sandbox   bwrap available at /usr/bin/bwrap (bubblewrap 0.9.0)
- Tools     git 2.43.0, gh 2.100.0
-
- <span class="m">Authentication is not checked: that needs a model request. Log in through each harness.</span>
+ <span class="s bold">▌codex       ● installed 0.172.0    untested ok            ~/.local/bin/codex                     </span>
+  claude      <span class="a">● installed</span> 2.1.332    <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.local/bin/claude                    </span>
+  pi          <span class="a">● installed</span> 1.7.0      <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.bun/bin/pi                          </span>
+  omp         <span class="a">● installed</span> 18.20.0    <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.local/bin/omp                       </span>
+  cursor      <span class="a">● installed</span> 2026.11.2… <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.local/bin/cursor-agent              </span>
+  antigravity <span class="a">● installed</span> 1.5.17     <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.local/bin/agy                       </span>
+  opencode    <span class="a">● installed</span> 2.4.1      <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.opencode/bin/opencode               </span>
+ <span class="m"> aider       ○ not found -          -        not checked   aider                                  </span>
+ <span class="m"> goose       ○ not found -          -        not checked   goose                                  </span>
+  amp         <span class="a">● installed</span> 0.0.17959… <span class="w">untested</span> <span class="a">ok           </span> <span class="m">~/.local/bin/amp                       </span>
+ <span class="m"> copilot     ○ not found -          -        not checked   copilot                                </span>
 
 
 
@@ -398,8 +416,17 @@ footer a{margin-left:20px}
 
 
 
- <span class="m">›</span> 6 of 11 harnesses installed.
- <span class="k">[↑↓]</span> select   <span class="k">[Enter]</span> flags and notes   <span class="k">[r]</span> recheck                                              <span class="k">[Space]</span> menu   <span class="k">[?]</span> keys</pre>
+
+
+
+
+
+
+
+
+
+ <span class="a">› </span>Define a task, choose your stages, then run. Review is optional.
+ <span class="bold">[↑↓]</span><span class="m"> select</span>   <span class="bold">[Enter]</span><span class="m"> details</span>   <span class="bold">[r]</span><span class="m"> refresh</span>                                <span class="bold">[Space]</span><span class="m"> menu</span>   <span class="bold">[?]</span><span class="m"> keys</span></pre>
 </div>
       </div></div>
     </div>
@@ -452,26 +479,29 @@ footer a{margin-left:20px}
           <a class="more" href="/docs/tui#interactive-sessions">Interactive sessions in the docs</a>
         </div>
         <div class="tile" style="--pos:80% 60%;--size:1700px">
-          <div class="shot" role="img" aria-label="The Runs page with a card: Implement needs you, with keys to accept, retry, edit the summary, or inspect the handoff.">
+          <div class="shot" role="img" aria-label="The Runs page with Implement opened under its stage list and a card: Implement needs you, with keys to accept, reopen the session, or retry.">
             <div class="fit"><div class="tui">
-<pre>  <span class="a">✓</span> Investigate <span class="a">━▶</span> <span class="w">◆</span> Implement <span class="ln">┄▶</span> ○ Review <span class="ln">┄▶</span> ○ Review summary
- <span class="ln">─────────────────────────────────────────────────────────────</span>
- <span class="bold">Investigate</span>  attempt 1  codex
-   <span class="a">●</span> Retry-After is parsed, then dropped in schedule_next()
-   <span class="a">handoff</span> verdict=complete confidence=high
-
- <span class="bold">Implement</span>  attempt 1  claude sonnet
-   you exited the session
-   <span class="m">check</span> cargo test --locked <span class="a">passed</span>
-
- <span class="w">╭ ◆ Implement needs you ─────────────────────────────────╮</span>
- <span class="w">│</span> The stage handed off. Accept it to continue to Review. <span class="w">│</span>
- <span class="w">│</span>                                                        <span class="w">│</span>
- <span class="w">│</span> 3 files changed · 1 check passed · 0 unresolved        <span class="w">│</span>
- <span class="w">│</span>                                                        <span class="w">│</span>
- <span class="w">│</span> <span class="k">[a]</span> accept   <span class="k">[y]</span> retry   <span class="k">[e]</span> edit summary   <span class="k">[h]</span> handoff <span class="w">│</span>
- <span class="w">│</span> More: <span class="k">[Space]</span>                                           <span class="w">│</span>
- <span class="w">╰────────────────────────────────────────────────────────╯</span></pre>
+<pre> <span class="a">✓</span>   Investigate     <span class="m">codex · default</span>                     <span class="m">1m 12s</span>
+ <span class="w bold">◆</span>   <span class="bold">Implement     </span>  claude · sonnet         <span class="w">needs you   </span>4m 03s
+ <span class="a">│</span>   <span class="bold">Investigate</span><span class="m">  attempt 1  codex</span>
+ <span class="a">│</span>     ● Retry-After is parsed, then dropped in schedule_next()
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=complete confidence=high
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  attempt 1  claude sonnet</span>
+ <span class="a">│</span>   <span class="m">  you exited the session</span>
+ <span class="a">│</span>   <span class="m">  check</span> cargo test --locked <span class="a">passed</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="w">╭ </span><span class="w bold">◆ Implement needs you</span><span class="w"> ─────────────────────────────────╮</span>
+ <span class="a">│</span>   <span class="w">│</span> The stage handed off. Accept it to continue to Review. <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> 3 files changed   <span class="a">✓ 1 passed</span>                           <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span>                                                        <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> Retry-After honoured, capped at 10 min; test added.    <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span>                                                        <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> <span class="inv">[a]</span><span class="bold"> accept</span>   <span class="a bold">[t]</span> reopen session   <span class="a bold">[y]</span> retry            <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> <span class="m">More: </span><span class="a bold">[Space]</span>                                          <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">╰────────────────────────────────────────────────────────╯</span>
+ <span class="m">○</span>   <span class="m">Review        </span>  <span class="m">amp · default</span>
+ <span class="m">○</span>   <span class="m">Review summary</span>  <span class="m">codex · default</span></pre>
             </div></div>
           </div>
         </div>
@@ -488,19 +518,19 @@ footer a{margin-left:20px}
           <div class="tile" style="--pos:10% 80%;--size:1100px;--pad:22px">
             <div class="shot" role="img" aria-label="Review returns needs_changes with a blocking finding, a repair pass reruns Implement, then Review passes.">
               <div class="fit"><div class="tui">
-<pre> <span class="bold">Review</span>  attempt 1  amp
-   <span class="a">handoff</span> verdict=<span class="w">needs_changes</span>
-   <span class="r">✗ blocking</span> cap ignored when the
-     header is an HTTP date
-
- <span class="w">↺ repair pass 1 of 2</span>
-
- <span class="bold">Implement</span>  attempt 2  claude sonnet
-   <span class="m">✎</span> src/webhooks/retry.rs
-   <span class="a">✓</span> cargo test --locked
-
- <span class="bold">Review</span>  attempt 2  amp
-   <span class="a">handoff</span> verdict=<span class="a">pass</span></pre>
+<pre> <span class="a">│</span>   <span class="bold">Review</span><span class="m">  attempt 1  amp</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=<span class="w">needs_changes</span>
+ <span class="a">│</span>     <span class="r">✗ blocking</span> cap ignored when
+ <span class="a">│</span>       the header is an HTTP date
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="w">↺ repair pass 1 of 2</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  attempt 2  claude…</span>
+ <span class="a">│</span>     <span class="w">✎</span> src/webhooks/retry.rs
+ <span class="a">│</span>     <span class="a">✓</span> cargo test --locked
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Review</span><span class="m">  attempt 2  amp</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=<span class="a">pass</span></pre>
               </div></div>
             </div>
           </div>
@@ -510,17 +540,18 @@ footer a{margin-left:20px}
           <div class="tile" style="--pos:55% 20%;--size:1300px;--pad:22px">
             <div class="shot" role="img" aria-label="Delegated tasks under Implement: t1 on codex-review and t2 on claude-impl both finish, then a wake turn applies t2's patch.">
               <div class="fit"><div class="tui">
-<pre>  <span class="w">●</span> Implement
-   Implement tasks  ↳ t1 · codex-review <span class="a">✓</span>
-                    ↳ t2 · claude-impl <span class="a">✓</span>
- <span class="ln">──────────────────────────────────────</span>
- <span class="m">── Implement · task t1 (codex-review) ──</span>
-   <span class="a">handoff</span> verdict=pass
- <span class="m">── Implement · task t2 (claude-impl) ──</span>
-   <span class="a">handoff</span> verdict=complete, 2 files
- <span class="m">── Implement · wake turn 2 ──</span>
-   task_apply t2  <span class="a">applied</span>
-   <span class="a">handoff</span> verdict=complete</pre>
+<pre><span class="m">  Implement tasks: 2 (2 done)</span>
+
+ <span class="w bold">●</span>   <span class="bold">Implement</span>  claude · sonnet
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  task t1 (codex-review)</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=pass
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  task t2 (claude-impl)</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=complete, 2 files
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  wake turn 2: tasks…</span>
+ <span class="a">│</span>     task_apply t2  <span class="a">applied</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=complete</pre>
               </div></div>
             </div>
           </div>
@@ -530,15 +561,15 @@ footer a{margin-left:20px}
           <div class="tile" style="--pos:90% 90%;--size:1200px;--pad:22px">
             <div class="shot" role="img" aria-label="A Best-of-3 run: Implement fans out to Claude, Codex, and OpenCode candidates; the judge picks c2.">
               <div class="fit"><div class="tui">
-<pre>  <span class="a">✓</span> Research <span class="a">━▶</span> <span class="a">✓</span> Implement <span class="a">━▶</span> <span class="w">●</span> Judge
-   Implement candidates
-     c1 · claude sonnet   <span class="a">✓</span>  +44 −9
-     c2 · codex           <span class="a">✓</span>  +29 −6  <span class="w">★</span>
-     c3 · opencode        <span class="a">✓</span>  +61 −14
- <span class="ln">──────────────────────────────────────</span>
- <span class="bold">Judge candidates</span>  attempt 1  codex
-   <span class="a">handoff</span> verdict=pass selected=<span class="w">c2</span>
-   applied c2 to the workspace</pre>
+<pre> <span class="w bold">●</span>   <span class="bold">Judge candidates</span>  codex · default
+ <span class="a">│</span>   <span class="bold">Judge candidates</span><span class="m">  attempt 1  codex</span>
+ <span class="a">│</span>     c1 claude sonnet  +44 −9   <span class="a">✓</span>
+ <span class="a">│</span>     c2 codex          +29 −6   <span class="a">✓</span>
+ <span class="a">│</span>     c3 opencode       +61 −14  <span class="a">✓</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=pass selected=<span class="w">c2</span>
+ <span class="a">│</span>     applied c2 to the workspace
+ <span class="m">○</span>   <span class="m">Verify tests    </span>  <span class="m">codex · default</span>
+ <span class="m">○</span>   <span class="m">Review summary  </span>  <span class="m">codex · default</span></pre>
               </div></div>
             </div>
           </div>
