@@ -6,6 +6,13 @@
 <title>Model Router: run one coding task through several agents</title>
 <meta name="description" content="Model Router is a terminal app and CLI that runs one coding task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage.">
 <meta name="theme-color" content="#EEF2F3">
+<script>
+/* Theme before first paint: saved choice, else the system setting. setTheme also
+   recolours the browser toolbar and, once the button exists, its pressed state. */
+(()=>{const d=document.documentElement,m=matchMedia('(prefers-color-scheme: dark)'),saved=()=>{try{return localStorage.getItem('theme')}catch{return null}},meta=document.querySelector('meta[name=theme-color]');
+window.setTheme=t=>{d.dataset.theme=t;meta.content=t==='dark'?'#111A22':'#EEF2F3';document.querySelector('.theme')?.setAttribute('aria-pressed',t==='dark')};
+const auto=()=>setTheme(saved()||(m.matches?'dark':'light'));auto();m.addEventListener('change',auto)})();
+</script>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -33,6 +40,15 @@
   --mist:#EEF2F3; --mist-2:#E3E9EB; --ink:#17212B; --slate:#4D5B66; --rule:#CCD5D9; --water:#5E7C93;
   --t-bg:#0d1421; --t-fg:#dee7f2; --t-mut:#8da0b4; --t-acc:#4fd1c5; --t-line:#2e4156; --t-sel:#1d3d46;
   --t-warn:#f6c15b; --t-red:#fa7e7e; --t-blue:#73b8ff; --t-vio:#a691f9;
+  --surface:#fff; --glass:rgba(255,255,255,.8); --edge:rgba(23,33,43,.14); --sub:#34424D;
+  --on-ink:#fff; --ink-hover:#2A3846; --code-c:#7B8A95; --dim:none; --veil:rgba(0,0,0,0);
+  color-scheme:light;
+}
+[data-theme=dark]{
+  --mist:#111A22; --mist-2:#1C2731; --ink:#E4EBEF; --slate:#9DADB8; --rule:#2B3945; --water:#83A8C2;
+  --surface:#151F28; --glass:rgba(21,31,40,.82); --edge:rgba(228,235,239,.14); --sub:#B7C4CD;
+  --on-ink:#111A22; --ink-hover:#C9D5DC; --code-c:#7F909C; --dim:brightness(.42) saturate(.8); --veil:rgba(10,16,23,.6);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -45,30 +61,38 @@ p code,li code,figcaption code{font-size:.86em;background:var(--mist-2);padding:
 
 /* ---------- hero ---------- */
 .hero{position:relative;background:var(--mist);padding-bottom:40px;overflow:hidden}
-.hero::before{content:"";position:absolute;left:0;right:0;top:330px;bottom:0;background:var(--img-delta) center 70%/cover no-repeat;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 260px);mask-image:linear-gradient(180deg,transparent 0,#000 260px);pointer-events:none}
+.hero::before{content:"";position:absolute;left:0;right:0;top:330px;bottom:0;background:var(--img-delta) center 70%/cover no-repeat;filter:var(--dim);-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 260px);mask-image:linear-gradient(180deg,transparent 0,#000 260px);pointer-events:none}
 .hero>*{position:relative}
-nav{display:flex;align-items:center;justify-content:space-between;height:76px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;text-decoration:none}
+nav{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;text-decoration:none;white-space:nowrap}
 .brand svg{width:28px;height:28px;border-radius:6px}
-nav ul{display:flex;gap:30px;list-style:none;margin:0;padding:0;font-size:15px;font-weight:500}
+[data-theme=dark] .brand svg{box-shadow:0 0 0 1px var(--rule)}
+nav ul{display:flex;gap:30px;list-style:none;margin:0 0 0 auto;padding:0;font-size:15px;font-weight:500}
+.theme{flex:none;display:grid;place-items:center;width:36px;height:36px;margin-left:22px;border:1px solid var(--rule);border-radius:9px;background:transparent;color:var(--slate);cursor:pointer}
+.theme:hover{color:var(--ink);border-color:var(--slate)}
+.theme svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme .sun,[data-theme=dark] .theme .moon{display:none}
+[data-theme=dark] .theme .sun{display:block}
 nav ul a{text-decoration:none;color:var(--slate)}
 nav ul a:hover{color:var(--ink)}
 .lede{text-align:center;padding:26px 0 0}
-.rel{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;color:var(--slate);text-decoration:none;background:rgba(255,255,255,.7);border:1px solid rgba(23,33,43,.1);border-radius:999px;padding:4px 14px 4px 5px;margin-bottom:22px}
-.rel b{font:600 12px "JetBrains Mono",monospace;color:#fff;background:var(--ink);border-radius:999px;padding:2px 9px}
-.rel:hover{color:var(--ink);border-color:rgba(23,33,43,.3)}
+.rel{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;color:var(--slate);text-decoration:none;background:var(--glass);border:1px solid var(--edge);border-radius:999px;padding:4px 14px 4px 5px;margin-bottom:22px}
+.rel b{font:600 12px "JetBrains Mono",monospace;color:var(--on-ink);background:var(--ink);border-radius:999px;padding:2px 9px}
+.rel:hover{color:var(--ink);border-color:var(--slate)}
 h1{font-weight:600;font-size:clamp(36px,4.6vw,60px);line-height:1.04;letter-spacing:-.028em;margin:0 auto;max-width:17ch}
-.sub{font-size:18.5px;line-height:1.55;color:#34424D;max-width:54ch;margin:18px auto 0}
-.install{display:flex;max-width:760px;margin:26px auto 0;background:rgba(255,255,255,.8);backdrop-filter:blur(8px);border:1px solid rgba(23,33,43,.14);border-radius:10px;overflow:hidden;text-align:left}
+.sub{font-size:18.5px;line-height:1.55;color:var(--sub);max-width:54ch;margin:18px auto 0}
+.install{display:flex;max-width:760px;margin:26px auto 0;background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--edge);border-radius:10px;overflow:hidden;text-align:left}
 .install code{flex:1;min-width:0;padding:11px 16px;font-size:12.5px;line-height:1.6;color:var(--ink);overflow-wrap:anywhere}
-.install button{flex:none;border:0;border-left:1px solid rgba(23,33,43,.14);background:var(--ink);color:#fff;font:600 14px "Instrument Sans",sans-serif;padding:0 20px;cursor:pointer}
-.install button:hover{background:#2A3846}
+.install button{flex:none;border:0;border-left:1px solid var(--edge);background:var(--ink);color:var(--on-ink);font:600 14px "Instrument Sans",sans-serif;padding:0 20px;cursor:pointer}
+.install button:hover{background:var(--ink-hover)}
 .meta{margin:10px 0 0;font-size:15px;color:var(--slate)}
 .meta a{color:var(--ink)}
 .t3{display:inline-flex;align-items:center;gap:10px;margin:14px auto 0;padding:7px 8px 7px 16px;border-radius:999px;background:rgba(23,33,43,.86);color:#E8EEF0;font-size:14.5px;text-decoration:none}
 .t3 b{font-weight:600;color:#fff}
-.t3 span.go{background:#E8EEF0;color:var(--ink);border-radius:999px;padding:2px 10px;font-weight:600;font-size:13px}
-.t3:hover{background:var(--ink)}
+.t3 span.go{background:#E8EEF0;color:#17212B;border-radius:999px;padding:2px 10px;font-weight:600;font-size:13px}
+.t3:hover{background:#17212B}
+[data-theme=dark] .t3{background:#1F2B36;box-shadow:inset 0 0 0 1px var(--edge)}
+[data-theme=dark] .t3:hover{background:#26343F}
 
 /* ---------- TUI frames ---------- */
 .window{margin:44px auto 0;max-width:1080px;border-radius:12px;background:var(--t-bg);box-shadow:0 40px 90px -30px rgba(10,24,36,.55),0 0 0 1px rgba(10,24,36,.35);overflow:hidden}
@@ -97,8 +121,8 @@ h1{font-weight:600;font-size:clamp(36px,4.6vw,60px);line-height:1.04;letter-spac
 .cap kbd{font-size:12px;background:rgba(13,20,33,.75);border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:0 6px}
 
 /* ---------- painted tiles ---------- */
-.tile{position:relative;border-radius:16px;background:var(--img-channels) var(--pos,50% 50%)/var(--size,1400px) auto;padding:var(--pad,44px);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.tile::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(23,33,43,.08);pointer-events:none}
+.tile{position:relative;border-radius:16px;background:linear-gradient(var(--veil),var(--veil)),var(--img-channels) var(--pos,50% 50%)/var(--size,1400px) auto;padding:var(--pad,44px);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tile::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--edge);pointer-events:none}
 .shot{width:100%;border-radius:10px;background:var(--t-bg);box-shadow:0 30px 60px -24px rgba(10,24,36,.6),0 0 0 1px rgba(10,24,36,.3);overflow:hidden}
 .shot .tui{padding:12px 8px}
 
@@ -122,7 +146,7 @@ h2{font-weight:600;font-size:clamp(30px,3.4vw,42px);line-height:1.1;letter-spaci
 figure{margin:0}
 figcaption{margin-top:16px;font-size:15.5px;color:var(--slate)}
 figcaption b{display:block;color:var(--ink);font-weight:600;font-size:17px;margin-bottom:2px}
-.band{background:#fff;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.band{background:var(--surface);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
 
 /* offline demo */
 .demo{display:grid;grid-template-columns:.78fr 1.22fr;gap:64px;align-items:start}
@@ -145,7 +169,7 @@ figcaption b{display:block;color:var(--ink);font-weight:600;font-size:17px;margi
 .names li{border:1px solid var(--rule);background:var(--mist);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:500}
 .names li.cu{border-style:dashed;color:var(--slate);background:transparent}
 pre.cli{margin:0;background:var(--mist);border:1px solid var(--rule);border-radius:10px;padding:22px 24px;font-size:13.5px;line-height:1.8;overflow-x:auto;color:var(--ink)}
-pre.cli .c{color:#7B8A95}
+pre.cli .c{color:var(--code-c)}
 
 .releases{list-style:none;margin:40px 0 0;padding:0;border-left:2px solid var(--rule)}
 .releases li{position:relative;display:grid;grid-template-columns:150px 1fr;gap:24px;padding:0 0 26px 28px}
@@ -168,9 +192,9 @@ pre.cli .c{color:#7B8A95}
 .docs a span{font-size:14.5px;color:var(--slate)}
 .docs a:hover b{text-decoration:underline}
 
-.close{position:relative;background:var(--img-estuary) center 62%/cover no-repeat;padding:150px 0 130px}
+.close{position:relative;background:linear-gradient(var(--veil),var(--veil)),var(--img-estuary) center 62%/cover no-repeat;padding:150px 0 130px}
 .close .wrap{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.pick{display:block;padding:30px 32px;border-radius:14px;background:rgba(255,255,255,.84);backdrop-filter:blur(10px);border:1px solid rgba(23,33,43,.12);text-decoration:none}
+.pick{display:block;padding:30px 32px;border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid var(--edge);text-decoration:none}
 .pick h3{margin:0 0 6px;font-size:26px;font-weight:600;letter-spacing:-.015em}
 .pick p{margin:0;color:var(--slate)}
 .pick .q{display:block;font-size:14px;color:var(--slate);margin-bottom:10px}
@@ -178,7 +202,10 @@ pre.cli .c{color:#7B8A95}
 .pick.best p{color:#C9D4DA}
 .pick.best .q{color:#9FB1BC}
 .pick.best .u{display:inline-block;margin-top:18px;font-weight:600;border-bottom:1px solid currentColor}
-.pick.best:hover{background:var(--ink)}
+.pick.best:hover{background:#17212B}
+[data-theme=dark] .pick.best{background:rgba(8,12,17,.9);border-color:var(--edge)}
+[data-theme=dark] .pick.best:hover{background:#080C11}
+[data-theme=dark] .window,[data-theme=dark] .shot,[data-theme=dark] .term{box-shadow:0 30px 70px -30px rgba(0,0,0,.8),0 0 0 1px rgba(228,235,239,.1)}
 footer{padding:32px 0 48px;font-size:14.5px;color:var(--slate)}
 footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 footer a{margin-left:20px}
@@ -204,7 +231,7 @@ footer a{margin-left:20px}
   .lede{padding-top:12px}
   .sub{font-size:17px}
   .install{flex-direction:column}
-  .install button{border-left:0;border-top:1px solid rgba(23,33,43,.14);padding:11px}
+  .install button{border-left:0;border-top:1px solid var(--edge);padding:11px}
   .t3{display:block;border-radius:14px;text-align:left;padding:12px 16px;line-height:1.45}
   .t3 span.go{display:none}
   .rel{font-size:12.5px;text-align:left}
@@ -221,15 +248,16 @@ footer a{margin-left:20px}
 <header class="hero">
   <div class="wrap">
     <nav>
-      <a class="brand" href="#"><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" fill="#184538"/><path transform="matrix(1 0 0 -1 0 1024)" fill="#E39F1E" d="M196 787 c-32 -8 -49 -44 -34 -74 4 -7 14 -19 16 -19 1 0 1 -68 1 -180 1 -205 0 -185 9 -196 20 -21 54 -12 60 17 1 4 1 42 1 131 l0 126 2 2 c4 4 9 5 14 2 4 -2 7 -4 95 -114 11 -13 16 -16 27 -16 13 0 16 2 36 26 19 23 51 61 69 82 l19 22 0 -130 c0 -144 0 -137 6 -147 15 -21 49 -18 60 6 l3 6 0 163 c0 131 1 164 2 165 3 4 5 4 61 4 53 -1 55 -1 60 -3 12 -4 21 -13 27 -25 3 -6 3 -7 4 -24 0 -10 0 -19 -1 -22 -4 -17 -18 -33 -35 -39 -5 -2 -8 -2 -40 -3 -35 0 -36 -1 -40 -3 -13 -6 -19 -16 -19 -31 0 -16 3 -22 24 -45 12 -13 27 -30 60 -67 20 -22 58 -65 68 -75 l6 -7 -15 -1 c-15 0 -16 -1 -18 -3 -4 -4 -4 -9 1 -15 12 -15 29 -34 31 -35 5 -3 99 -2 104 0 4 3 7 6 8 11 1 5 1 89 0 94 -1 4 -22 28 -45 51 -10 10 -13 11 -17 6 -2 -2 -3 -2 -3 -30 l0 -27 -29 31 c-16 17 -39 41 -50 53 -18 18 -20 21 -20 24 0 5 2 8 7 9 54 13 86 48 92 97 2 17 1 54 -2 67 -12 46 -50 78 -100 84 -16 2 -141 1 -149 0 -18 -4 -35 -17 -43 -33 -2 -4 -8 -11 -12 -16 -4 -5 -28 -36 -54 -68 -42 -52 -48 -59 -51 -60 -7 -2 -7 -2 -51 55 -23 29 -44 56 -47 58 -8 9 -21 14 -37 14 -8 0 -10 1 -12 5 -2 3 0 7 6 16 27 40 -8 92 -55 81z"/></svg>Model Router</a>
+      <a class="brand" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="mr-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E2D3A"/><stop offset="1" stop-color="#121B24"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#mr-tile)"/><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M14 32C19 32 21 17.5 29 17.5C38 17.5 42 32 50 32" stroke="#83A8C2"/><path d="M14 32C22 32 27 46.5 35 46.5C43 46.5 45 32 50 32" stroke="#DDE6EA"/><path d="M14 32H50" stroke="#4FD1C5"/></g><circle cx="14" cy="32" r="5.6" fill="#EEF2F3"/><circle cx="50" cy="32" r="5.6" fill="#4FD1C5"/></svg>Model Router</a>
       <ul>
         <li><a href="#features">Features</a></li>
         <li><a href="#try">Try it</a></li>
         <li><a href="#safety">Safety</a></li>
-        <li><a href="#docs">Docs</a></li>
+        <li><a href="/docs">Docs</a></li>
         <li><a href="#releases">Releases</a></li>
         <li><a href="https://github.com/Tyru5/model-router">GitHub</a></li>
       </ul>
+      <button class="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
     </nav>
 
     <div class="lede">
@@ -421,7 +449,7 @@ footer a{margin-left:20px}
           <h3>Implementation opens the harness's own terminal</h3>
           <p>Work with Claude Code as you normally would. When it exits, the run stops at a checkpoint: accept the handoff, retry, or swap the model.</p>
           <p><code>Ctrl+B</code> detaches. Quit <code>mr</code> and the session keeps running; the next <code>mr</code> reconnects to it.</p>
-          <a class="more" href="https://github.com/Tyru5/model-router/blob/main/docs/tui.md#interactive-sessions">Interactive sessions in the docs</a>
+          <a class="more" href="/docs/tui#interactive-sessions">Interactive sessions in the docs</a>
         </div>
         <div class="tile" style="--pos:80% 60%;--size:1700px">
           <div class="shot" role="img" aria-label="The Runs page with a card: Implement needs you, with keys to accept, retry, edit the summary, or inspect the handoff.">
@@ -524,18 +552,18 @@ footer a{margin-left:20px}
     <div class="wrap">
       <h2>Also in the box</h2>
       <div class="box">
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/workflows.md#graphs-after-and-parallel-stages"><b>Stage graphs</b><span>List the stages a stage runs <code>after</code>. Ready read-only stages run in parallel.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/tui.md#several-runs"><b>Several runs at once</b><span>Each in its own Git worktree. Detach, reattach, or take over a stage.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/tui.md#task-import"><b>Task imports</b><span>Start from a file, a URL, or a GitHub issue, pull request, or file.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/tui.md#diff-view"><b>Diff view</b><span>Browse the run's changes, search output, hand off to your pager or editor.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/cost.md"><b>Cost and budgets</b><span>Estimates per harness and model. USD or token caps that warn or stop.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/harnesses.md#providers"><b>Providers</b><span>OpenRouter and 20 other OpenAI-compatible providers, keys from your environment.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/automation.md"><b>History and stats</b><span><code>history</code>, <code>compare</code>, <code>fork</code>, <code>rerun</code>, <code>stats</code>, and <code>bench</code> over saved runs.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/automation.md#schedules"><b>Schedules</b><span>An agent can propose a scheduled run. It fires only after <code>schedules approve</code>.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/serve.md"><b>MCP and HTTP server</b><span><code>serve</code> lets other agents preview, start, watch, retry, and confirm runs.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/tui.md#notifications"><b>Notifications</b><span>Terminal, desktop, or webhook when a run needs you.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/harnesses.md#custom-adapters"><b>Custom adapters</b><span>Wrap any CLI as a harness in <code>.model-router.toml</code>.</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/themes.md"><b>Themes and a tour</b><span>Fourteen themes, optional Vim motions, and a first-launch tour (<code>F1</code>).</span></a>
+        <a href="/docs/workflows#graphs-after-and-parallel-stages"><b>Stage graphs</b><span>List the stages a stage runs <code>after</code>. Ready read-only stages run in parallel.</span></a>
+        <a href="/docs/tui#several-runs"><b>Several runs at once</b><span>Each in its own Git worktree. Detach, reattach, or take over a stage.</span></a>
+        <a href="/docs/tui#task-import"><b>Task imports</b><span>Start from a file, a URL, or a GitHub issue, pull request, or file.</span></a>
+        <a href="/docs/tui#diff-view"><b>Diff view</b><span>Browse the run's changes, search output, hand off to your pager or editor.</span></a>
+        <a href="/docs/cost"><b>Cost and budgets</b><span>Estimates per harness and model. USD or token caps that warn or stop.</span></a>
+        <a href="/docs/harnesses#providers"><b>Providers</b><span>OpenRouter and 20 other OpenAI-compatible providers, keys from your environment.</span></a>
+        <a href="/docs/automation"><b>History and stats</b><span><code>history</code>, <code>compare</code>, <code>fork</code>, <code>rerun</code>, <code>stats</code>, and <code>bench</code> over saved runs.</span></a>
+        <a href="/docs/automation#schedules"><b>Schedules</b><span>An agent can propose a scheduled run. It fires only after <code>schedules approve</code>.</span></a>
+        <a href="/docs/serve"><b>MCP and HTTP server</b><span><code>serve</code> lets other agents preview, start, watch, retry, and confirm runs.</span></a>
+        <a href="/docs/tui#notifications"><b>Notifications</b><span>Terminal, desktop, or webhook when a run needs you.</span></a>
+        <a href="/docs/harnesses#custom-adapters"><b>Custom adapters</b><span>Wrap any CLI as a harness in <code>.model-router.toml</code>.</span></a>
+        <a href="/docs/themes"><b>Themes and a tour</b><span>Fourteen themes, optional Vim motions, and a first-launch tour (<code>F1</code>).</span></a>
       </div>
     </div>
   </section>
@@ -642,10 +670,14 @@ model-router serve --mcp</pre>
     <div class="wrap">
       <h2>Documentation</h2>
       <div class="docs">
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/workflows.md"><b>Workflows</b><span>Stages, roles, presets, handoffs, repairs</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/tui.md"><b>TUI</b><span>Every page and key</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/automation.md"><b>CLI</b><span>Every subcommand and flag</span></a>
-        <a href="https://github.com/Tyru5/model-router/blob/main/docs/safety.md"><b>Safety</b><span>Trust, sandbox, protected paths</span></a>
+        <a href="/docs/workflows"><b>Workflows</b><span>Stages, roles, presets, handoffs, repairs</span></a>
+        <a href="/docs/tui"><b>TUI</b><span>Every page and key</span></a>
+        <a href="/docs/automation"><b>CLI</b><span>Every subcommand and flag</span></a>
+        <a href="/docs/safety"><b>Safety</b><span>Trust, sandbox, protected paths</span></a>
+        <a href="/docs/harnesses"><b>Harnesses</b><span>Built-ins, models, providers, adapters</span></a>
+        <a href="/docs/configuration"><b>Configuration</b><span>Every field, files, precedence</span></a>
+        <a href="/docs/delegation"><b>Delegation</b><span>Stages handing tasks to other agents</span></a>
+        <a href="/docs"><b>All docs</b><span>Every page, from setup to internals</span></a>
       </div>
     </div>
   </section>
@@ -665,6 +697,7 @@ model-router serve --mcp</pre>
   </div>
 </footer>
 <script>
+setTheme(document.documentElement.dataset.theme);document.querySelector('.theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';setTheme(t);try{localStorage.setItem('theme',t)}catch{}});
 document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
   navigator.clipboard?.writeText(document.querySelector(b.dataset.copy).textContent);
   b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600);

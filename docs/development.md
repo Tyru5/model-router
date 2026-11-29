@@ -80,14 +80,35 @@ https://github.com/Tyru5/model-router/releases/latest/download/model-router-inst
 `site/` is the landing page at `https://model-router.dev`: one static
 `index.html` plus its icons and three painting backgrounds (`delta.jpg` behind
 the hero, `channels.jpg` behind screenshots, `estuary.jpg` behind the closing
-cards), no build step. `icon.svg` is a vector trace of
-`docs/assets/model-router-icon.png`; `favicon.ico` (16/32/48),
-`favicon-32x32.png`, and the `site.webmanifest` icons (`icon-192.png`,
-`icon-512.png`) are rendered from it. `icon.png` (180) is the Apple touch icon.
-`og.png` (1200×630) is the Open Graph and Twitter card image. The Vercel
+cards). `npm ci && npm run build` in `site/` (`build.mjs`, Node 20+) copies those to
+`site/dist/` and renders every `docs/*.md` into `dist/docs/` with the
+`docs.html` template (highlight.js colors `sh`, `toml`, `json`, and `markdown`
+fences at build time; other fences stay plain), so `docs/workflows.md` is served at `/docs/workflows`
+and `docs/index.md` at `/docs`. Links between docs keep their GitHub heading
+anchors; links to other repository files go to GitHub. A new docs page must be
+added to the sidebar groups in `build.mjs`, or the build fails. Preview with
+`npx serve site/dist`. Both pages have a dark theme: an inline `<head>` script
+sets `data-theme` on `<html>` from the saved choice (`localStorage` key
+`theme`) or the system setting, and the header button toggles and saves it.
+The same script sets the browser toolbar colour (`theme-color`) and the
+button's `aria-pressed` to match.
+`icon.svg` (64×64 viewBox) is the source of the project icon: a task node,
+three braided routes, and a teal result node on an ink tile. The headers of
+both pages inline the same SVG. `docs/assets/model-router-icon.png` (1024, the
+README logo), `favicon.ico` (16/32/48), `favicon-32x32.png`, and the
+`site.webmanifest` icons (`icon-192.png`, `icon-512.png`) are rendered from it
+with `rsvg-convert`; `icon.png` (180) is the Apple touch icon, rendered from
+the same mark on a square tile. `og.png` (1200×630) is the Open Graph and
+Twitter card image. The Vercel
 project `model-router` (team Tirus) is linked to this repository with root
-directory `site`, so a push to `main` that changes `site/` deploys it to
-production and other branches get preview deployments. The domain is
+directory `site`; `site/vercel.json` sets the build command, the `dist` output,
+clean URLs, and an ignore command that skips a deploy when nothing in `site/`
+or `docs/` changed since the branch's last successful deployment
+(`VERCEL_GIT_PREVIOUS_SHA`; the previous commit on a branch's first deploy).
+The build reads `../docs`, which needs the project's "include files outside
+the root directory" setting (on). A push to `main` that changes `site/` or
+`docs/` in any of its commits deploys to production, and other branches get
+preview deployments. The domain is
 registered through Vercel and uses Vercel DNS; `www.model-router.dev`
 redirects (308) to the apex. The page's install command uses the GitHub release
 installer.
