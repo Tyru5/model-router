@@ -178,9 +178,6 @@ project/global templates. Reference: [docs/configuration.md](docs/configuration.
 
 - [Documentation index](docs/index.md)
 - [Changelog](CHANGELOG.md)
-- [Development, tests, CI](docs/development.md)
-- [Related tools and ideas to borrow](docs/related.md)
-- [Build specification](docs/spec.md)
 
 ## License
 

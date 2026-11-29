@@ -25,7 +25,6 @@ const repo = "https://github.com/Tyru5/model-router";
 const groups = [
   ["Use", ["workflows", "tui", "harnesses", "configuration", "delegation", "cost", "themes"]],
   ["Reference", ["automation", "serve", "safety", "adapters"]],
-  ["Project", ["development", "verification", "related", "spec"]],
 ];
 
 const names = readdirSync(docsDir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
@@ -38,7 +37,7 @@ if (missing.length || stale.length) {
 
 const sources = Object.fromEntries(names.map((n) => [n, readFileSync(join(docsDir, `${n}.md`), "utf8")]));
 // Sidebar and <title> labels where a page's H1 is too long or too vague.
-const labels = { index: "Documentation", serve: "Serve (MCP and HTTP)", spec: "Specification" };
+const labels = { index: "Documentation", serve: "Serve (MCP and HTTP)" };
 const titles = Object.fromEntries(names.map((n) => [n, labels[n] ?? stripMd(sources[n].match(/^# (.+)$/m)[1])]));
 
 // Pages whose first paragraph is missing or does not describe the page.

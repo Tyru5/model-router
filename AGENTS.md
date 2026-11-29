@@ -23,7 +23,7 @@ CI sets `RUSTFLAGS=-D warnings`, so any warning fails the build. Always pass
 chains, for example) pass on stable and fail the MSRV job.
 
 Smoke tests need Python 3 and `uv`. Before finishing a TUI change, run the
-smoke scripts that cover it (table in `docs/development.md`).
+smoke scripts that cover it (`scripts/smoke_*.py`).
 
 ## No model requests
 
