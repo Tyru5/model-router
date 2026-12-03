@@ -1927,7 +1927,9 @@ pub fn detached_terminal(run: &Run) -> Option<PathBuf> {
         .as_ref()
         .filter(|socket| process::host::is_socket_path(socket))?;
     (attempt.status == Status::Running
-        && (socket.exists() || process::recorded_exit(&attempt.directory).is_some()))
+        && (socket.exists()
+            || run.pending_terminal_finish().is_some()
+            || process::recorded_exit(&attempt.directory).is_some()))
     .then(|| socket.clone())
 }
 
@@ -2007,12 +2009,9 @@ pub(super) fn reattach_stage(
             socket.display()
         );
     }
-    let locks: [storage::FileLock; 2] = match handed.try_into() {
+    let locks = match <[storage::FileLock; 2]>::try_from(handed) {
         Ok(locks) => locks,
-        Err(_) => {
-            let (run_lock, workspace_lock) = lock_run(run)?;
-            [run_lock, workspace_lock]
-        }
+        Err(_) => lock_run(run)?.0,
     };
     // Until the harness is reconnected, a failure gives the locks back to
     // its host instead of freeing them while it still runs.
@@ -2063,12 +2062,25 @@ pub(super) fn reattach_stage(
         }
         Err(error) => {
             session.finish();
-            match process::recorded_exit(&directory) {
+            let finish = run
+                .pending_terminal_finish()
+                .map(|finish| process::Outcome {
+                    code: finish.code,
+                    cancelled: false,
+                    timed_out: false,
+                    stalled: false,
+                    released: false,
+                    finished_with_handoff: true,
+                });
+            match finish.or_else(|| process::recorded_exit(&directory)) {
                 Some(outcome) => Ok(outcome),
                 None => {
                     // Its host died without recording an exit: stop whatever
                     // it left, and forget the dead socket.
-                    if let Some(group) = run.stages[index].attempts.last().and_then(|a| a.group())
+                    if let Some(group) = run.stages[index]
+                        .attempts
+                        .last_mut()
+                        .and_then(Attempt::take_group)
                         && stop_recorded(&group, "its terminal host", emit)
                         && run.retained_groups.iter().all(|g| g.pgid != group.pgid)
                     {
@@ -2088,6 +2100,38 @@ pub(super) fn reattach_stage(
     if left_running(run, &result, session, &locks.each_ref(), emit)? {
         return Ok(());
     }
+    // Reconnecting to a running harness needs no guard; launching its checks
+    // and hooks after it ends does. Keep its groups on the original checkout.
+    keep_survivor(run, &result);
+    if !run.retained_groups.is_empty() {
+        if let Some(attempt) = run.stages[index].attempts.last_mut()
+            && attempt
+                .process_group
+                .is_some_and(|pgid| run.retained_groups.iter().any(|group| group.pgid == pgid))
+        {
+            attempt.set_group(None);
+        }
+        run.persist()?;
+    }
+    // The host reports a stop, not whether the user accepted the handoff.
+    // Save that choice before checks, which may be deferred or interrupted.
+    if let Ok(outcome) = &result
+        && outcome.finished_with_handoff
+        && run.pending_terminal_finish().is_none()
+        && let Some(attempt) = run.stages[index].attempts.last_mut()
+    {
+        attempt.set_group(None);
+        run.terminal_finish = Some(types::TerminalFinish {
+            stage: index,
+            attempt: attempt.number,
+            code: outcome.code,
+        });
+        run.persist()
+            .context("Save the accepted terminal handoff")?;
+    }
+    let checkout = store::check_workspace_lock(&run.workspace, &locks[1])?;
+    refuse_unproven_locked(run, checkout.as_deref())?;
+    run.execution_checkout = Some(checkout.unwrap_or_else(|| run.workspace.clone()));
     // The harness ran under an earlier approval, so watching, stopping, or
     // letting it end needs none; its checks run only with one now (see
     // `run_checks`).

@@ -1,4 +1,5 @@
 use super::*;
+use crate::storage::same_entry;
 
 /// Stops harness process groups left by an mr process that died while they
 /// ran (no PR_SET_PDEATHSIG outside Linux, and background children survive
@@ -28,7 +29,10 @@ pub(super) fn stop_orphans(run: &mut Run, emit: &mut impl FnMut(Event)) -> Resul
     }
     let mut groups = std::mem::take(&mut run.orphan_groups);
     // A harness in its own terminal host is not orphaned: mr reattaches.
-    let detached = detached_terminal(run).map(|_| run.cursor);
+    // After accepting its handoff, any recorded group is post-stage work.
+    let detached = detached_terminal(run)
+        .filter(|socket| socket.exists() && run.pending_terminal_finish().is_none())
+        .map(|_| run.cursor);
     for (index, state) in run.stages.iter_mut().enumerate() {
         let kept = state
             .attempts
@@ -87,29 +91,38 @@ pub(super) fn stop_orphans(run: &mut Run, emit: &mut impl FnMut(Event)) -> Resul
 
 /// Refuses to launch anything for `run` while a group recovery left running
 /// (`stop_orphans`) is alive: it may be one of the run's harnesses, still
-/// editing the workspace. A run in the project's own checkout also waits
-/// for groups other runs left there. Names each group, why it could not be
+/// editing the workspace. A run also waits for groups other runs left in
+/// its checkout. Names each group, why it could not be
 /// proven, and how to stop it or, if it is something else, release it.
 pub fn refuse_unproven(run: &Run) -> Result<()> {
+    let checkout = storage::git_worktree_root(&run.workspace);
+    refuse_unproven_locked(run, checkout.as_deref())
+}
+
+pub(super) fn refuse_unproven_locked(run: &Run, checkout: Option<&Path>) -> Result<()> {
     let mut alive = unproven(&run.id, &run.retained_groups);
-    if !run.worktree {
-        alive.extend(unproven_in_checkout(&run.project, Some(&run.id)));
-    }
+    alive.extend(unproven_in_checkout(
+        &run.workspace,
+        &run.project,
+        Some(&run.id),
+        checkout,
+    ));
     refuse(&format!("run {}", run.id), &alive)
 }
 
 /// Refuses to start a run in `project`'s own checkout while a group
 /// recovery left running for a run there is alive; see `refuse_unproven`.
 pub fn refuse_unproven_in_checkout(project: &Path) -> Result<()> {
+    let checkout = storage::git_worktree_root(project);
     refuse(
         "a new run in this checkout",
-        &unproven_in_checkout(project, None),
+        &unproven_in_checkout(project, project, None, checkout.as_deref()),
     )
 }
 
 /// Refuses to launch anything for `run` while `run` itself holds an unproven
 /// surviving group in `retained_groups`.
-pub(super) fn refuse_own_unproven(run: &Run) -> Result<()> {
+pub(crate) fn refuse_own_unproven(run: &Run) -> Result<()> {
     refuse(
         &format!("run {}", run.id),
         &unproven(&run.id, &run.retained_groups),
@@ -138,50 +151,230 @@ pub(super) fn unproven(id: &str, groups: &[process::Group]) -> Vec<String> {
 
 #[derive(Deserialize)]
 struct RetainedMeta {
+    version: u32,
     id: String,
+    project: PathBuf,
+    workspace: PathBuf,
+    directory: PathBuf,
     worktree: bool,
-    #[serde(default)]
-    run_bytes: Option<u64>,
+    execution_checkout: Option<PathBuf>,
     #[serde(default)]
     retained_groups: Vec<process::Group>,
 }
 
-/// `unproven` for every run in `project`'s own checkout but `except`. Runs
-/// with their own worktree work elsewhere.
-pub(super) fn unproven_in_checkout(project: &Path, except: Option<&str>) -> Vec<String> {
-    let dir = project.join(".model-router/runs");
-    let Ok(items) = fs::read_dir(&dir) else {
+/// Check the checkout the harness will use, regardless of where it saves history.
+fn unproven_in_checkout(
+    workspace: &Path,
+    project: &Path,
+    except: Option<&str>,
+    checkout: Option<&Path>,
+) -> Vec<String> {
+    let canonical = fs::canonicalize(project).ok();
+    let project = canonical.as_deref().unwrap_or(project);
+    let canonical_workspace = fs::canonicalize(workspace).ok();
+    let workspace = canonical_workspace.as_deref().unwrap_or(workspace);
+    let root = checkout.map_or_else(
+        || workspace.to_owned(),
+        |checkout| fs::canonicalize(checkout).unwrap_or_else(|_| checkout.to_owned()),
+    );
+    // The selected workspace is reachable even if an ancestor can't be
+    // listed. Check it directly before searching for sibling histories.
+    let mut lines = unproven_in_project(workspace, project, except, &root, true);
+    // A router-created worktree has one owning record outside the checkout.
+    if let Some(worktrees) = root.parent()
+        && let Some(owner) = worktrees.parent().and_then(Path::parent)
+        && (worktrees.ends_with(".model-router/worktrees")
+            || same_entry(worktrees, &owner.join(".model-router/worktrees")))
+        && let Some(id) = root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_ascii_lowercase)
+        && !(owner == project && except == Some(id.as_str()))
+        && let Ok(runs) = fs::canonicalize(owner.join(".model-router/runs"))
+    {
+        // Router-generated IDs are lowercase. An alternate spelling only
+        // matches when the filesystem resolves it to the same worktree.
+        let workspace = owner.join(".model-router/worktrees").join(&id);
+        if workspace == root || same_entry(&workspace, &root) {
+            lines.extend(unproven_in_record(
+                &runs, owner, &id, &workspace, project, &root, true,
+            ));
+        }
+    }
+    if checkout.is_none() {
+        return lines;
+    }
+    let discovery =
+        std::env::var_os("GIT_WORK_TREE").is_none() && std::env::var_os("GIT_DIR").is_none();
+    // Walk real directories, not Git internals or other router artifacts.
+    // A saved checkout can differ from today's Git discovery.
+    let mut pending = vec![(root.clone(), true)];
+    while let Some((dir, mut legacy_matches)) = pending.pop() {
+        if legacy_matches && dir != root && discovery {
+            // For legacy records, recognize ordinary nested repos without
+            // running Git on metadata in a directory the user did not select.
+            let marker = dir.join(".git");
+            if marker.is_file()
+                || (marker.join("HEAD").is_file()
+                    && marker.join("objects").is_dir()
+                    && marker.join("refs").is_dir())
+            {
+                legacy_matches = false;
+            }
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut has_history = false;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name == ".model-router"
+                || (name.eq_ignore_ascii_case(".model-router")
+                    && same_entry(&dir.join(".model-router"), &entry.path()))
+            {
+                has_history = true;
+            } else if name != ".git" && entry.file_type().is_ok_and(|t| t.is_dir()) {
+                pending.push((entry.path(), legacy_matches));
+            }
+        }
+        if has_history && dir != workspace {
+            lines.extend(unproven_in_project(
+                &dir,
+                project,
+                except,
+                &root,
+                legacy_matches,
+            ));
+        }
+    }
+    lines
+}
+
+fn unproven_in_project(
+    project: &Path,
+    current: &Path,
+    except: Option<&str>,
+    checkout: &Path,
+    legacy_matches: bool,
+) -> Vec<String> {
+    // The router accepts relocated history. Open records beneath the resolved
+    // runs directory, then verify their owner before using their groups.
+    let Ok(runs) = fs::canonicalize(project.join(".model-router/runs")) else {
+        return vec![];
+    };
+    let Ok(items) = fs::read_dir(&runs) else {
         return vec![];
     };
     let mut lines = Vec::new();
     for item in items.flatten() {
-        if !item.file_type().is_ok_and(|t| t.is_dir()) {
+        if !item.file_type().is_ok_and(|t| t.is_dir() || t.is_symlink()) {
             continue;
         }
-        let id = item.file_name().to_string_lossy().into_owned();
-        if except == Some(id.as_str()) {
+        let id = item.file_name();
+        let Some(id) = id.to_str() else { continue };
+        // IDs are generated lowercase, but a case-insensitive filesystem
+        // can list a different spelling for the same run directory.
+        let lowercase = id.to_ascii_lowercase();
+        let id = if lowercase != id && same_entry(&runs.join(&lowercase), &item.path()) {
+            lowercase.as_str()
+        } else {
+            id
+        };
+        if project == current && except == Some(id) {
             continue;
         }
-        let run_dir = item.path();
-        if let Ok(meta) = storage::read_json::<RetainedMeta>(&run_dir.join("summary.json")) {
-            let run_bytes = fs::metadata(run_dir.join("run.json")).map(|m| m.len());
-            let consistent = match (meta.run_bytes, run_bytes) {
-                (Some(expected), Ok(actual)) => expected == actual,
-                (None, Ok(actual)) => actual > 0,
-                (_, Err(_)) => false,
-            };
-            if meta.id == id && consistent {
-                if !meta.worktree && !meta.retained_groups.is_empty() {
-                    lines.extend(unproven(&meta.id, &meta.retained_groups));
-                }
-                continue;
-            }
-        }
-        if let Ok(run) = load(project, &id)
-            && !run.worktree
-            && !run.retained_groups.is_empty()
-        {
-            lines.extend(unproven(&run.id, &run.retained_groups));
+        lines.extend(unproven_in_record(
+            &runs,
+            project,
+            id,
+            project,
+            current,
+            checkout,
+            legacy_matches,
+        ));
+    }
+    lines
+}
+
+fn unproven_in_record(
+    runs: &Path,
+    owner: &Path,
+    id: &str,
+    workspace: &Path,
+    current: &Path,
+    checkout: &Path,
+    legacy_matches: bool,
+) -> Vec<String> {
+    if storage::run_dir(owner, id).is_err() {
+        return vec![];
+    }
+    let Ok(directory) = fs::canonicalize(runs.join(id)) else {
+        return vec![];
+    };
+    // Accept a renamed record linked within its own run directory. Keep
+    // the nonblocking, regular-file check on the resolved path.
+    let Ok(record_path) = fs::canonicalize(directory.join("run.json")) else {
+        return vec![];
+    };
+    let ancestor = if record_path.starts_with(&directory) {
+        Some(directory.as_path())
+    } else {
+        // Some Unix realpath implementations preserve case aliases. Only
+        // accept another spelling when it is the same directory entry.
+        record_path
+            .ancestors()
+            .skip(1)
+            .find(|parent| same_entry(parent, &directory))
+    };
+    let Some(relative) = ancestor.and_then(|base| record_path.strip_prefix(base).ok()) else {
+        return vec![];
+    };
+    let Ok(file) = storage::open_beneath(&directory, relative) else {
+        return vec![];
+    };
+    // Read the source of truth: a crash between atomic saves can leave an
+    // empty summary beside a newer run record of the same size. Recovery
+    // never replays attempts here; damaged attempt data cannot make a live
+    // group safe to ignore when the record's owner and checkout still match.
+    let Ok(run) = serde_json::from_reader::<_, RetainedMeta>(io::BufReader::new(file)) else {
+        return vec![];
+    };
+    if run.retained_groups.is_empty() || run.version != 1 || run.id != id {
+        return vec![];
+    }
+    let saved_base = run.project.join(".model-router");
+    let saved_workspace = if run.worktree {
+        saved_base.join("worktrees").join(id)
+    } else {
+        run.project.clone()
+    };
+    if run.directory != saved_base.join("runs").join(id)
+        || run.workspace != saved_workspace
+        || !fs::canonicalize(&run.project)
+            .is_ok_and(|path| path == owner || same_entry(&path, owner))
+    {
+        return vec![];
+    }
+    let matches_layout = if run.worktree {
+        owner.join(".model-router/worktrees").join(id) == workspace
+    } else {
+        owner == workspace
+    };
+    let matches_checkout =
+        run.execution_checkout
+            .as_deref()
+            .map_or(matches_layout && legacy_matches, |saved| {
+                saved == checkout
+                    || fs::canonicalize(saved)
+                        .is_ok_and(|path| path == checkout || same_entry(&path, checkout))
+            });
+    if !(matches_checkout || (matches_layout && workspace == current)) {
+        return vec![];
+    }
+    let mut lines = unproven(id, &run.retained_groups);
+    if owner != current {
+        for line in &mut lines {
+            line.push_str(&format!(" (run saved under {owner:?}; run resume there)"));
         }
     }
     lines
@@ -282,9 +475,9 @@ pub fn authorize_replay(
         let _ = crate::trust::authorize_run_config(run, explicit);
         return Ok(());
     }
-    let (_lock, _workspace_lock) = lock_run(run)?;
+    let (_locks, checkout) = lock_run(run)?;
     run.check_revision()?;
     stop_orphans(run, &mut emit)?;
-    refuse_unproven(run)?;
+    refuse_unproven_locked(run, checkout.as_deref())?;
     crate::trust::authorize_run_config(run, explicit)
 }

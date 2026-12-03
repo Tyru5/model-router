@@ -839,14 +839,17 @@ fn trusted_fixture() -> (tempfile::TempDir, engine::Run) {
     (dir, run)
 }
 
-fn router(dir: &std::path::Path, args: &[&str]) -> (bool, String, String) {
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_model-router"))
+fn router_command(dir: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_model-router"));
+    command
         .arg("-C")
         .arg(dir)
-        .args(args)
-        .env("MODEL_ROUTER_CONFIG_DIR", dir.join("config-home"))
-        .output()
-        .unwrap();
+        .env("MODEL_ROUTER_CONFIG_DIR", dir.join("config-home"));
+    command
+}
+
+fn router(dir: &std::path::Path, args: &[&str]) -> (bool, String, String) {
+    let output = router_command(dir).args(args).output().unwrap();
     (
         output.status.success(),
         String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -1054,6 +1057,293 @@ fn a_new_run_or_rerun_in_the_checkout_waits_for_another_runs_unproven_group() {
         );
     }
     assert_eq!(runs(), before, "a run was created");
+}
+
+#[test]
+fn a_retained_group_blocks_new_runs_from_sibling_directories() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = common::tempdir();
+    if common::repository(repo.path()).is_none() {
+        return;
+    }
+    // The two projects are in a linked worktree physically nested under the
+    // main checkout. Its parent must not mistake this history for its own.
+    let linked = repo.path().join("linked");
+    let output = std::process::Command::new("git")
+        .current_dir(repo.path())
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "--detach",
+        ])
+        .arg(&linked)
+        .arg("HEAD")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let ceiling = linked.join("ceiling");
+    fs::create_dir_all(ceiling.join(".git")).unwrap();
+    // A HEAD alone is not a nested repo; Git still discovers the outer one.
+    fs::write(ceiling.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let left = ceiling.join("left");
+    let right = linked.join("right");
+    let workflow = common::workflow(vec![stage("implementation", Role::Implementation)]);
+    let settings = common::settings(&workflow);
+    for project in [&left, &right] {
+        fs::create_dir(project).unwrap();
+        settings.save(&project.join(".model-router.toml")).unwrap();
+        let (ok, stdout, stderr) = router(project, &["trust", "--yes"]);
+        assert!(ok, "{stdout}{stderr}");
+    }
+    let mut source = common::create(&linked, &settings, &workflow);
+    assert_eq!(drive(&mut source), Action::Complete);
+    let mut run = common::create(&left, &settings, &workflow);
+    let (pgid, pid) = unproven_orphan(&left, &mut run);
+    let _end = EndGroup(pgid);
+    let (ok, ..) = router(&left, &["resume", &run.id, "--retry"]);
+    assert!(!ok);
+    assert_eq!(
+        engine::load(&left, &run.id).unwrap().retained_groups()[0].pgid,
+        pgid
+    );
+
+    let runs = left.join(".model-router/runs");
+    let relocated = repo.path().join("relocated-runs");
+    fs::rename(&runs, &relocated).unwrap();
+    std::os::unix::fs::symlink(&relocated, &runs).unwrap();
+    let relocated_run = repo.path().join("relocated-run");
+    fs::rename(relocated.join(&run.id), &relocated_run).unwrap();
+    std::os::unix::fs::symlink(&relocated_run, relocated.join(&run.id)).unwrap();
+    let record = relocated_run.join("run.json");
+    fs::rename(&record, relocated_run.join("saved.json")).unwrap();
+    std::os::unix::fs::symlink("saved.json", &record).unwrap();
+    let alternate_case = left.join(".MODEL-ROUTER");
+    if alternate_case.is_dir() {
+        // Use a temporary name so this changes the directory entry's spelling
+        // on a case-insensitive volume even if a case-only rename is a no-op.
+        let original = left.join(".model-router");
+        let temporary = left.join("router-history");
+        fs::rename(&original, &temporary).unwrap();
+        fs::rename(&temporary, &alternate_case).unwrap();
+    }
+    let alternate_run_id = relocated.join(run.id.to_ascii_uppercase());
+    if alternate_run_id != relocated.join(&run.id) && alternate_run_id.is_dir() {
+        let temporary = relocated.join("renaming-run");
+        fs::rename(relocated.join(&run.id), &temporary).unwrap();
+        fs::rename(&temporary, &alternate_run_id).unwrap();
+    }
+    assert!(engine::load(&left, &run.id).is_ok());
+    let permissions = fs::metadata(&relocated_run).unwrap().permissions();
+    // The ID is listable and the record's name is known. Opening it should
+    // not require permission to list the contents of the run directory.
+    fs::set_permissions(&relocated_run, fs::Permissions::from_mode(0o111)).unwrap();
+    let launch = router(&right, &["run", "--task", "Sibling task"]);
+    fs::set_permissions(&relocated_run, permissions).unwrap();
+    let (ok, stdout, stderr) = launch;
+    assert!(!ok, "{stdout}");
+    assert!(
+        stderr.contains(&run.id) && stderr.contains(&format!("process group {pgid}")),
+        "{stderr}"
+    );
+    assert!(!right.join(".model-router/runs").exists());
+    let fork = model_router::history::fork(&linked, &settings, &source.id, "implementation", None)
+        .unwrap();
+    assert_ne!(fork.workspace, source.workspace);
+    let error =
+        model_router::history::fork(&left, &settings, &run.id, "implementation", None).unwrap_err();
+    assert!(error.to_string().contains(&format!("process group {pgid}")));
+    let output = router_command(&right)
+        .env("GIT_CEILING_DIRECTORIES", &ceiling)
+        .args(["run", "--task", "Same checkout under a new ceiling"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains(&run.id));
+    // Listing the checkout cannot discover a project behind an ancestor
+    // that is searchable but not readable. Its own history still counts.
+    let permissions = fs::metadata(&ceiling).unwrap().permissions();
+    fs::set_permissions(&ceiling, fs::Permissions::from_mode(0o111)).unwrap();
+    let own_history = engine::refuse_unproven_in_checkout(&left);
+    fs::set_permissions(&ceiling, permissions).unwrap();
+    assert!(own_history.unwrap_err().to_string().contains(&run.id));
+    let alias = repo.path().join("alias");
+    fs::create_dir(&alias).unwrap();
+    std::os::unix::fs::symlink(left.join(".model-router"), alias.join(".model-router")).unwrap();
+    let mut independent = common::create(repo.path(), &settings, &workflow);
+    assert_eq!(drive(&mut independent), Action::Complete);
+
+    let git = std::process::Command::new("git")
+        .current_dir(&linked)
+        .args(["rev-parse", "--absolute-git-dir"])
+        .output()
+        .unwrap();
+    assert!(git.status.success(), "{git:?}");
+    let git_dir = std::path::PathBuf::from(String::from_utf8(git.stdout).unwrap().trim_end());
+    let relative_git_dir = std::path::Path::new("../..").join(
+        git_dir
+            .strip_prefix(fs::canonicalize(repo.path()).unwrap())
+            .unwrap(),
+    );
+    assert!(common::repository(&ceiling).is_some());
+    let (ok, stdout, stderr) = router(&right, &["run", "--task", "Same checkout after Git init"]);
+    assert!(!ok, "{stdout}");
+    assert!(stderr.contains(&run.id), "{stderr}");
+    for git_dir in [None, Some(relative_git_dir)] {
+        let mut command = router_command(&right);
+        if let Some(git_dir) = git_dir {
+            command.env("GIT_DIR", git_dir);
+        }
+        let output = command
+            .env("GIT_WORK_TREE", &linked)
+            .args(["run", "--task", "Explicit checkout"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains(&run.id));
+    }
+    let moved = repo.path().join("moved-linked");
+    fs::rename(&linked, &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, &linked).unwrap();
+    assert!(engine::load(&moved.join("ceiling/left"), &run.id).is_ok());
+    let error = engine::refuse_unproven_in_checkout(&moved.join("right")).unwrap_err();
+    assert!(error.to_string().contains(&run.id));
+    let alternate_target = relocated_run.with_file_name("RELOCATED-RUN");
+    if alternate_target.is_dir() {
+        fs::remove_file(&record).unwrap();
+        std::os::unix::fs::symlink(alternate_target.join("saved.json"), &record).unwrap();
+        let left = moved.join("ceiling/left");
+        let temporary = left.with_file_name("renaming-project");
+        fs::rename(&left, &temporary).unwrap();
+        fs::rename(&temporary, left.with_file_name("LEFT")).unwrap();
+        let error = engine::refuse_unproven_in_checkout(&moved.join("right")).unwrap_err();
+        assert!(error.to_string().contains(&run.id));
+    }
+    // Damage unrelated replay metadata without changing the saved owner,
+    // checkout, or group. A launch still must not race that live process.
+    let saved = relocated_run.join("saved.json");
+    let mut data: serde_json::Value = storage::read_json(&saved).unwrap();
+    data["stages"] = serde_json::Value::Null;
+    storage::write_json(&saved, &data).unwrap();
+    assert!(engine::load(&moved.join("ceiling/left"), &run.id).is_err());
+    let error = engine::refuse_unproven_in_checkout(&moved.join("right")).unwrap_err();
+    assert!(error.to_string().contains(&run.id));
+    assert!(running(pid), "the other run's retained group was signalled");
+}
+
+#[test]
+fn managed_worktree_and_in_place_run_check_each_others_retained_groups() {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt, sync::mpsc};
+
+    let repo = common::tempdir();
+    if common::repository(repo.path()).is_none() {
+        return;
+    }
+    let workflow = common::workflow(vec![stage("implementation", Role::Implementation)]);
+    let settings = common::settings(&workflow);
+    let mut managed = engine::Run::create_at(
+        repo.path(),
+        &settings,
+        &workflow,
+        "Managed task".into(),
+        engine::Placement::WorktreeFromHead,
+    )
+    .unwrap();
+    let workspace = managed.workspace.clone();
+    let retain = |run: &mut engine::Run| {
+        let (pgid, _) = unproven_orphan(&workspace, run);
+        let end = EndGroup(pgid);
+        let error = engine::authorize_replay(run, None, |_| {}).unwrap_err();
+        assert!(error.to_string().contains(&format!("process group {pgid}")));
+        assert_eq!(run.retained_groups()[0].pgid, pgid);
+        end
+    };
+    let _managed_group = retain(&mut managed);
+    assert!(engine::refuse_unproven_in_checkout(repo.path()).is_ok());
+    // A managed run can lock the main checkout when Git overrides discovery.
+    // Seed that saved identity, then check from outside that environment.
+    let record = managed.directory.join("run.json");
+    let original = fs::read(&record).unwrap();
+    let mut data: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    data["execution_checkout"] = serde_json::json!(repo.path().canonicalize().unwrap());
+    storage::write_json(&record, &data).unwrap();
+    let managed_in_main = engine::refuse_unproven_in_checkout(repo.path());
+    fs::write(&record, original).unwrap();
+    assert!(
+        managed_in_main
+            .unwrap_err()
+            .to_string()
+            .contains(&managed.id)
+    );
+    let dot_git = workspace.join(".git");
+    let git_link = fs::read(&dot_git).unwrap();
+    fs::write(&dot_git, "gitdir: absent\n").unwrap();
+    let managed_without_git = engine::refuse_unproven_in_checkout(&workspace);
+    fs::write(&dot_git, git_link).unwrap();
+    assert!(
+        managed_without_git
+            .unwrap_err()
+            .to_string()
+            .contains(&managed.id)
+    );
+    let alternate_case = workspace.with_file_name(managed.id.to_ascii_uppercase());
+    if alternate_case != workspace && alternate_case.is_dir() {
+        let temporary = workspace.with_file_name("renaming-worktree");
+        fs::rename(&workspace, &temporary).unwrap();
+        fs::rename(&temporary, &alternate_case).unwrap();
+        let managed_alternate_case = engine::refuse_unproven_in_checkout(&alternate_case);
+        fs::rename(&alternate_case, &temporary).unwrap();
+        fs::rename(&temporary, &workspace).unwrap();
+        assert!(
+            managed_alternate_case
+                .unwrap_err()
+                .to_string()
+                .contains(&managed.id)
+        );
+    }
+    let summary = managed.directory.join("summary.json");
+    let mut stale: serde_json::Value = storage::read_json(&summary).unwrap();
+    stale["retained_groups"] = serde_json::json!([]);
+    storage::write_json(&summary, &stale).unwrap();
+    let error = engine::refuse_unproven_in_checkout(&workspace).unwrap_err();
+    assert!(error.to_string().contains(&managed.id), "{error:#}");
+    fs::remove_file(&summary).unwrap();
+    let make_fifo = |path: &std::path::Path| {
+        let fifo = CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: fifo names a fresh path inside the disposable fixture.
+        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    };
+    make_fifo(&summary);
+    let nested = workspace.join("separate-repo");
+    fs::create_dir(&nested).unwrap();
+    assert!(common::repository(&nested).is_some());
+    let config = nested.join(".git/config");
+    fs::remove_file(&config).unwrap();
+    make_fifo(&config);
+    let (send, result) = mpsc::channel();
+    let checkout = workspace.clone();
+    thread::spawn(move || {
+        send.send(engine::refuse_unproven_in_checkout(&checkout))
+            .unwrap()
+    });
+    let error = result
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap_err();
+    assert!(error.to_string().contains(&managed.id), "{error:#}");
+    fs::remove_dir_all(&nested).unwrap();
+
+    engine::release_groups(&mut managed).unwrap();
+    let mut in_place = common::create(&workspace, &settings, &workflow);
+    let _in_place_group = retain(&mut in_place);
+    let error = engine::authorize_replay(&mut managed, None, |_| {}).unwrap_err();
+    assert!(error.to_string().contains(&in_place.id), "{error:#}");
 }
 
 #[cfg(target_os = "linux")]

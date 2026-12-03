@@ -242,6 +242,8 @@ impl Run {
             updated_at: now,
             project,
             workspace,
+            execution_checkout: None,
+            terminal_finish: None,
             baseline,
             directory,
             worktree,
@@ -311,6 +313,9 @@ impl Run {
     /// The summary records run.json's revision and size, so listing can tell
     /// when the two disagree.
     pub fn persist(&mut self) -> Result<()> {
+        if self.terminal_finish.is_some() && self.pending_terminal_finish().is_none() {
+            self.terminal_finish = None;
+        }
         let prev_revision = self.revision;
         let prev_updated = self.updated_at;
         self.revision += 1;
@@ -452,6 +457,17 @@ impl Run {
     pub fn retained_groups(&self) -> &[process::Group] {
         &self.retained_groups
     }
+
+    pub(super) fn pending_terminal_finish(&self) -> Option<&types::TerminalFinish> {
+        let finish = self.terminal_finish.as_ref()?;
+        let attempt = self.stages.get(self.cursor)?.attempts.last()?;
+        (self.status == Status::Running
+            && attempt.status == Status::Running
+            && finish.stage == self.cursor
+            && finish.attempt == attempt.number)
+            .then_some(finish)
+    }
+
     pub fn current_name(&self) -> &str {
         self.workflow
             .stages

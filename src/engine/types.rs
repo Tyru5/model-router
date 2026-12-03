@@ -387,6 +387,12 @@ pub(crate) struct Repair {
     pub target: usize,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct TerminalFinish {
+    pub stage: usize,
+    pub attempt: usize,
+    pub code: Option<i32>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Run {
     pub version: u32,
     pub revision: u64,
@@ -395,6 +401,12 @@ pub struct Run {
     pub updated_at: DateTime<Utc>,
     pub project: PathBuf,
     pub workspace: PathBuf,
+    /// Checkout locked when the last execution started. Absent in old records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) execution_checkout: Option<PathBuf>,
+    /// A user-accepted terminal handoff whose checks have not run yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) terminal_finish: Option<TerminalFinish>,
     /// Workspace Git tree at run start; None before in-place execution or outside Git.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub baseline: Option<String>,

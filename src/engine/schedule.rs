@@ -1579,6 +1579,7 @@ fn should_retry_candidate(
 /// `drive` for a dependency graph: ready stages side by side where safe.
 pub(super) fn drive_graph(
     run: &mut Run,
+    checkout: Option<&Path>,
     cancel: &AtomicBool,
     emit: &mut impl FnMut(Event),
 ) -> Result<Action> {
@@ -1646,7 +1647,7 @@ pub(super) fn drive_graph(
             return Ok(Action::Stopped);
         }
         if !checkout_checked {
-            refuse_unproven(run)?;
+            refuse_unproven_locked(run, checkout)?;
             checkout_checked = true;
         } else {
             refuse_own_unproven(run)?;

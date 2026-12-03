@@ -371,7 +371,7 @@ pub fn fork(
 ) -> Result<Run> {
     let source = engine::load(project, id)?;
     // Not while a harness the source left running may still be at work.
-    engine::refuse_unproven(&source)?;
+    engine::refuse_own_unproven(&source)?;
     // A fork replays the source's executable settings, as a rerun does.
     crate::trust::authorize_run_config(&source, settings.explicit_config.as_deref())?;
     let index = source

@@ -33,6 +33,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 ### Fixed
 
 - In-place runs from sibling directories share their Git checkout's lock. A queued run snapshots its starting files after acquiring the lock, so it does not report or ship the preceding writer's changes.
+- A live process group retained by recovery blocks in-place runs from sibling directories in the same Git worktree, not just the directory that saved the run.
 - Ship approval covers the exact Git tree to commit. Changing a planned file after preview, including in `before_ship`, requires a new preview.
 - Fan-out costs and budget checks use each candidate's own provider and harness, including for discarded rounds. Live Claude and Amp token counting no longer rescans earlier messages after every update.
 - `stats` counts actual review repairs and uses workflow dependencies for first-pass scores. Idle `schedules tick` and `serve` polls no longer replace `schedules.json`.

@@ -96,10 +96,30 @@ pub fn metadata_dir(project: &Path) -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Snapshots cover the whole Git worktree even when `-C` names a subdirectory.
+/// Workspace locks and recovery share the worktree identity of a project.
+pub(crate) fn git_worktree_root(project: &Path) -> Option<PathBuf> {
+    crate::snapshot::rev_parse_path(project, "--show-toplevel").ok()
+}
+
+pub(crate) fn workspace_lock_target(project: &Path) -> Result<(Option<PathBuf>, PathBuf)> {
+    let checkout = git_worktree_root(project);
+    let path = metadata_dir(checkout.as_deref().unwrap_or(project))?.join("workspace.lock");
+    Ok((checkout, path))
+}
+
 pub fn workspace_lock_path(project: &Path) -> Result<PathBuf> {
-    let root = crate::snapshot::rev_parse_path(project, "--show-toplevel");
-    Ok(metadata_dir(root.as_deref().unwrap_or(project))?.join("workspace.lock"))
+    Ok(workspace_lock_target(project)?.1)
+}
+
+/// Whether the paths name the same filesystem entry, without following a
+/// final symlink. This also works when realpath preserves case aliases.
+pub(crate) fn same_entry(path: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    match (fs::symlink_metadata(path), fs::symlink_metadata(other)) {
+        (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
+        _ => false,
+    }
 }
 
 fn flock(file: &File, operation: libc::c_int) -> std::io::Result<()> {
@@ -350,13 +370,17 @@ pub fn open_beneath(base: &Path, relative: &Path) -> Result<File> {
         .split_last()
         .with_context(|| format!("{} names no file", relative.display()))?;
     let base_c = CString::new(base.as_os_str().as_bytes())?;
+    // Traversing to a known name needs search permission, not permission to
+    // list the directory. The handles are used only as openat anchors.
+    #[cfg(target_os = "linux")]
+    let search = libc::O_PATH;
+    #[cfg(target_os = "macos")]
+    let search = libc::O_SEARCH;
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let search = libc::O_RDONLY;
+    let directory = search | libc::O_DIRECTORY | libc::O_CLOEXEC;
     // SAFETY: a valid NUL-terminated path; the result is checked.
-    let mut fd = unsafe {
-        libc::open(
-            base_c.as_ptr(),
-            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
-        )
-    };
+    let mut fd = unsafe { libc::open(base_c.as_ptr(), directory) };
     ensure!(
         fd >= 0,
         "Open {}: {}",
@@ -370,13 +394,7 @@ pub fn open_beneath(base: &Path, relative: &Path) -> Result<File> {
     for dir in dirs {
         let name = CString::new(dir.as_bytes())?;
         // SAFETY: `fd` is an open directory; `name` is NUL-terminated.
-        let next = unsafe {
-            libc::openat(
-                fd,
-                name.as_ptr(),
-                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-            )
-        };
+        let next = unsafe { libc::openat(fd, name.as_ptr(), directory | libc::O_NOFOLLOW) };
         let error = std::io::Error::last_os_error();
         close(fd);
         ensure!(

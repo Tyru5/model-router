@@ -44,6 +44,7 @@ pub use prompt::{
     ContextFileView, FieldView, HandoffView, Inspection, Kept, MAX_CONTEXT_BYTES,
     MAX_CONTEXT_FILES, PRIOR_BUDGET, PRIOR_EACH, inspect_handoffs, prompt,
 };
+pub(crate) use recovery::refuse_own_unproven;
 pub use recovery::{
     authorize_replay, refuse_unproven, refuse_unproven_in_checkout, release_groups,
 };
@@ -64,7 +65,7 @@ use exec::{finish, prepare};
 #[cfg(test)]
 use prompt::handoff_excerpt;
 use prompt::{PromptTarget, prompt_for};
-use recovery::{refuse_own_unproven, stop_orphans, stop_recorded};
+use recovery::{refuse_unproven_locked, stop_orphans, stop_recorded};
 use schedule::{SpawnJournal, auto_pick, drive_graph, execute_fan_out};
 use store::{LOCK_WAIT, lock_run, save_changes, set_aside_handoff};
 use types::{Decision, Hold, legal};
@@ -77,10 +78,13 @@ pub fn drive(run: &mut Run, cancel: &AtomicBool, mut emit: impl FnMut(Event)) ->
         emit(Event::State(Box::new(run.clone())));
         return Ok(Action::Interactive);
     }
-    let (_lock, _workspace_lock) = lock_run(run)?;
+    let (_locks, checkout) = lock_run(run)?;
     run.check_revision()?;
     stop_orphans(run, &mut emit)?;
     crate::trust::authorize_run(run)?;
+    if run.retained_groups.is_empty() {
+        run.execution_checkout = Some(checkout.as_deref().unwrap_or(&run.workspace).to_owned());
+    }
     if !run.worktree
         && run.status == Status::Pending
         && run.baseline.is_none()
@@ -89,7 +93,7 @@ pub fn drive(run: &mut Run, cancel: &AtomicBool, mut emit: impl FnMut(Event)) ->
         run.baseline = snapshot::tree(&run.workspace, &run.directory);
     }
     if run.graph() {
-        return drive_graph(run, cancel, &mut emit);
+        return drive_graph(run, checkout.as_deref(), cancel, &mut emit);
     }
     let mut checkout_checked = false;
     loop {
@@ -194,7 +198,7 @@ pub fn drive(run: &mut Run, cancel: &AtomicBool, mut emit: impl FnMut(Event)) ->
             }
         }
         if !checkout_checked {
-            refuse_unproven(run)?;
+            refuse_unproven_locked(run, checkout.as_deref())?;
             checkout_checked = true;
         } else {
             refuse_own_unproven(run)?;
@@ -252,11 +256,12 @@ pub fn run_interactive(
         run.status == Status::Interactive && run.cursor < run.stages.len(),
         "No interactive stage is ready"
     );
-    let (lock, workspace_lock) = lock_run(run)?;
+    let ([lock, workspace_lock], checkout) = lock_run(run)?;
     run.check_revision()?;
     stop_orphans(run, &mut emit)?;
-    refuse_unproven(run)?;
+    refuse_unproven_locked(run, checkout.as_deref())?;
     crate::trust::authorize_run(run)?;
+    run.execution_checkout = Some(checkout.unwrap_or_else(|| run.workspace.clone()));
     if run.workflow.stages[run.cursor].delegation.is_some() {
         delegate::drive_stage(
             run,
@@ -547,6 +552,33 @@ pub fn ensure_runnable(run: &Run) -> Result<()> {
 mod tests {
     use super::*;
     use crate::config::{Check, Stage};
+
+    #[test]
+    fn an_outer_workspace_lock_no_longer_covers_a_new_nested_checkout() {
+        let repo = tempfile::tempdir().unwrap();
+        let init = |path: &Path| {
+            assert!(storage::git(path, &["init", "--quiet"]).is_ok());
+        };
+        init(repo.path());
+        let nested = repo.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        let outer_path = storage::workspace_lock_path(&nested).unwrap();
+        let outer_lock = storage::lock(&outer_path).unwrap();
+        let outer_checkout = storage::git_worktree_root(&nested).unwrap();
+        assert_eq!(outer_checkout, repo.path().canonicalize().unwrap());
+        assert_eq!(
+            store::check_workspace_lock(&nested, &outer_lock).unwrap(),
+            Some(outer_checkout)
+        );
+
+        init(&nested);
+        let inner_lock = storage::lock(&storage::workspace_lock_path(&nested).unwrap()).unwrap();
+        assert!(store::check_workspace_lock(&nested, &outer_lock).is_err());
+        assert_eq!(
+            store::check_workspace_lock(&nested, &inner_lock).unwrap(),
+            Some(nested.canonicalize().unwrap())
+        );
+    }
 
     #[test]
     fn take_over_reopens_the_stopped_attempts_session() {
@@ -928,6 +960,8 @@ mod tests {
     /// Finishes an interactive attempt as if its harness wrote `handoff` and exited 0.
     #[test]
     fn a_harness_that_exited_while_no_mr_was_attached_finishes_its_stage() {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+
         let dir = tempfile::tempdir().unwrap();
         let settings = Settings {
             workflows: vec![Workflow::new(
@@ -972,6 +1006,7 @@ mod tests {
         )
         .unwrap();
         run.stages[0].attempts[0].terminal = Some(process::host::socket_path().unwrap());
+        run.execution_checkout = Some(run.workspace.clone());
         run.persist().unwrap();
         let mut run = load(dir.path(), &run.id).unwrap();
         assert!(detached_terminal(&run).is_some());
@@ -981,11 +1016,69 @@ mod tests {
             Action::Interactive
         );
         authorize_replay(&mut run, None, |_| {}).unwrap();
+        let mut peer = Run::create(
+            dir.path(),
+            &settings,
+            &settings.workflows[0],
+            "Peer task".into(),
+            false,
+        )
+        .unwrap();
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        peer.retained_groups.push(process::Group {
+            pgid: child.id(),
+            identity: Default::default(),
+        });
+        peer.persist().unwrap();
+        let session = process::InteractiveSession::new(80, 24);
+        let refused = run_interactive(&mut run, &cancel, &session, |_| {});
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(refused.unwrap_err().to_string().contains(&peer.id));
+
+        // The user had chosen to finish from the handoff. Even if the host
+        // reported a cancellation, the deferred finish must honor that choice.
+        fs::write(
+            prepared.directory.join("terminal-exit.json"),
+            r#"{"code":17,"cancelled":true}"#,
+        )
+        .unwrap();
+        run.terminal_finish = Some(types::TerminalFinish {
+            stage: 0,
+            attempt: run.stages[0].attempts[0].number,
+            code: Some(17),
+        });
+        // A previous mr had persisted a live check before it died. This is
+        // not the detached terminal host; recovery must stop it before replay.
+        let marker = process::group::new_marker();
+        let mut check = std::process::Command::new("sleep")
+            .arg("3")
+            .env(process::group::MARKER_ENV, &marker)
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        run.stages[0].attempts[0]
+            .set_group(Some(process::Group::launched(check.id(), Some(marker))));
+        let reaped = thread::spawn(move || check.wait().unwrap());
+        // Finishing takes a new lock instead of receiving the host's.
+        run.execution_checkout = Some(dir.path().join("previous-checkout"));
+        run.persist().unwrap();
+        let mut run = load(dir.path(), &run.id).unwrap();
         let session = process::InteractiveSession::new(80, 24);
         run_interactive(&mut run, &cancel, &session, |_| {}).unwrap();
+        assert_eq!(reaped.join().unwrap().signal(), Some(libc::SIGTERM));
         assert_eq!(run.status, Status::AwaitingConfirmation);
         assert_eq!(run.stages[0].attempts.len(), 1);
-        assert_eq!(run.stages[0].attempts[0].exit_code, Some(0));
+        assert_eq!(run.stages[0].attempts[0].exit_code, Some(17));
+        assert!(run.terminal_finish.is_none());
+        assert_eq!(
+            load(dir.path(), &run.id).unwrap().execution_checkout,
+            Some(run.workspace.clone())
+        );
         assert_eq!(
             run.stages[0].handoff.as_ref().unwrap().summary,
             "Done while away"
@@ -995,8 +1088,10 @@ mod tests {
 
     #[test]
     fn reattaching_refuses_saved_settings_changed_since_approval() {
-        // The host recorded the harness's exit, or died without doing so.
-        for exited in [true, false] {
+        use std::os::unix::process::CommandExt;
+
+        // The host recorded the exit, or died with or without a survivor.
+        for (exited, survivor) in [(true, false), (false, false), (false, true)] {
             let dir = tempfile::tempdir().unwrap();
             let settings = Settings {
                 workflows: vec![Workflow::new(
@@ -1059,9 +1154,44 @@ mod tests {
             // Reattaching still finishes the harness, which ran under the
             // earlier approval, but never runs the unapproved check.
             authorize_replay(&mut run, None, |_| {}).unwrap();
+            let child = survivor.then(|| {
+                let child = std::process::Command::new("sleep")
+                    .arg("30")
+                    .process_group(0)
+                    .spawn()
+                    .unwrap();
+                run.stages[0].attempts[0].set_group(Some(process::Group {
+                    pgid: child.id(),
+                    identity: Default::default(),
+                }));
+                run.persist().unwrap();
+                child
+            });
             let cancel = AtomicBool::new(false);
             let session = process::InteractiveSession::new(80, 24);
-            run_interactive(&mut run, &cancel, &session, |_| {}).unwrap();
+            let result = run_interactive(&mut run, &cancel, &session, |_| {});
+            if let Some(mut child) = child {
+                let pgid = child.id();
+                let released = release_groups(&mut run);
+                let retried = stop_orphans(&mut run, &mut |_| {});
+                child.kill().unwrap();
+                child.wait().unwrap();
+                assert!(
+                    result
+                        .unwrap_err()
+                        .to_string()
+                        .contains(&format!("process group {pgid}"))
+                );
+                assert_eq!(released.unwrap()[0].pgid, pgid);
+                retried.unwrap();
+                assert!(
+                    run.retained_groups.is_empty(),
+                    "recovery rediscovered the released group"
+                );
+                assert!(!marker.exists(), "an unapproved check ran");
+                continue;
+            }
+            result.unwrap();
             assert!(!marker.exists(), "an unapproved check ran");
             assert_eq!(run.status, Status::Failed);
             assert_eq!(run.stages[0].attempts[0].status, Status::Failed);

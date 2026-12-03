@@ -357,8 +357,8 @@ pub fn command(project: &Path, id: &str, revision: Option<u64>, cmd: Cmd) -> Res
         && run.status == Status::AwaitingConfirmation
         && graph::judged_by(&run.workflow, run.cursor).is_some()
     {
-        let lock = storage::lock_wait(&storage::workspace_lock_path(&run.workspace)?, LOCK_WAIT)?;
-        refuse_unproven(&run)?;
+        let (lock, checkout) = lock_workspace(&run.workspace)?;
+        recovery::refuse_unproven_locked(&run, checkout.as_deref())?;
         Some(lock)
     } else {
         None
@@ -399,9 +399,35 @@ pub(super) fn save_changes(run: &Run) {
 /// (history cleanup, the TUI's busy-checkout check) hold them briefly.
 pub(super) const LOCK_WAIT: Duration = Duration::from_secs(2);
 
-pub(super) fn lock_run(run: &Run) -> Result<(storage::FileLock, storage::FileLock)> {
+pub(super) fn lock_run(run: &Run) -> Result<([storage::FileLock; 2], Option<PathBuf>)> {
     let run_lock = storage::lock_wait(&run.directory.join("run.lock"), LOCK_WAIT)?;
-    let workspace_lock =
-        storage::lock_wait(&storage::workspace_lock_path(&run.workspace)?, LOCK_WAIT)?;
-    Ok((run_lock, workspace_lock))
+    let (workspace_lock, checkout) = lock_workspace(&run.workspace)?;
+    Ok(([run_lock, workspace_lock], checkout))
+}
+
+fn lock_workspace(workspace: &Path) -> Result<(storage::FileLock, Option<PathBuf>)> {
+    let (checkout, path) = storage::workspace_lock_target(workspace)?;
+    let workspace_lock = storage::lock_wait(&path, LOCK_WAIT)?;
+    ensure!(
+        check_workspace_lock(workspace, &workspace_lock)? == checkout,
+        "The Git checkout changed while waiting for its workspace lock; try again"
+    );
+    Ok((workspace_lock, checkout))
+}
+
+pub(super) fn check_workspace_lock(
+    workspace: &Path,
+    lock: &storage::FileLock,
+) -> Result<Option<PathBuf>> {
+    let checkout = storage::git_worktree_root(workspace);
+    let path = checkout
+        .as_deref()
+        .unwrap_or(workspace)
+        .join(".model-router/workspace.lock");
+    ensure!(
+        lock.is(&path),
+        "The Git checkout at {} no longer matches the workspace lock; try again",
+        workspace.display()
+    );
+    Ok(checkout)
 }

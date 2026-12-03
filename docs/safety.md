@@ -358,12 +358,29 @@ private address is refused.
   (`retained_groups`): it may still be the run's harness editing the
   workspace. So does a group whose leader exits on SIGTERM leaving a member
   that proves nothing, as SIGKILL is skipped then. While one is alive the
-  run launches nothing (`resume`, retry, advance, TUI continue, `fork`), and
-  no new run or rerun starts in the same checkout (runs in their own
-  worktree may); the error names each group, why it could not be
-  identified, and `kill -TERM -- -PGID`. Once the group has exited the
-  record is dropped. `resume ID --release-groups` drops the records without
-  signalling, for a group you have checked belongs to something else.
+  run launches nothing (`resume`, retry, advance, TUI continue, `fork`). A
+  new run or rerun also stops if the group is found in saved history for
+  the same Git worktree, including from a different `-C` subdirectory.
+  Recovery checks the selected project directly, then searches sibling
+  histories it can list and read. Runs in a separate worktree may start.
+  Recovery uses the checkout locked when the earlier execution started,
+  even if Git discovery now differs. For older records without that field,
+  it checks the directories under the checkout, but treats a nested Git
+  repository as separate unless the caller explicitly selects the outer one.
+  It does not search unrelated filesystem paths when Git environment
+  variables point a project outside a checkout at that checkout.
+  Recovery's checkout scan reads regular `run.json` files and links that
+  resolve to a regular file inside the same run directory.
+  For a top-level run checkout in the normal `.model-router/worktrees/ID`
+  location, recovery also checks the owning run's record. The external
+  record is not checked for candidate or delegated worktrees, or when a
+  symlink relocates the managed worktree outside that layout. Resume those
+  runs from the owning project rather than starting a new run inside them.
+  Outside Git, the guard is per project. The error names each group, why it
+  could not be identified, and `kill -TERM -- -PGID`. Once the group has
+  exited the record is dropped. From the directory that saved the run,
+  `resume ID --release-groups` drops the records without signalling, for a
+  group you have checked belongs to something else.
 - Quitting the TUI (`q`) stops active runs. A running interactive stage stops
   too unless you choose to leave it running: its harness lives in a terminal
   host process (own session, private socket under `$XDG_RUNTIME_DIR` or the
