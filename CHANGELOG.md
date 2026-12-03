@@ -7,6 +7,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - `serve` MCP prompts: `run_task`, `review_run`, and `unblock_run`, checked against the project's workflows and filled in with the run's report, review brief, status, and handoff.
@@ -604,7 +606,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 - CI: format, clippy, tests on Linux and macOS, MSRV check, and terminal smoke
   tests.
 
-[Unreleased]: https://github.com/Tyru5/model-router/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/Tyru5/model-router/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Tyru5/model-router/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Tyru5/model-router/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Tyru5/model-router/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Tyru5/model-router/releases/tag/v0.2.1

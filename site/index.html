@@ -261,7 +261,7 @@ footer a{margin-left:20px}
     </nav>
 
     <div class="lede">
-      <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.3.1</b>Repository Git hooks and filters can no longer run. Release notes</a>
+      <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.4.0</b>Checks-only test stages and MCP over HTTP. Release notes</a>
       <h1>Run one coding task through several agents.</h1>
       <p class="sub">Model Router is a terminal app and CLI. Each stage runs on the agent and model you pick, Codex, Claude Code, Amp, Cursor, or your own CLI, and hands a structured result to the next. The run ends with a brief of what changed and how it was checked.</p>
       <div class="install">
@@ -687,6 +687,7 @@ model-router serve --mcp</pre>
       <h2>Release notes</h2>
       <p class="intro">Every release lists its changes in the changelog.</p>
       <ol class="releases">
+        <li><div class="v">0.4.0<span>3 December 2026</span></div><p>Checks-only test stages run existing commands without a model request. MCP prompts, completion, and Streamable HTTP on <code>serve</code>. One-key finish for interactive handoffs. Antigravity replaces the Gemini harness. A quieter one-column TUI.</p></li>
         <li><div class="v">0.3.1<span>28 November 2026</span></div><p>Security: repository-local Git hooks, filters, merge drivers, and diff tools can no longer run from router or TUI Git commands. Ship plans name any repository Git config a push would follow.</p></li>
         <li><div class="v">0.3.0<span>24 November 2026</span></div><p>A first-launch tour. Delegation: a stage's agent hands tasks to other harnesses and models. Schedules an agent can propose and you approve.</p></li>
         <li><div class="v">0.2.1<span>21 November 2026</span></div><p>An install script with SHA-256 verification. Hardening for <code>serve --http</code> and config reads.</p></li>
@@ -723,7 +724,7 @@ model-router serve --mcp</pre>
 
 <footer>
   <div class="wrap">
-    <span>Model Router 0.3.1. MIT licensed. Linux and macOS.</span>
+    <span>Model Router 0.4.0. MIT licensed. Linux and macOS.</span>
     <span><a href="https://github.com/Tyru5/model-router">GitHub</a><a href="https://github.com/Tyru5/model-router/releases">Releases</a><a href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/Tyru5/model-router/issues">Issues</a></span>
   </div>
 </footer>
