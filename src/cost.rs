@@ -163,44 +163,71 @@ pub fn normalize(id: &str) -> String {
     normalize_with_aliases(id, &table().aliases, 0)
 }
 
+fn without_namespace(id: &str) -> &str {
+    let last = id.rsplit('/').next().unwrap_or(id);
+    last.split_once("anthropic.")
+        .map_or(last, |(_, model)| model)
+}
+
+fn dated_suffix_len(parts: &[&str]) -> usize {
+    let digits =
+        |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_digit());
+    match parts {
+        [.., year, month, day]
+            if parts.len() > 3 && digits(year, 4) && digits(month, 2) && digits(day, 2) =>
+        {
+            3
+        }
+        [.., date, revision]
+            if digits(date, 8)
+                && revision
+                    .strip_prefix('v')
+                    .is_some_and(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit())) =>
+        {
+            2
+        }
+        [.., month, day] if parts.len() > 2 && digits(month, 2) && digits(day, 2) => 2,
+        [.., date] if parts.len() > 1 && digits(date, 8) => 1,
+        _ => 0,
+    }
+}
+
+fn is_channel_suffix(part: &str) -> bool {
+    matches!(part, "latest" | "preview" | "exp")
+}
+
+fn has_explicit_variant(id: &str) -> bool {
+    if without_namespace(id) != id || id.contains([':', '[']) {
+        return true;
+    }
+    let parts: Vec<&str> = id
+        .split(['.', '@', '_', '-'])
+        .filter(|p| !p.is_empty())
+        .collect();
+    dated_suffix_len(&parts) > 0 || (parts.len() > 1 && is_channel_suffix(parts[parts.len() - 1]))
+}
+
 fn normalize_with_aliases(id: &str, aliases: &BTreeMap<String, String>, depth: u8) -> String {
     let mut id = id.trim().to_ascii_lowercase();
     if let Some(start) = id.find('[') {
         id.truncate(start);
     }
-    if let Some(last) = id.rsplit('/').next() {
-        id = last.to_owned();
-    }
-    if let Some(at) = id.find("anthropic.") {
-        id = id[at + "anthropic.".len()..].to_owned();
-    }
-    if let Some(colon) = id.find(':') {
-        id.truncate(colon);
-    }
-    let id = id.replace(['.', '@', '_'], "-");
-    let digits =
-        |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_digit());
-    let mut parts: Vec<&str> = id.split('-').filter(|p| !p.is_empty()).collect();
-    loop {
-        let n = parts.len();
-        if n < 2 {
-            break;
-        }
-        let last = parts[n - 1];
-        // Bedrock's "-20250219-v1" revision; "deepseek-v3" keeps its "v3".
-        let revision = last.len() > 1
-            && last.starts_with('v')
-            && last[1..].bytes().all(|b| b.is_ascii_digit())
-            && digits(parts[n - 2], 8);
-        if matches!(last, "latest" | "preview" | "exp") || digits(last, 8) || revision {
-            parts.pop();
-        } else if n > 3 && digits(parts[n - 3], 4) && digits(parts[n - 2], 2) && digits(last, 2) {
-            parts.truncate(n - 3);
-        } else if n > 2 && digits(parts[n - 2], 2) && digits(last, 2) {
-            parts.truncate(n - 2);
+    let id = without_namespace(&id);
+    let id = id.split_once(':').map_or(id, |(model, _)| model);
+    let mut parts: Vec<&str> = id
+        .split(['.', '@', '_', '-'])
+        .filter(|p| !p.is_empty())
+        .collect();
+    while parts.len() > 1 {
+        let suffix = if is_channel_suffix(parts[parts.len() - 1]) {
+            1
         } else {
+            dated_suffix_len(&parts)
+        };
+        if suffix == 0 {
             break;
         }
+        parts.truncate((parts.len() - suffix).max(1));
     }
     let id = parts.join("-");
     if depth < 8
@@ -230,14 +257,36 @@ impl PriceIndex {
         index
     }
 
-    fn insert(&mut self, id: &str, price: Price) {
-        let raw = id.to_ascii_lowercase();
-        let norm = normalize(id);
-        if !norm.is_empty() {
-            self.exact.retain(|k, _| k == &raw || normalize(k) != norm);
+    fn extend_overrides<'a>(&mut self, prices: impl IntoIterator<Item = (&'a str, Price)>) {
+        let entries: Vec<_> = prices
+            .into_iter()
+            .map(|(id, price)| (id.trim().to_ascii_lowercase(), normalize(id), price))
+            .collect();
+        let mut replaces = HashMap::new();
+        for (raw, norm, _) in &entries {
+            if !norm.is_empty() {
+                // A bare override also replaces older exact entries for its
+                // aliases. An explicit variant leaves other variants alone.
+                // Explicit variants within a layer coexist.
+                *replaces.entry(norm.clone()).or_insert(false) |= !has_explicit_variant(raw);
+            }
         }
-        self.exact.insert(raw, price);
-        self.normalized.insert(norm, price);
+        self.exact.retain(|raw, _| {
+            replaces
+                .get(normalize(raw).as_str())
+                .is_none_or(|bare| !bare && has_explicit_variant(raw))
+        });
+        for (raw, norm, price) in entries {
+            // When this layer sets a bare price, it is the fallback for all
+            // aliases except those with their own exact price in this layer.
+            let exact = norm.is_empty() || has_explicit_variant(&raw);
+            if !exact || !replaces.get(norm.as_str()).copied().unwrap_or(false) {
+                self.normalized.insert(norm, price);
+            }
+            if exact {
+                self.exact.insert(raw, price);
+            }
+        }
     }
 
     /// Exact ID (case-insensitive), then normalized ID, then (with `family`) the
@@ -304,17 +353,18 @@ impl Pricing {
     }
 
     fn extend(&mut self, table: Option<&toml::Value>) {
-        for (id, value) in table.and_then(toml::Value::as_table).into_iter().flatten() {
-            if let Ok(price) = value.clone().try_into::<Price>()
-                && price.is_valid()
-            {
-                self.overrides.insert(id, price);
-            }
-        }
+        let Some(table) = table.and_then(toml::Value::as_table) else {
+            return;
+        };
+        self.overrides
+            .extend_overrides(table.iter().filter_map(|(id, value)| {
+                let price = value.clone().try_into::<Price>().ok()?;
+                price.is_valid().then_some((id.as_str(), price))
+            }));
     }
 
     pub fn with_override(mut self, model: &str, price: Price) -> Self {
-        self.overrides.insert(model, price);
+        self.overrides.extend_overrides([(model, price)]);
         self
     }
 
@@ -2007,13 +2057,77 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(
             dir.path().join(".model-router.toml"),
-            "[pricing]\n\"gpt\" = { input = 1.0, output = 1.0 }\n\"gpt-5-mini\" = { input = 2.0, output = 2.0 }\n",
+            "[pricing]\n\"gpt\" = { input = 1.0, output = 1.0 }\n\"gpt-5-mini\" = { input = 2.0, output = 2.0 }\nclaude-sonnet-5-5 = { input = 1.0, output = 0.0 }\nsonnet = { input = 8.0, output = 0.0 }\n",
         )
         .unwrap();
         let pricing = Pricing::load(dir.path());
+        for id in ["claude-sonnet-5-5", "sonnet"] {
+            assert_eq!(
+                pricing.lookup(id, None),
+                Some((price(8.0, 0.0), Source::Config))
+            );
+        }
         let (family, _) = pricing.lookup("gpt-5-mini-20260101", None).unwrap();
         assert_eq!(family.input, 2.0);
         assert_eq!(pricing.lookup("o-missing", None), None);
+    }
+
+    #[test]
+    fn regional_exact_rates_coexist_but_a_later_bare_override_still_wins() {
+        let eu = "eu.anthropic.claude-3-7-sonnet-20250219-v1:0";
+        let us = "us.anthropic.claude-3-7-sonnet-20250219-v1:0";
+        let regional = Pricing::default()
+            .with_override(eu, price(8.0, 0.0))
+            .with_override(us, price(1.0, 0.0));
+        assert_eq!(
+            regional.lookup(eu, None),
+            Some((price(8.0, 0.0), Source::Config))
+        );
+        assert_eq!(
+            regional.lookup(us, None),
+            Some((price(1.0, 0.0), Source::Config))
+        );
+
+        let mut later = regional;
+        let bare = "claude-3-7-sonnet";
+        later
+            .overrides
+            .extend_overrides([(bare, price(5.0, 0.0)), (us, price(2.0, 0.0))]);
+        for id in [eu, bare] {
+            assert_eq!(
+                later.lookup(id, None),
+                Some((price(5.0, 0.0), Source::Config))
+            );
+        }
+        assert_eq!(
+            later.lookup(us, None),
+            Some((price(2.0, 0.0), Source::Config))
+        );
+    }
+
+    #[test]
+    fn tagged_and_dated_models_keep_their_exact_prices_across_layers() {
+        for (first, second) in [
+            ("llama3.2:1b", "llama3.2:3b"),
+            ("gpt-4o-2024-08-06", "gpt-4o-2024-11-20"),
+            ("acme-chat-preview", "acme-chat-exp"),
+            (
+                "acme-chat-2025-01-02-preview",
+                "acme-chat-2025-03-04-preview",
+            ),
+        ] {
+            let pricing = Pricing::default()
+                .with_override(first, price(8.0, 0.0))
+                .with_override(second, price(1.0, 0.0));
+            assert_eq!(
+                pricing.lookup(first, None),
+                Some((price(8.0, 0.0), Source::Config))
+            );
+            assert_eq!(
+                pricing.lookup(second, None),
+                Some((price(1.0, 0.0), Source::Config))
+            );
+        }
     }
 
     #[test]

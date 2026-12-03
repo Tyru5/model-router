@@ -147,6 +147,33 @@ fn reported_cost_over_the_run_cap_blocks_before_the_next_stage() {
 }
 
 #[test]
+fn distinct_qualified_prices_use_their_own_rates_under_a_stop_budget() {
+    let (dir, mut run) = create(
+        vec![stage("a", "vendor-a/route-probe")],
+        Budget {
+            max_usd: Some(3.0),
+            ..Budget::default()
+        },
+    );
+    fs::write(
+        dir.path().join(".model-router.toml"),
+        r#"[pricing]
+"vendor-a/route-probe" = { input = 8.0, output = 0.0 }
+"vendor-z/route-probe" = { input = 1.0, output = 0.0 }
+"#,
+    )
+    .unwrap();
+    assert_eq!(drive(&mut run), Action::Stopped);
+    assert_eq!(run.status, Status::Blocked);
+    assert!(cost::budget_blocked(&run), "{:?}", run.error);
+    assert_eq!(report::build(&run).usage.cost.usd, 8.0);
+    let (price, source) = cost::Pricing::load(dir.path())
+        .lookup("vendor-z/route-probe", None)
+        .unwrap();
+    assert_eq!((price.input, source), (1.0, cost::Source::Config));
+}
+
+#[test]
 fn a_cap_also_blocks_stages_of_a_dependency_graph() {
     let budget = Budget {
         max_usd: Some(3.0),

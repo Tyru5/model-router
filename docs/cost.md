@@ -33,6 +33,11 @@ cache_write = 1.9     # optional; default 1.25 × input
 ```
 
 In `<config dir>/pricing.toml` use `[models."my-model"]` with the same fields.
+Use full IDs to price provider paths, regional Bedrock IDs, tagged variants
+such as `llama3.2:1b`, and dated snapshots separately. Distinct variants keep
+their exact prices across files unless a later bare override replaces their
+shared normalized price. If that file also sets specific variants, the bare
+price is the fallback for IDs without an exact price.
 
 ## Billing
 
