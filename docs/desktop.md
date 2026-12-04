@@ -76,7 +76,8 @@ cd desktop && pnpm tauri build  # package .dmg (macOS) or .AppImage/.deb (Linux)
 
 `desktop-dev-server` prints `Open http://127.0.0.1:5173/#token=<token>`:
 open that URL. Every request needs the per-launch token (`--token` or
-`MODEL_ROUTER_DESKTOP_TOKEN` to fix it; `--ui-url` changes the printed
+`MODEL_ROUTER_DESKTOP_TOKEN` to fix it, which the server removes from its
+environment after reading and no harness inherits; `--ui-url` changes the printed
 address). The server binds loopback only, refuses a non-loopback `Host` or
 `Origin` with 403, sends no CORS headers, and the terminal WebSocket needs a
 single-use ticket from `POST /api/ws-ticket`.

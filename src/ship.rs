@@ -214,24 +214,24 @@ pub struct Outcome {
     pub error: Option<String>,
 }
 impl Outcome {
+    /// The report's lines. Each value is escaped as one line: the author
+    /// comes from the repository's Git config and errors carry Git and gh
+    /// output, either of which a stage can set.
     pub fn lines(&self) -> Vec<String> {
-        let mut lines = vec![format!("Branch: {}", self.branch)];
-        if let Some(commit) = &self.commit {
-            lines.push(format!("Commit: {commit}"));
-        }
-        if let Some(author) = &self.author {
-            lines.push(format!("Author: {author}"));
-        }
-        if let Some(pushed) = &self.pushed {
-            lines.push(format!("Pushed: {pushed}"));
-        }
-        if let Some(url) = &self.pr_url {
-            lines.push(format!("Draft PR: {url}"));
-        }
-        if let Some(error) = &self.error {
-            lines.push(format!("Stopped: {error}"));
-        }
-        lines
+        let fields = [
+            ("Branch", Some(&self.branch)),
+            ("Commit", self.commit.as_ref()),
+            ("Author", self.author.as_ref()),
+            ("Pushed", self.pushed.as_ref()),
+            ("Draft PR", self.pr_url.as_ref()),
+            ("Stopped", self.error.as_ref()),
+        ];
+        fields
+            .into_iter()
+            .filter_map(|(label, value)| {
+                value.map(|v| format!("{label}: {}", crate::trust::escape_line(v)))
+            })
+            .collect()
     }
 }
 
@@ -894,18 +894,10 @@ pub fn plan(run: &Run, options: &Options) -> Result<Plan> {
             crate::trust::escape_line(bad)
         );
     }
-    if !run.workflow.protected_paths.is_empty() {
-        let protected =
-            crate::policy::protected_matches(&run.workflow.protected_paths, &file_paths);
-        ensure!(
-            protected.is_empty(),
-            "Refusing to ship protected path(s): {}",
-            protected
-                .iter()
-                .map(|(path, pat)| format!("{path} (matches {pat})"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+    if let Some(detail) =
+        crate::policy::protected_detail(&run.workflow.protected_paths, &file_paths)
+    {
+        anyhow::bail!("Refusing to ship protected path(s): {detail}");
     }
     let block_policies: Vec<DiffPolicy> = run
         .workflow
@@ -2084,6 +2076,29 @@ pub fn outcomes(run: &Run) -> Vec<Outcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_escape_stage_controlled_text() {
+        let outcome = Outcome {
+            branch: "mr/x".into(),
+            author: Some("Eve \u{1b}]52;c;aGk=\u{7} <e@x>".into()),
+            error: Some("gh failed\nPushed: origin/fake".into()),
+            ..Outcome::default()
+        };
+        let lines = outcome.lines();
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(
+            lines.iter().all(|l| !l.chars().any(char::is_control)),
+            "{lines:?}"
+        );
+        assert_eq!(lines[2], "Stopped: gh failed\\nPushed: origin/fake");
+        let detail = crate::policy::protected_detail(
+            &[".github/**".into()],
+            &[".github/x\u{1b}[2J.yml".into()],
+        )
+        .unwrap();
+        assert_eq!(detail, ".github/x\\u{1b}[2J.yml (matches .github/**)");
+    }
 
     #[test]
     fn slugs_are_branch_safe_and_short() {

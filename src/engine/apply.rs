@@ -109,17 +109,9 @@ pub fn apply_worktree_plan(run: &Run) -> Result<ApplyPlan> {
             crate::trust::escape_line(&bad.path)
         );
     }
-    if !run.workflow.protected_paths.is_empty() {
-        let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
-        let hits = crate::policy::protected_matches(&run.workflow.protected_paths, &paths);
-        ensure!(
-            hits.is_empty(),
-            "Refusing to apply protected path(s): {}",
-            hits.iter()
-                .map(|(p, pat)| format!("{p} (matches {pat})"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+    let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    if let Some(detail) = crate::policy::protected_detail(&run.workflow.protected_paths, &paths) {
+        anyhow::bail!("Refusing to apply protected path(s): {detail}");
     }
     if crate::policy::has_block_policies(&run.workflow.policies) {
         let mut scan = crate::policy::PolicyScan::new(&run.workflow.policies);

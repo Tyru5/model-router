@@ -42,7 +42,8 @@ isolates, zero-width characters, and line separators, as `\u{...}`, so an item
 reads in the order it runs. Ship previews (CLI, TUI, and desktop dialog)
 escape the commit message, PR text, and paths the same way; the confirmation
 digest covers the raw plan. Paths and other one-line fields escape line breaks
-too. The CLI escapes its error messages before printing them.
+too. The CLI escapes its error messages, protected-path refusals, and the ship
+report before printing them.
 
 | Entry point | Untrusted config |
 | --- | --- |

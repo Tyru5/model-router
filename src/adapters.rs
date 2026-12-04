@@ -126,6 +126,7 @@ impl Invocation {
         Ok(resolved)
     }
     /// Inherited variables to remove at launch (see `EnvValue::UnsetPrefix`).
+    /// Always includes [`DESKTOP_TOKEN_VAR`] and the delegation broker's.
     pub fn removed(&self) -> Vec<OsString> {
         self.removed_from(env::vars_os().map(|(name, _)| name))
     }
@@ -138,9 +139,11 @@ impl Invocation {
             .collect();
         // Only a delegating turn reaches a broker: every other launch drops
         // a socket and token an outer `mr` may have passed down.
+        // Nor does any reach the desktop dev server's control-plane token.
         prefixes.extend([
             crate::delegation::broker::SOCK_VAR,
             crate::delegation::broker::TOKEN_VAR,
+            DESKTOP_TOKEN_VAR,
         ]);
         inherited
             .filter(|name| {
@@ -391,6 +394,9 @@ pub fn output_schema_supported(harness: &str, version: Option<&str>) -> bool {
 
 /// The Codex attempt file holding the strict handoff schema.
 pub const OUTPUT_SCHEMA_FILE: &str = "output-schema.json";
+
+/// The desktop dev server's bearer token; never passed to a harness.
+pub const DESKTOP_TOKEN_VAR: &str = "MODEL_ROUTER_DESKTOP_TOKEN";
 
 /// Whether the invocation asks its harness for schema-constrained output.
 pub fn uses_output_schema(invocation: &Invocation) -> bool {
@@ -1926,6 +1932,7 @@ mod tests {
                 "OPENAI_API_KEY",
                 "AIDER_OPENAI_API_KEY",
                 "PATH",
+                DESKTOP_TOKEN_VAR,
             ]
             .into_iter()
             .map(OsString::from)
@@ -1964,9 +1971,9 @@ mod tests {
                 .windows(2)
                 .any(|a| a == ["--openai-api-base", "http://localhost:4000/v1"])
         );
-        // Unrouted invocations remove nothing.
+        // Unrouted invocations remove only the desktop control-plane token.
         let plain = routed("aider", "", Mode::Unattended).unwrap();
-        assert!(plain.removed_from(inherited()).is_empty());
+        assert_eq!(plain.removed_from(inherited()), [DESKTOP_TOKEN_VAR]);
     }
 
     #[test]

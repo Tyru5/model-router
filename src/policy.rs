@@ -106,7 +106,14 @@ pub fn protected_detail(patterns: &[String], paths: &[String]) -> Option<String>
     let hits = protected_matches(patterns, paths);
     (!hits.is_empty()).then(|| {
         hits.iter()
-            .map(|(path, pat)| format!("{path} (matches {pat})"))
+            .map(|(path, pat)| {
+                // Paths come from stages: escaped for the terminal.
+                format!(
+                    "{} (matches {})",
+                    crate::trust::escape_line(path),
+                    crate::trust::escape_line(pat)
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ")
     })

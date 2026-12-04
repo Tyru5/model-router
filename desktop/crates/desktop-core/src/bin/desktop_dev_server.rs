@@ -38,9 +38,12 @@ fn main() -> anyhow::Result<()> {
     let mut addr: SocketAddr = "127.0.0.1:4789".parse()?;
     let mut project = std::env::current_dir()?;
     let mut config: Option<PathBuf> = None;
-    let mut token: Option<String> = std::env::var("MODEL_ROUTER_DESKTOP_TOKEN")
+    let mut token: Option<String> = std::env::var(model_router::adapters::DESKTOP_TOKEN_VAR)
         .ok()
         .filter(|s| !s.trim().is_empty());
+    // Nothing this process starts gets the token (harness launches also drop
+    // it). SAFETY: still before any thread starts.
+    unsafe { std::env::remove_var(model_router::adapters::DESKTOP_TOKEN_VAR) };
     let mut ui_url = "http://127.0.0.1:5173".to_owned();
 
     let mut args = std::env::args().skip(1);
