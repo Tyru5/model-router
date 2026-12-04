@@ -36,6 +36,11 @@ model-router trust --revoke
 Trust is a SHA-256 digest of those sections per project in
 `<config dir>/trust.json`; any change asks again.
 
+The review (CLI, TUI, and desktop dialog) escapes control characters and
+invisible characters that reorder or hide text, such as bidi overrides and
+isolates, zero-width characters, and line separators, as `\u{...}`, so an item
+reads in the order it runs.
+
 | Entry point | Untrusted config |
 | --- | --- |
 | `run` | Refused; lists what it would run. |

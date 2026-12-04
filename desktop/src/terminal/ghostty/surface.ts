@@ -422,6 +422,15 @@ function isTerminalPrimaryPress(event: Pick<MouseEvent, "button" | "ctrlKey">): 
   return event.button === 0 && !(event.ctrlKey && isMacPlatform(navigator.platform));
 }
 
+// Terminal output decides what is a link, so a link opens only with the
+// primary modifier held (Cmd on macOS, Ctrl elsewhere), as in Ghostty; a
+// plain click selects text.
+function isTerminalLinkModifier(event: Pick<MouseEvent, "ctrlKey" | "metaKey">): boolean {
+  return isMacPlatform(navigator.platform)
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey;
+}
+
 type TerminalMouseAction = "press" | "release" | "motion";
 type TerminalMouseReport = ReturnType<GhosttyTerminalCore["encodeMouse"]>;
 
@@ -1458,7 +1467,7 @@ export class GhosttyTerminalSurface {
     if (!isTerminalPrimaryPress(event)) return;
     const clickCount = this.recordSelectionClick(event);
     const link = this.linkAt(event.clientX, event.clientY, true);
-    if (link && !event.shiftKey && clickCount === 1) {
+    if (link && !event.shiftKey && clickCount === 1 && isTerminalLinkModifier(event)) {
       event.preventDefault();
       event.stopPropagation();
       this.linkActivationPointerId = event.pointerId;
@@ -1752,7 +1761,7 @@ export class GhosttyTerminalSurface {
         this.sendMouse("press", ghosttyMouseButton(0), event);
         this.sendMouse("release", ghosttyMouseButton(0), event);
       } else {
-        const link = this.linkAt(event.clientX, event.clientY, true);
+        const link = isTerminalLinkModifier(event) && this.linkAt(event.clientX, event.clientY, true);
         if (link) this.activateLink(link, event);
         else this.clearSelection();
       }

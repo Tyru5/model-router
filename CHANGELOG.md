@@ -17,6 +17,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 - Applying a worktree run refuses paths under `.git` or `.model-router`, as delegated task patches already did, so a stage can't plant router state in the checkout.
 - Ship commits the confirmed plan's message and opens the PR with its body (on stdin) instead of reading `commit-message.txt` and `pr-body.md` back from the attempt directory, which a stage can write.
 - Choosing a fan-out candidate applies a patch the router makes again from the candidate's recorded tree, the one the policy scan checked, instead of reading its `changes.diff`, which the candidate could write.
+- Trust reviews escape bidi, zero-width, and other invisible format characters as well as control characters, so a repository's command reads in the order it runs.
 - `model-router ship` and the TUI's ship of a finished run (`S`) check the run's approval before its preview runs a saved `secret_scanner`, and again before the commit whether or not the ship stage has `before_ship` hooks. Before, it checked only before running `before_ship` hooks.
 
 ## [0.4.0] - 2026-12-03

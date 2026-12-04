@@ -28,7 +28,8 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   (`'wasm-unsafe-eval'` only for bundled `ghostty-vt.wasm`).
 - **`desktop/src/`**: React 19 + TypeScript + Tailwind v4 frontend with an
   embedded `libghostty-vt` WASM + Canvas 2D terminal
-  (`desktop/src/terminal/ghostty/`).
+  (`desktop/src/terminal/ghostty/`). Links in the terminal open with
+  Cmd+click on macOS and Ctrl+click elsewhere; a plain click selects text.
 
 ## Screens
 

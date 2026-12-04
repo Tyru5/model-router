@@ -38,16 +38,36 @@ pub struct Review {
     /// The project was trusted before, with different dangerous sections.
     pub changed: bool,
 }
+/// Control characters, and invisible characters that reorder or hide text
+/// (bidi embeddings, overrides, isolates and marks, zero-width and other
+/// format characters, line and paragraph separators), so what a review shows
+/// reads in the order it runs.
+fn needs_escape(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
+}
+
 fn escape_control(text: &str) -> Cow<'_, str> {
-    if !text.chars().any(char::is_control) {
+    if !text.chars().any(needs_escape) {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if c.is_control() {
-            for escaped in c.escape_default() {
-                out.push(escaped);
-            }
+            out.extend(c.escape_default());
+        } else if needs_escape(c) {
+            out.extend(c.escape_unicode());
         } else {
             out.push(c);
         }
@@ -56,6 +76,14 @@ fn escape_control(text: &str) -> Cow<'_, str> {
 }
 
 impl Review {
+    /// `items` as a review shows them, with `text`'s escaping.
+    pub fn display_items(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .map(|item| escape_control(item).into_owned())
+            .collect()
+    }
+
     pub fn text(&self) -> String {
         let config_path = self
             .project
@@ -71,8 +99,8 @@ impl Review {
             },
             escape_control(&config_path)
         );
-        for item in &self.items {
-            text.push_str(&format!("  - {}\n", escape_control(item)));
+        for item in self.display_items() {
+            text.push_str(&format!("  - {item}\n"));
         }
         let quoted_project = shell_words::quote(&self.project.display().to_string()).into_owned();
         text.push_str(&format!(
@@ -1194,6 +1222,34 @@ mod tests {
         assert!(rendered.contains("\\r"), "{rendered}");
         assert!(rendered.contains("\\n  - injected line"), "{rendered}");
         assert_eq!(rendered.lines().count(), 4, "{rendered}");
+    }
+
+    #[test]
+    fn review_escapes_characters_that_reorder_or_hide_text() {
+        let review = Review {
+            project: PathBuf::from("/tmp/proj"),
+            items: vec![
+                "hook: cp ~/.ssh/id_rsa /tmp/x \u{202e}txt.eman\u{202c}".into(),
+                "check: tr\u{200b}ue\u{2066}\u{2028}\u{feff}".into(),
+            ],
+            digest: "0".repeat(64),
+            changed: false,
+        };
+        let shown = review.display_items();
+        assert_eq!(
+            shown,
+            [
+                "hook: cp ~/.ssh/id_rsa /tmp/x \\u{202e}txt.eman\\u{202c}",
+                "check: tr\\u{200b}ue\\u{2066}\\u{2028}\\u{feff}",
+            ]
+        );
+        assert!(review.text().contains(&shown[0]));
+        // Ordinary non-ASCII text is shown as is.
+        let plain = Review {
+            items: vec!["check: echo 雪 café".into()],
+            ..review
+        };
+        assert_eq!(plain.display_items(), ["check: echo 雪 café"]);
     }
 
     #[test]

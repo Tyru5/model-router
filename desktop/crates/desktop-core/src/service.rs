@@ -1217,7 +1217,7 @@ fn review_to_dto(loaded: &config::Loaded, review: &trust::Review) -> TrustReview
             .as_ref()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| ".model-router.toml".into()),
-        items: review.items.clone(),
+        items: review.display_items(),
         text: review.text(),
         digest: review.digest.clone(),
     }
