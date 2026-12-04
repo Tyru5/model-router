@@ -136,7 +136,7 @@ Relative paths resolve against the server's project.
 | `confirm_stage` | `run_id` | Accepts a checkpoint (`awaiting_confirmation`) and continues the run |
 | `retry_stage` | `run_id`, `model?`, `force_unattended?` | Retries the current stage of a stopped or waiting run and continues it |
 | `fork_run` | `run_id`, `stage`, `model?`, `force_unattended?`, `no_run?` | Forks a saved run in a new Git worktree from a stage checkpoint, reusing completed upstream handoffs; drives the fork unless `no_run: true` |
-| `apply_run` | `run_id`, `check_only?` (default `true`) | Checks (`check_only: true`) or applies (`check_only: false`) a finished worktree run's uncommitted changes back into the project checkout; enforces `protected_paths` |
+| `apply_run` | `run_id`, `check_only?` (default `true`), `digest?` | Checks (`check_only: true`) or applies (`check_only: false`) a finished worktree run's uncommitted changes back into the project checkout; enforces `protected_paths`. A check returns `digest`; applying requires it and is refused when the changes differ from that check |
 | `get_handoffs` | `run_id`, `stage?`, `include_prompt?` (default `false`) | Handoff budget, truncation, and field-loss report (`handoffs --json`), plus the rendered prompt when `include_prompt: true` |
 | `get_cost` | `since?` (`7d`, `12h`, `30m`, `2w`) | Project cost and token usage summary (`cost --json`) |
 | `get_stats` | `role?`, `min_pass?` (`0`–`1`) | Per-(role, harness, model) routing stats (`stats --json`), with an optional cost-quality shortlist |

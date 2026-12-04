@@ -652,6 +652,15 @@ fn apply_worktree_refuses_a_plan_that_changed_since_its_preview() {
     )
     .unwrap();
 
+    // The preview shows stage-created paths escaped.
+    let mut shown = previewed.clone();
+    shown.files[0].path = "a\u{202e}txt.exe".into();
+    assert!(
+        shown.preview().contains("a\\u{202e}txt.exe"),
+        "{}",
+        shown.preview()
+    );
+
     let err = engine::apply_worktree(&run, false, Some(&previewed.digest())).unwrap_err();
     assert!(
         format!("{err:#}").contains("differ from the apply preview"),

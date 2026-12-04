@@ -1090,8 +1090,23 @@ fn mcp_fork_and_apply_worktree_run() {
         "initial\n"
     );
 
-    // Explicit check_only: false applies uncommitted changes to the checkout.
-    let applied = mcp.call("apply_run", json!({"run_id": id, "check_only": false}));
+    // Applying needs the checked changes' digest.
+    let missing = mcp.error("apply_run", json!({"run_id": id, "check_only": false}));
+    assert!(missing.contains("digest"), "{missing}");
+    let stale = mcp.error(
+        "apply_run",
+        json!({"run_id": id, "check_only": false, "digest": "0".repeat(64)}),
+    );
+    assert!(stale.contains("differ from the apply preview"), "{stale}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("app.txt")).unwrap(),
+        "initial\n"
+    );
+    // Explicit check_only: false with that digest applies uncommitted changes.
+    let applied = mcp.call(
+        "apply_run",
+        json!({"run_id": id, "check_only": false, "digest": checked["digest"]}),
+    );
     assert_eq!(applied["check_only"], false, "{applied}");
     assert_eq!(applied["applied"], true, "{applied}");
     assert_eq!(applied["outcome"], "clean", "{applied}");
@@ -1108,7 +1123,10 @@ fn mcp_fork_and_apply_worktree_run() {
     assert_eq!(conflict_check["outcome"], "conflict", "{conflict_check}");
     assert_eq!(conflict_check["applied"], false);
     assert_eq!(conflict_check["conflicts"], json!(["app.txt"]));
-    let conflict_err = mcp.error("apply_run", json!({"run_id": id, "check_only": false}));
+    let conflict_err = mcp.error(
+        "apply_run",
+        json!({"run_id": id, "check_only": false, "digest": conflict_check["digest"]}),
+    );
     assert!(conflict_err.contains("conflicts"), "{conflict_err}");
     assert_eq!(
         std::fs::read_to_string(dir.path().join("app.txt")).unwrap(),

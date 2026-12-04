@@ -23,6 +23,8 @@ impl ApplyPlan {
         delegate::sha256_hex(text.as_bytes())
     }
 
+    /// The confirmation's text, with control and invisible characters in the
+    /// stage-created paths escaped.
     pub fn preview(&self) -> String {
         let mut text = format!(
             "Apply preview for run {} (worktree → checkout; nothing committed):\n",
@@ -42,7 +44,7 @@ impl ApplyPlan {
                 file.path
             ));
         }
-        text
+        crate::trust::escape_lines(&text)
     }
 }
 

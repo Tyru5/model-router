@@ -117,9 +117,10 @@ Apply a finished worktree run's changes back into the project checkout without
 committing, pushing, or touching Git's index or branches. Uses `git apply` with
 a 3-way merge fallback in a private index and leaves the checkout unchanged on
 conflict. Refuses active runs, non-worktree runs, `protected_paths`, and
-`.git` or `.model-router` paths. The CLI, TUI, and desktop app apply only the
-change they previewed: when it changed since (an interrupted run's live
-worktree), the apply is refused with nothing written.
+`.git` or `.model-router` paths. The CLI, TUI, desktop app, and MCP
+`apply_run` apply only the change they previewed: when it changed since (an
+interrupted run's live worktree), the apply is refused with nothing written.
+The preview escapes control and invisible characters in file names.
 
 | Option | Meaning |
 | --- | --- |
