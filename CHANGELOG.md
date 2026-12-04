@@ -14,6 +14,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
+- Confirming a ship stage from the CLI or TUI (`resume --advance`, `[a]`) is bound to the digest its preview showed, as the desktop app already was, so a `plan.json` replaced after the preview is refused instead of shipped.
 - Apply (and its preview) checks the saved run's approval, like ship and replay, so a run.json edited to drop a protected path or block policy is refused.
 - A provider's `api_key_env` can't name a model-router credential, and no stage environment copies one.
 - `mr` and the desktop app read `MODEL_ROUTER_SERVE_TOKEN`, `MODEL_ROUTER_NOTIFY_URL`, and `MODEL_ROUTER_DESKTOP_TOKEN` at startup and overwrite them in their environment block, so a harness can't read them from its parent's `/proc/<pid>/environ`. The terminal host starts without control-plane variables.

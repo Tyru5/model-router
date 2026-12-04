@@ -311,6 +311,18 @@ fn ship_previews_waits_for_confirmation_then_commits_only_run_files() {
     assert_eq!(git(dir, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(dir, &["branch", "--list", "mr/*"]), "");
 
+    // A plan.json replaced after the preview is refused, not shipped.
+    let original = std::fs::read(attempt.join("plan.json")).unwrap();
+    let mut forged: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    forged["message"] = "Not what was previewed".into();
+    std::fs::write(attempt.join("plan.json"), forged.to_string()).unwrap();
+    let err = run.command(Cmd::Confirm).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("changed after you previewed it"),
+        "{err:#}"
+    );
+    std::fs::write(attempt.join("plan.json"), &original).unwrap();
+
     // Confirmation can bind to the previewed plan: another digest is refused.
     let err = run
         .command(Cmd::ConfirmShip("not-the-previewed-plan".into()))

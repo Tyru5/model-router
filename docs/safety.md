@@ -194,6 +194,9 @@ or subsection. Read the values with `git config --show-scope --list`.
 The plan's `tree` is the Git tree to commit. If an editor or a `before_ship`
 hook changes that tree after preview, ship stops before committing. Generate
 a new preview to approve the changed contents.
+Confirming (`resume --advance`, `[a]` in the CLI or TUI, or the desktop app)
+names the plan whose preview you saw, by the digest on its `Plan <digest>.`
+line; a `plan.json` replaced since the preview is refused.
 `plan.json` also keeps a digest of every repo-local entry (PBKDF2-HMAC-SHA256,
 100,000 rounds, salted with the workspace path). The ship stops if that
 digest differs before staging, before the commit, or before the push, so

@@ -449,6 +449,23 @@ impl Run {
     /// Applies `cmd` here and saves it, under the run lock; see `command`.
     /// On error this run is left as it was.
     pub fn command(&mut self, cmd: Cmd) -> Result<()> {
+        // A ship confirmation names the plan whose preview this copy shows.
+        let cmd =
+            match cmd {
+                Cmd::Confirm
+                    if self.status == Status::AwaitingConfirmation
+                        && self
+                            .workflow
+                            .stages
+                            .get(self.cursor)
+                            .is_some_and(|s| s.role == Role::Ship) =>
+                {
+                    Cmd::ConfirmShip(crate::ship::previewed_digest(self).context(
+                        "This ship plan has no preview to confirm; retry to plan it again",
+                    )?)
+                }
+                cmd => cmd,
+            };
         *self = command(&self.project, &self.id, Some(self.revision), cmd)?;
         Ok(())
     }

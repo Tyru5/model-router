@@ -1590,6 +1590,20 @@ fn handoff(summary: String, files: &[FileChange], decisions: Vec<String>) -> Han
     }
 }
 
+/// Ends the line of a ship preview that names its plan's digest.
+const PLAN_LINE_END: &str = ". Advance to ship; retry to plan again.\n";
+
+/// The digest of the ship plan whose preview `run`'s awaiting stage shows
+/// (its handoff), if it shows one.
+pub fn previewed_digest(run: &Run) -> Option<String> {
+    let summary = &run.stages.get(run.cursor)?.handoff.as_ref()?.summary;
+    let digest = summary
+        .strip_suffix(PLAN_LINE_END)?
+        .rsplit_once("\nPlan ")?
+        .1;
+    (!digest.is_empty() && digest.bytes().all(|b| b.is_ascii_hexdigit())).then(|| digest.to_owned())
+}
+
 /// The confirmation `confirm` records on the stage for a plan.
 fn approval(digest: &str) -> String {
     format!("Ship plan {digest} confirmed")
@@ -1795,9 +1809,7 @@ pub fn execute(run: &mut Run, cancel: &AtomicBool, emit: &mut impl FnMut(Event))
                 "The plan changed since you confirmed it; confirm this one.\n\n",
             );
         }
-        text.push_str(&format!(
-            "\nPlan {digest}. Advance to ship; retry to plan again.\n"
-        ));
+        text.push_str(&format!("\nPlan {digest}{PLAN_LINE_END}"));
         emit(Event::Output(text.clone()));
         let state = &mut run.stages[index];
         state.waiver = None;
@@ -1892,8 +1904,10 @@ pub fn execute(run: &mut Run, cancel: &AtomicBool, emit: &mut impl FnMut(Event))
 /// `Cmd::Confirm` at a ship checkpoint: records the confirmed plan on the
 /// stage and returns it to pending, so the next drive ships exactly that
 /// plan. In memory only; `engine::command` applies it under the run lock.
-/// With `expected`, refuses unless the saved plan has that digest: the one
-/// the user previewed. `Cmd::ConfirmShip` checks it under the run lock.
+/// Refuses unless the saved plan has the digest the user previewed:
+/// `expected`, else the one the stage's preview names, since plan.json alone
+/// could have been replaced since. `Cmd::ConfirmShip` checks it under the run
+/// lock.
 pub fn confirm(run: &mut Run, expected: Option<&str>) -> Result<()> {
     let index = run.cursor;
     ensure!(
@@ -1910,12 +1924,15 @@ pub fn confirm(run: &mut Run, expected: Option<&str>) -> Result<()> {
         .context("This ship stage has no plan")?;
     let plan: Plan = storage::read_json(&attempt.directory.join("plan.json"))?;
     let digest = plan.digest();
-    if let Some(expected) = expected {
-        ensure!(
-            expected == digest,
-            "The ship plan changed after you previewed it; preview it again"
-        );
-    }
+    let expected = match expected {
+        Some(expected) => expected.to_owned(),
+        None => previewed_digest(run)
+            .context("This ship plan has no preview to confirm; retry to plan it again")?,
+    };
+    ensure!(
+        expected == digest,
+        "The ship plan changed after you previewed it; preview it again"
+    );
     let reason = approval(&digest);
     run.stages[index].waiver = Some(Waiver {
         reason: reason.clone(),
