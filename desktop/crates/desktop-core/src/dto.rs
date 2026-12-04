@@ -152,6 +152,8 @@ pub struct StageHandoffDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApplyPlanDto {
     pub run_id: String,
+    /// Binds Apply to this preview: a changed plan is refused.
+    pub digest: String,
     pub preview: String,
     pub files: Vec<String>,
 }

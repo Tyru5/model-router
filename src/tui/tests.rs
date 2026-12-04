@@ -3171,6 +3171,7 @@ fn ask_apply_worktree_renders_multiline_preview_with_pinned_keys() {
         run: "run-1".into(),
         files: 15,
         preview,
+        digest: String::new(),
     })));
     let screen = rows(&mut app, 80, 24).join("\n");
     assert!(screen.contains("M src/file_1.rs"), "{screen}");

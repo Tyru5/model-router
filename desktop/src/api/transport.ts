@@ -144,7 +144,12 @@ export interface DesktopTransport {
   getRunDiff(project: string, runId: string, stageId?: string | null): Promise<RunDiffDto>;
   getHandoffs(project: string, runId: string): Promise<StageHandoffDto[]>;
   applyWorktreePlan(project: string, runId: string): Promise<ApplyPlanDto>;
-  applyWorktree(project: string, runId: string, checkOnly: boolean): Promise<ApplyResultDto>;
+  applyWorktree(
+    project: string,
+    runId: string,
+    checkOnly: boolean,
+    approvedDigest: string,
+  ): Promise<ApplyResultDto>;
   shipPlan(project: string, runId: string): Promise<ShipPlanDto>;
   shipConfirmStage(project: string, runId: string, approvedDigest: string): Promise<RunDetailDto>;
   shipApply(
@@ -211,8 +216,8 @@ function createTauriTransport(): DesktopTransport {
       invoke("get_run_diff", { project, runId, stageId: stageId ?? null }),
     getHandoffs: (project, runId) => invoke("get_handoffs", { project, runId }),
     applyWorktreePlan: (project, runId) => invoke("apply_worktree_plan", { project, runId }),
-    applyWorktree: (project, runId, checkOnly) =>
-      invoke("apply_worktree", { project, runId, checkOnly }),
+    applyWorktree: (project, runId, checkOnly, approvedDigest) =>
+      invoke("apply_worktree", { project, runId, checkOnly, approvedDigest }),
     shipPlan: (project, runId) => invoke("ship_plan", { project, runId }),
     shipConfirmStage: (project, runId, approvedDigest) =>
       invoke("ship_confirm_stage", { project, runId, approvedDigest }),
@@ -350,8 +355,13 @@ function createHttpTransport(): DesktopTransport {
     getHandoffs: (project, runId) => httpCmd("get_handoffs", { project, run_id: runId }),
     applyWorktreePlan: (project, runId) =>
       httpCmd("apply_worktree_plan", { project, run_id: runId }),
-    applyWorktree: (project, runId, checkOnly) =>
-      httpCmd("apply_worktree", { project, run_id: runId, check_only: checkOnly }),
+    applyWorktree: (project, runId, checkOnly, approvedDigest) =>
+      httpCmd("apply_worktree", {
+        project,
+        run_id: runId,
+        check_only: checkOnly,
+        approved_digest: approvedDigest,
+      }),
     shipPlan: (project, runId) => httpCmd("ship_plan", { project, run_id: runId }),
     shipConfirmStage: (project, runId, approvedDigest) =>
       httpCmd("ship_confirm_stage", { project, run_id: runId, approved_digest: approvedDigest }),

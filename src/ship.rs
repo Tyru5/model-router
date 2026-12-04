@@ -246,8 +246,14 @@ impl Plan {
             .collect()
     }
 
-    /// The human checkpoint's text.
+    /// The human checkpoint's text, with control and invisible characters
+    /// escaped: the message and paths come from stages. The digest covers
+    /// the raw plan.
     pub fn preview(&self) -> String {
+        crate::trust::escape_lines(&self.raw_preview())
+    }
+
+    fn raw_preview(&self) -> String {
         let mut text = String::from("Ship preview: nothing has been committed yet.\n\n");
         let _ = writeln!(text, "Workspace: {}", self.workspace.display());
         let _ = writeln!(
@@ -877,6 +883,14 @@ pub fn plan(run: &Run, options: &Options) -> Result<Plan> {
         }
     );
     let file_paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
+    // As for Apply and fan-out selection: a stage may not plant router or
+    // Git state through a commit.
+    if let Some(bad) = file_paths
+        .iter()
+        .find(|f| !crate::fanout::is_plain_repo_path(f))
+    {
+        anyhow::bail!("Refusing to ship {bad}: `.git` and `.model-router` paths are never shipped");
+    }
     if !run.workflow.protected_paths.is_empty() {
         let protected =
             crate::policy::protected_matches(&run.workflow.protected_paths, &file_paths);

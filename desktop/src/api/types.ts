@@ -229,6 +229,7 @@ export interface StageHandoffDto {
 
 export interface ApplyPlanDto {
   run_id: string;
+  digest: string;
   preview: string;
   files: string[];
 }

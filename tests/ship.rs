@@ -491,6 +491,47 @@ fn apply_commits_the_planned_message_not_the_saved_file() {
 }
 
 #[test]
+fn ship_refuses_router_state_a_stage_planted() {
+    let stages = vec![
+        writer("implement", Role::Implementation, "src/new.txt"),
+        writer("docs", Role::Custom, "sub/.model-router/planted.json"),
+    ];
+    let Some(fx) = fixture(stages, None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let options = ship::Options {
+        include_untracked: true,
+        secret_scan: false,
+        ..Default::default()
+    };
+    let err = ship::plan_completed(&run, &options).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("sub/.model-router/planted.json"),
+        "{err:#}"
+    );
+}
+
+#[test]
+fn ship_preview_escapes_characters_that_reorder_or_hide_text() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let (mut plan, _) = ship::plan_completed(&run, &Default::default()).unwrap();
+    plan.message = "Fix the parser \u{202e}exe.txt\u{202c}\n\nDetails\u{200b}.".into();
+    let preview = plan.preview();
+    assert!(
+        preview.contains("Fix the parser \\u{202e}exe.txt\\u{202c}"),
+        "{preview}"
+    );
+    assert!(preview.contains("Details\\u{200b}."), "{preview}");
+    assert!(!preview.contains('\u{202e}') && !preview.contains('\u{200b}'));
+}
+
+#[test]
 fn ad_hoc_ship_refuses_a_scanner_added_to_the_saved_run() {
     let Some(fx) = fixture(two_writers(), None) else {
         return;

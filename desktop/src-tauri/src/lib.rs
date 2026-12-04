@@ -250,11 +250,12 @@ async fn apply_worktree(
     project: String,
     run_id: String,
     check_only: bool,
+    approved_digest: String,
 ) -> CmdResult<ApplyResultDto> {
     let service = Arc::clone(&state.service);
     blocking(move || {
         service
-            .apply_worktree(&project, &run_id, check_only)
+            .apply_worktree(&project, &run_id, check_only, &approved_digest)
             .map_err(err)
     })
     .await

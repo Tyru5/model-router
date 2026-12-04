@@ -602,8 +602,9 @@ fn dispatch_command(service: &DesktopService, cmd: &str, payload: Value) -> Resu
                 .get("check_only")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
+            let digest = str_field(&payload, "approved_digest")?;
             Ok(serde_json::to_value(
-                service.apply_worktree(&project, &run_id, check_only)?,
+                service.apply_worktree(&project, &run_id, check_only, &digest)?,
             )?)
         }
         "ship_plan" => {

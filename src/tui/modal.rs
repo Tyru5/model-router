@@ -291,6 +291,8 @@ pub(super) enum Ask {
         run: String,
         files: usize,
         preview: String,
+        /// The previewed plan's digest; the apply refuses a changed plan.
+        digest: String,
     },
 }
 impl Ask {
@@ -933,16 +935,19 @@ impl App {
                 self.ui.dialogs.pop();
             }
             Ask::TestHarness { harnesses } => self.start_harness_tests(harnesses.clone())?,
-            Ask::ApplyWorktree { run, files, .. } => {
+            Ask::ApplyWorktree {
+                run, files, digest, ..
+            } => {
                 let loaded = self.idle(run)?.clone();
                 let loading = Loading::new("Applying worktree changes…");
                 let ticket = loading.ticket;
                 let id = run.clone();
                 let files = *files;
+                let digest = digest.clone();
                 self.tasks.spawn(
                     "Applying worktree changes stopped unexpectedly",
                     move || {
-                        engine::apply_worktree(&loaded, false)
+                        engine::apply_worktree(&loaded, false, Some(&digest))
                             .map(|(_, outcome)| outcome)
                             .map_err(|e| format!("{e:#}"))
                     },

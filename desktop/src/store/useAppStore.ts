@@ -592,12 +592,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   async executeApply(checkOnly) {
     const project = get().activeProject?.project.path;
-    // Apply exactly the run whose changes the dialog shows.
-    const runId = get().applyModal?.run_id;
-    if (!project || !runId || runId !== get().activeRunId) return;
+    // Apply exactly the run and changes the dialog shows.
+    const plan = get().applyModal;
+    const runId = plan?.run_id;
+    if (!project || !plan || !runId || runId !== get().activeRunId) return;
     set({ busy: checkOnly ? "Checking the patch…" : "Applying changes…" });
     try {
-      const res = await transport.applyWorktree(project, runId, checkOnly);
+      const res = await transport.applyWorktree(project, runId, checkOnly, plan.digest);
       // Another run's dialog may have opened meanwhile: close only this one.
       set((st) => ({ applyModal: st.applyModal?.run_id === runId ? null : st.applyModal, busy: null }));
       get().notify(

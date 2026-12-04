@@ -236,7 +236,7 @@ pub fn apply(project: &Path, id: &str, check: bool, yes: bool) -> Result<()> {
     let plan = engine::apply_worktree_plan(&run)?;
     print!("{}", plan.preview());
     if check {
-        let (_, outcome) = engine::apply_worktree(&run, true)?;
+        let (_, outcome) = engine::apply_worktree(&run, true, Some(&plan.digest()))?;
         match outcome {
             fanout::Applied::Clean => {
                 println!("Check passed: patch applies cleanly.");
@@ -272,7 +272,7 @@ pub fn apply(project: &Path, id: &str, check: bool, yes: bool) -> Result<()> {
     }
     // A killed `git apply` would read as a conflict; applying is short.
     crate::ignore_interrupts()?;
-    let (_, outcome) = engine::apply_worktree(&run, false)?;
+    let (_, outcome) = engine::apply_worktree(&run, false, Some(&plan.digest()))?;
     match outcome {
         fanout::Applied::Clean => println!(
             "Applied {} file(s) from run {id} into {} (uncommitted).",

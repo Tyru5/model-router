@@ -39,7 +39,9 @@ Trust is a SHA-256 digest of those sections per project in
 The review (CLI, TUI, and desktop dialog) escapes control characters and
 invisible characters that reorder or hide text, such as bidi overrides and
 isolates, zero-width characters, and line separators, as `\u{...}`, so an item
-reads in the order it runs.
+reads in the order it runs. Ship previews (CLI, TUI, and desktop dialog)
+escape the commit message, PR text, and paths the same way; the confirmation
+digest covers the raw plan.
 
 | Entry point | Untrusted config |
 | --- | --- |
@@ -433,9 +435,9 @@ cannot drive it through DNS rebinding.
   It is enforced for ordinary stages (the stage stops **blocked**), for fan-out
   candidates (the candidate stops **blocked** with its worktree retained), and
   again at candidate selection; `ship` and `apply` also refuse matching files.
-- Applying a worktree run, and choosing a fan-out candidate, refuse any path
-  with a `.git` or `.model-router` component, so a stage can't plant Git or
-  router state in the checkout.
+- Applying a worktree run, choosing a fan-out candidate, and `ship` refuse any
+  path with a `.git` or `.model-router` component, so a stage can't plant Git
+  or router state in the checkout or a commit.
 - Selection applies a patch the router makes again, in a temporary directory,
   from the candidate's recorded tree to the fan-out base, not the candidate's
   `changes.diff`, which sits in a directory the candidate could write. That

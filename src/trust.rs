@@ -75,6 +75,16 @@ fn escape_control(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// `text` with control and invisible characters escaped as a review escapes
+/// them, line by line so the line breaks stay: for confirmations, such as a
+/// ship preview, that show text a stage wrote.
+pub fn escape_lines(text: &str) -> String {
+    text.split('\n')
+        .map(escape_control)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 impl Review {
     /// `items` as a review shows them, with `text`'s escaping.
     pub fn display_items(&self) -> Vec<String> {

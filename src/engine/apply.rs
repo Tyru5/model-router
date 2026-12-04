@@ -14,6 +14,15 @@ pub struct ApplyPlan {
 }
 
 impl ApplyPlan {
+    /// Binds a confirmation to this exact change: both trees and the files.
+    pub fn digest(&self) -> String {
+        let mut text = format!("{}\n{}\n{}\n", self.run_id, self.from, self.to);
+        for file in &self.files {
+            text.push_str(&format!("{} {}\n", file.status.letter(), file.path));
+        }
+        delegate::sha256_hex(text.as_bytes())
+    }
+
     pub fn preview(&self) -> String {
         let mut text = format!(
             "Apply preview for run {} (worktree → checkout; nothing committed):\n",
@@ -131,12 +140,27 @@ pub fn apply_worktree_plan(run: &Run) -> Result<ApplyPlan> {
 /// restoring the checkout atomically on conflict. Never commits. With
 /// `check_only`, reports what that would do (clean, merged, or conflict)
 /// and leaves the checkout untouched.
-pub fn apply_worktree(run: &Run, check_only: bool) -> Result<(ApplyPlan, fanout::Applied)> {
+/// With `approved`, the digest of the plan the user previewed, refuses a plan
+/// that changed since: a process left in the worktree may have written it.
+pub fn apply_worktree(
+    run: &Run,
+    check_only: bool,
+    approved: Option<&str>,
+) -> Result<(ApplyPlan, fanout::Applied)> {
     let project = fs::canonicalize(&run.project).unwrap_or_else(|_| run.project.clone());
     let _run_lock = storage::lock_wait(&run.directory.join("run.lock"), LOCK_WAIT)?;
     let _checkout_lock = storage::lock_wait(&storage::workspace_lock_path(&project)?, LOCK_WAIT)?;
     run.check_revision()?;
     let plan = apply_worktree_plan(run)?;
+    if let Some(approved) = approved {
+        ensure!(
+            plan.digest() == approved,
+            "Run {}'s changes differ from the apply preview; nothing was applied. Preview again and confirm the new list",
+            run.id
+        );
+    }
+    // The patch is made from the plan's trees, so later worktree writes
+    // cannot change what is applied.
     let scratch = tempfile::tempdir().context("Create apply scratch directory")?;
     let patch_path = scratch.path().join("worktree.patch");
     fanout::write_patch(&plan.workspace, &plan.from, &plan.to, &patch_path)?;

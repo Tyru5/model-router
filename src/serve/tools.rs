@@ -920,7 +920,7 @@ fn apply_run(server: &Server, a: ApplyArgs) -> Result<Value> {
         "Run {} is still active in this server; wait for it to finish before applying its worktree changes",
         run.id
     );
-    let (plan, outcome) = engine::apply_worktree(&run, a.check_only)?;
+    let (plan, outcome) = engine::apply_worktree(&run, a.check_only, None)?;
     let (outcome_label, conflicts) = match outcome {
         crate::fanout::Applied::Clean => ("clean", vec![]),
         crate::fanout::Applied::Merged => ("merged", vec![]),

@@ -608,6 +608,7 @@ impl DesktopService {
         let files = plan.files.iter().map(|f| f.path.clone()).collect();
         Ok(ApplyPlanDto {
             run_id: run.id,
+            digest: plan.digest(),
             preview,
             files,
         })
@@ -618,13 +619,14 @@ impl DesktopService {
         project: &str,
         run_id: &str,
         check_only: bool,
+        approved_digest: &str,
     ) -> Result<ApplyResultDto> {
         let path = catalog::check_project(Path::new(project))?;
         let run = self.load_idle_run(&path, run_id)?;
         let _write = (!check_only)
             .then(|| self.begin_checkout_write())
             .transpose()?;
-        let (plan, applied) = engine::apply_worktree(&run, check_only)?;
+        let (plan, applied) = engine::apply_worktree(&run, check_only, Some(approved_digest))?;
         let summary = match applied {
             fanout::Applied::Clean => "The patch applies cleanly.".to_owned(),
             fanout::Applied::Merged => {
@@ -1196,7 +1198,7 @@ fn ship_plan_dto(
         preview: plan.preview(),
         branch: plan.branch.clone(),
         base: plan.from.clone(),
-        commit_message: plan.message.clone(),
+        commit_message: trust::escape_lines(&plan.message),
         files: plan.files.iter().map(|f| f.path.clone()).collect(),
         push: plan.push.is_some(),
         push_remote: plan.push.clone(),
