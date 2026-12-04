@@ -1426,7 +1426,15 @@ mod tests {
     fn a_receipt_from_v0_4_keeps_its_run_approved_and_is_upgraded() {
         let dir = tempfile::tempdir().unwrap();
         let mut settings = Settings::default();
+        settings.adapters.insert(
+            "mock".into(),
+            CustomAdapter {
+                command: "python3".into(),
+                ..CustomAdapter::default()
+            },
+        );
         settings.workflows[0].stages.truncate(1);
+        settings.workflows[0].stages[0].harness = "mock".into();
         let mut run = crate::engine::Run::create(
             dir.path(),
             &settings,
