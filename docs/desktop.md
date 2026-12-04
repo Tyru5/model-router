@@ -120,6 +120,8 @@ version=X.Y.Z`).
 
 Signing uses the same secret names as Agendex. With none set, the app is
 ad-hoc signed and the notes say how to open it. A partial set fails the run.
+`scripts/setup-macos-signing.sh` walks through setting them (with `gh`) from
+the `.p12` and `.p8` files, and checks the certificate's password on macOS.
 
 | Secret | Value |
 | --- | --- |
