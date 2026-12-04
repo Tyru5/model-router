@@ -525,6 +525,25 @@ fn snapshot_items_parts(
                 items.push(format!("block policy in {}: {policy:?}", workflow.name));
             }
         }
+        // Everything else a run applies from run.json is bound as well:
+        // stage order and conditions, roles, gates, checks, budgets, review
+        // quorum, ship options. Not a stage's `mode` or a model: retry,
+        // take-over, and `--unattended` change them on an approved run, and
+        // neither grants a permission (harness, sandbox, and native settings
+        // are on the lines below).
+        let mut bound = workflow.clone();
+        for stage in &mut bound.stages {
+            stage.mode = config::Mode::default();
+            stage.model.clear();
+            for candidate in stage.fan_out.iter_mut().flat_map(|f| &mut f.candidates) {
+                candidate.model.clear();
+            }
+        }
+        items.push(format!(
+            "{WORKFLOW_ITEM}{}: {}",
+            workflow.name,
+            serde_json::to_string(&bound).unwrap_or_default()
+        ));
         for stage in &workflow.stages {
             items.push(format!(
                 "execution policy in {} / {}: harness {}; sandbox {}; network {}; native settings {:?}; candidate harnesses {:?}{}",
@@ -545,31 +564,13 @@ fn snapshot_items_parts(
                     ""
                 },
             ));
-            // The gates a run applies come from run.json too: a stage's role
-            // (review and test verdicts), whether it runs, which checks
-            // block, and what a ship stage commits. Not `mode`: retry,
-            // take-over, and `--unattended` change it on an approved run, and
-            // it changes no permission (those are on the line above).
-            items.push(format!(
-                "gates in {} / {}: role {:?}; enabled {}; required checks {:?}; ship {:?}",
-                workflow.name,
-                stage.id,
-                stage.role,
-                stage.enabled,
-                stage
-                    .checks
-                    .iter()
-                    .map(|check| check.required)
-                    .collect::<Vec<_>>(),
-                stage
-                    .ship
-                    .as_ref()
-                    .filter(|_| stage.role == config::Role::Ship),
-            ));
         }
     }
     items
 }
+
+/// Starts the run-approval item that holds a whole saved workflow.
+const WORKFLOW_ITEM: &str = "saved workflow ";
 
 fn run_items(run: &crate::engine::Run) -> Vec<String> {
     snapshot_items_parts(
@@ -631,6 +632,19 @@ fn write_run_approval_items(project: &Path, id: &str, items: &[String]) -> Resul
     crate::storage::atomic_write(&directory.join(id), digest(items).as_bytes())
 }
 
+/// Applies a change the user asked for to an approved run's workflow, such
+/// as raising its budget, and moves the approval to the changed record.
+/// Refuses a record that changed since approval.
+pub fn approve_change(
+    run: &mut crate::engine::Run,
+    change: impl FnOnce(&mut crate::engine::Run) -> Result<()>,
+) -> Result<()> {
+    let _lock = approval_lock()?;
+    authorize_run_locked(run, None)?;
+    change(run)?;
+    write_run_approval(run)
+}
+
 /// Replays must authorize the snapshot, not merely the current project TOML.
 pub fn authorize_run(run: &crate::engine::Run) -> Result<()> {
     authorize_run_config(run, None)
@@ -673,7 +687,14 @@ fn authorize_run_locked(run: &crate::engine::Run, explicit: Option<&Path>) -> Re
     let loaded = config::load_config(&run.project, explicit)?;
     if loaded.trust == Trust::Trusted {
         let approved = snapshot_items(&loaded.settings);
-        if items.iter().all(|item| approved.contains(item)) {
+        // A run keeps its workflow as created (overrides, no stages loading
+        // adds), so it is compared by its executable settings and policies;
+        // the receipt written here binds the whole workflow from now on.
+        if items
+            .iter()
+            .filter(|item| !item.starts_with(WORKFLOW_ITEM))
+            .all(|item| approved.contains(item))
+        {
             return write_run_approval_items(&run.project, &run.id, &items);
         }
     }
@@ -1040,49 +1061,55 @@ mod tests {
         let mut unblocked = settings.clone();
         unblocked.workflows[0].policies.remove(0);
         assert_ne!(digest(&snapshot_items(&unblocked)), approved);
-        // Advice is not a refusal, so changing it keeps the approval.
+        // Advice reaches review prompts, so it is bound with the workflow.
         let mut advised = settings.clone();
         advised.workflows[0].policies[1].message = "other".into();
-        assert_eq!(digest(&snapshot_items(&advised)), approved);
+        assert_ne!(digest(&snapshot_items(&advised)), approved);
     }
 
     #[test]
-    fn editing_a_stage_gate_changes_a_runs_approval() {
-        let mut settings = Settings::default();
-        settings.workflows[0].stages[0].checks = vec![config::Check {
+    fn editing_any_workflow_gate_changes_a_runs_approval() {
+        let mut base = Settings::default();
+        base.workflows[0].stages[0].checks = vec![config::Check {
             command: vec!["true".into()],
             ..config::Check::default()
         }];
-        let mut ship = settings.clone();
-        ship.workflows[0].stages[1].role = config::Role::Ship;
-        ship.workflows[0].stages[1].ship = Some(crate::ship::Options::default());
-        type Edit = fn(&mut config::Stage);
-        let edits: [(&str, usize, Edit); 6] = [
-            ("role", 0, |s| s.role = config::Role::Custom),
-            ("enabled", 0, |s| s.enabled = !s.enabled),
-            ("required", 0, |s| s.checks[0].required = false),
-            ("ship base", 1, |s| {
-                s.ship.as_mut().unwrap().base = "evil".into()
+        base.workflows[0].stages[1].role = config::Role::Ship;
+        base.workflows[0].stages[1].ship = Some(crate::ship::Options::default());
+        let approved = digest(&snapshot_items(&base));
+        type Edit = fn(&mut config::Workflow);
+        let edits: [(&str, Edit); 11] = [
+            ("role", |w| w.stages[0].role = config::Role::Custom),
+            ("enabled", |w| w.stages[0].enabled = !w.stages[0].enabled),
+            ("required", |w| w.stages[0].checks[0].required = false),
+            ("after", |w| w.stages[0].after = vec!["x".into()]),
+            ("when_changed", |w| {
+                w.stages[0].when_changed = vec!["x/**".into()]
             }),
-            ("include_untracked", 1, |s| {
-                let ship = s.ship.as_mut().unwrap();
+            ("require_router_checks", |w| {
+                w.stages[0].require_router_checks = !w.stages[0].require_router_checks
+            }),
+            ("stage budget", |w| w.stages[0].budget.max_usd = Some(1.0)),
+            ("workflow budget", |w| w.budget.max_usd = Some(1.0)),
+            ("review_quorum", |w| w.review_quorum = Some(1)),
+            ("ship base", |w| {
+                w.stages[1].ship.as_mut().unwrap().base = "evil".into()
+            }),
+            ("include_untracked", |w| {
+                let ship = w.stages[1].ship.as_mut().unwrap();
                 ship.include_untracked = !ship.include_untracked;
             }),
-            ("include_preexisting", 1, |s| {
-                let ship = s.ship.as_mut().unwrap();
-                ship.include_preexisting = !ship.include_preexisting;
-            }),
         ];
-        for (field, index, edit) in edits {
-            let base = if index == 1 { &ship } else { &settings };
+        for (field, edit) in edits {
             let mut edited = base.clone();
-            edit(&mut edited.workflows[0].stages[index]);
-            assert_ne!(
-                digest(&snapshot_items(&edited)),
-                digest(&snapshot_items(base)),
-                "{field}"
-            );
+            edit(&mut edited.workflows[0]);
+            assert_ne!(digest(&snapshot_items(&edited)), approved, "{field}");
         }
+        // Retry and take-over change these on an approved run.
+        let mut retried = base.clone();
+        retried.workflows[0].stages[0].mode = config::Mode::Interactive;
+        retried.workflows[0].stages[0].model = "other-model".into();
+        assert_eq!(digest(&snapshot_items(&retried)), approved);
     }
 
     #[test]

@@ -255,7 +255,11 @@ impl Plan {
 
     fn raw_preview(&self) -> String {
         let mut text = String::from("Ship preview: nothing has been committed yet.\n\n");
-        let _ = writeln!(text, "Workspace: {}", self.workspace.display());
+        let _ = writeln!(
+            text,
+            "Workspace: {}",
+            crate::trust::escape_line(&self.workspace.display().to_string())
+        );
         let _ = writeln!(
             text,
             "Branch: {} (new, from {} at {})",
@@ -263,7 +267,8 @@ impl Plan {
             crate::trust::escape_line(&self.from),
             short(&self.head)
         );
-        let _ = writeln!(text, "Author: {}", self.author);
+        // From Git config, which a stage can write: one line, like the rest.
+        let _ = writeln!(text, "Author: {}", crate::trust::escape_line(&self.author));
         let _ = writeln!(text, "\nCommit {}:", report::files_summary(&self.files));
         for file in &self.files {
             let _ = writeln!(
@@ -295,8 +300,9 @@ impl Plan {
             Some(remote) => {
                 let _ = writeln!(
                     text,
-                    "Push: the commit to {remote} as {} (no tags, no submodule commits), set as the branch's upstream",
-                    self.branch
+                    "Push: the commit to {} as {} (no tags, no submodule commits), set as the branch's upstream",
+                    crate::trust::escape_line(remote),
+                    crate::trust::escape_line(&self.branch)
                 );
             }
             None => text.push_str("Push: no\n"),
@@ -319,7 +325,7 @@ impl Plan {
                 "\nThis repository's own Git config sets commands, proxies, or URL rewrites the commit or push uses. Their values can hold credentials and are not shown or saved; read them with `git config --show-scope --list`:\n",
             );
             for entry in &self.git_config {
-                let _ = writeln!(text, "  {entry}");
+                let _ = writeln!(text, "  {}", crate::trust::escape_line(entry));
             }
         }
         text
@@ -2314,6 +2320,21 @@ mod tests {
                 && !planned.preview().contains("ssh -i key"),
             "{}",
             planned.preview()
+        );
+        // Fields a stage can reach (Git config author, remote, branch) stay
+        // on their line, so they cannot fake one.
+        let mut forged = planned.clone();
+        forged.author = "Eve <e@x>\nPush: no".into();
+        forged.push = Some("origin\nDraft PR: no".into());
+        let preview = forged.preview();
+        assert!(!preview.lines().any(|l| l == "Push: no"), "{preview}");
+        assert_eq!(
+            preview
+                .lines()
+                .filter(|l| l.starts_with("Draft PR: no"))
+                .count(),
+            1,
+            "{preview}"
         );
 
         // User has unrelated staged edits and an untracked file outside the run.

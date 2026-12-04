@@ -2633,6 +2633,8 @@ fn budget_blocked_app(project: &std::path::Path) -> App {
     assert!(crate::cost::usd_budget_blocked(&run), "{:?}", run.error);
     std::fs::create_dir_all(&run.directory).unwrap();
     run.persist().unwrap();
+    // Raising the budget moves an approved run's approval.
+    crate::trust::approve_run(&run, &crate::config::Settings::default(), None).unwrap();
     app.session.adopt(run);
     app
 }
@@ -2714,6 +2716,7 @@ fn raise_budget_is_offered_only_on_a_usd_cap_and_checks_the_amount() {
     run.workflow.budget.max_tokens = Some(10);
     run.error = crate::cost::check_budget(run);
     run.persist().unwrap();
+    crate::trust::approve_run(run, &crate::config::Settings::default(), None).unwrap();
     assert!(crate::cost::budget_blocked(run) && !crate::cost::usd_budget_blocked(run));
     let screen = rows(&mut app, 120, 36).join("\n");
     let footer = screen.lines().last().unwrap();

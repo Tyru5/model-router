@@ -14,7 +14,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
-- A saved run's approval also covers each stage's role, `enabled`, which checks are `required`, and a ship stage's options (`base`, `include_untracked`, `include_preexisting`, ...), so a run.json edited to drop a review, test, or check gate, or to change what ships, is refused. Every run approved by an earlier version needs `trust --revoke` and re-trust to replay, apply, or ship.
+- A saved run's approval covers its whole saved workflow (stage order, `when_changed`, roles, `enabled`, checks and `required`, `require_router_checks`, budgets, `review_quorum`, policies, ship options), apart from stage `mode` and models, so an edited run.json that drops a gate or changes what ships is refused. Raising a budget moves the approval. Every run approved by an earlier version needs `trust --revoke` and re-trust to replay, apply, or ship.
+- The ship preview keeps the Git-config author, push remote, branch, workspace, and Git config keys on one line each, so they can't fake a line.
 - Confirming a ship stage from the CLI or TUI (`resume --advance`, `[a]`) is bound to the digest its preview showed, as the desktop app already was, so a `plan.json` replaced after the preview is refused instead of shipped.
 - Apply (and its preview) checks the saved run's approval, like ship and replay, so a run.json edited to drop a protected path or block policy is refused.
 - A provider's `api_key_env` can't name a model-router credential, and no stage environment copies one.
