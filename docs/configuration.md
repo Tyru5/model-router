@@ -369,7 +369,7 @@ unattended, in their own OS sandbox.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `base_url` | preset's | OpenAI-compatible API root. Required unless `NAME` is a built-in preset. No credentials, query, or fragment. |
-| `api_key_env` | preset's | Environment variable holding the key. Empty for keyless local servers. |
+| `api_key_env` | preset's | Environment variable holding the key. Empty for keyless local servers. Can't name a model-router credential (`MODEL_ROUTER_SERVE_TOKEN`, `MODEL_ROUTER_NOTIFY_URL`, `MODEL_ROUTER_DESKTOP_TOKEN`, broker variables). |
 | `context_limit` | `32768` | Context tokens (OpenCode compaction). |
 | `output_limit` | context/4, max `8192` | Output tokens. Must be below context. |
 

@@ -60,7 +60,8 @@ stage's harness is never launched in their place.
 Your global config and a `--config` file are always trusted.
 
 Saved runs are checked against the commands and permission policies they will
-actually execute before retry, rerun, or interactive recovery; a harness that
+actually execute before retry, rerun, interactive recovery, apply (including
+its preview), or ship; a harness that
 outlived its `mr` can still be reattached, stopped, or left to end, but its
 stage's checks run only while the run is approved. New runs keep
 an approval digest outside the workspace in `<config dir>/run-approvals/`,

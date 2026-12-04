@@ -527,6 +527,15 @@ pub(super) fn spawn(spec: &Spec) -> Result<(u32, Option<String>)> {
         .stdout(Stdio::piped())
         .stderr(log)
         .current_dir(&spec.cwd);
+    // The host outlives `mr` and parents the harness, which could read the
+    // host's own `/proc/<pid>/environ`: it starts without the router's
+    // control-plane variables. A delegating turn's broker address reaches its
+    // MCP server through the harness's MCP config, not this environment.
+    for (name, _) in std::env::vars_os() {
+        if crate::adapters::is_control_plane_var(&name.to_string_lossy()) {
+            command.env_remove(&name);
+        }
+    }
     // SAFETY: setsid is async-signal-safe. A new session detaches the host
     // from mr's terminal and process group, so neither a closed terminal nor
     // mr's exit signals it.

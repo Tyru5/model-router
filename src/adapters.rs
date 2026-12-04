@@ -104,6 +104,9 @@ impl Invocation {
         for (name, value) in &self.env {
             let text = match value {
                 EnvValue::Literal(v) => v.clone(),
+                EnvValue::Var(var) if is_control_plane_var(var) => {
+                    anyhow::bail!("{var} holds a model-router credential; no stage receives it")
+                }
                 EnvValue::Var(var) => env::var(var)
                     .ok()
                     .filter(|v| !v.is_empty())
@@ -403,6 +406,11 @@ pub(crate) const CONTROL_PLANE_VARS: [&str; 5] = [
     crate::serve::TOKEN_ENV,
     crate::notify::URL_ENV,
 ];
+
+/// Whether `name` is one of `CONTROL_PLANE_VARS`.
+pub(crate) fn is_control_plane_var(name: &str) -> bool {
+    CONTROL_PLANE_VARS.iter().any(|p| name.starts_with(p))
+}
 
 /// Whether the invocation asks its harness for schema-constrained output.
 pub fn uses_output_schema(invocation: &Invocation) -> bool {
@@ -1744,9 +1752,19 @@ mod tests {
                 "K".into(),
                 EnvValue::Var("MODEL_ROUTER_TEST_UNSET_KEY".into()),
             )],
-            ..goose
+            ..goose.clone()
         };
         assert!(missing.environment().is_err());
+        // A provider key never copies the router's own credential, set or not.
+        let control = Invocation {
+            env: vec![("K".into(), EnvValue::Var(crate::serve::TOKEN_ENV.into()))],
+            ..goose
+        };
+        let error = control.environment().unwrap_err();
+        assert!(
+            format!("{error}").contains("model-router credential"),
+            "{error}"
+        );
     }
 
     #[test]

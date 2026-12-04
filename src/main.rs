@@ -415,6 +415,8 @@ enum Commands {
 }
 
 fn main() {
+    // SAFETY: first thing in `main`, before any thread starts.
+    unsafe { process::capture_env_secrets() };
     // An interactive harness's terminal host (see `process::host`), never
     // typed by people, so it bypasses argument parsing and project setup.
     if std::env::args_os()

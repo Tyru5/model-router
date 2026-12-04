@@ -16,40 +16,6 @@ pub use pty_bridge::{TerminalFrame, TerminalPump, slice_terminal_history_tail};
 pub use service::DesktopService;
 pub use shell_env::{ShellEnvResolver, ShellEnvStatus};
 
-/// Reads `name`, then overwrites its value in the environment block and
-/// unsets it. `remove_var` alone only unlinks the entry: `/proc/<pid>/environ`
-/// (and `ps eww` on macOS) keep serving the bytes the process started with.
-///
-/// # Safety
-///
-/// Call from `main` before any other thread starts.
-#[cfg(unix)]
-pub unsafe fn take_env_secret(name: &str) -> Option<String> {
-    unsafe extern "C" {
-        static mut environ: *mut *mut libc::c_char;
-    }
-    let value = std::env::var(name).ok();
-    // SAFETY: no other thread reads or writes the environment; every entry
-    // is a NUL-terminated `NAME=VALUE` string, and only its value bytes are
-    // overwritten.
-    unsafe {
-        let mut entry = environ;
-        while !entry.is_null() && !(*entry).is_null() {
-            let bytes = std::ffi::CStr::from_ptr(*entry).to_bytes();
-            if bytes.len() > name.len()
-                && bytes.starts_with(name.as_bytes())
-                && bytes[name.len()] == b'='
-            {
-                let start = (*entry).add(name.len() + 1);
-                std::ptr::write_bytes(start, b'x', bytes.len() - name.len() - 1);
-            }
-            entry = entry.add(1);
-        }
-        std::env::remove_var(name);
-    }
-    value
-}
-
 /// Serializes tests that set or read the process environment (including
 /// through `DesktopService::new`).
 #[cfg(test)]
@@ -63,7 +29,13 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// Call from `main`, after [`maybe_run_internal_helper`], before any other
 /// thread starts.
 pub unsafe fn init_process_env() -> ShellEnvStatus {
-    unsafe { shell_env::init_process_env(&service::default_provider_env_keys()) }
+    // The router's own credentials leave the environment block first, so
+    // neither the login-shell probe nor anything else this process starts
+    // inherits or reads them (see `model_router::process::env_secret`).
+    unsafe {
+        model_router::process::capture_env_secrets();
+        shell_env::init_process_env(&service::default_provider_env_keys())
+    }
 }
 
 /// Handles internal re-exec helper modes (`__pty-host` and `__mcp-bridge`)

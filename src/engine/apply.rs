@@ -51,6 +51,9 @@ impl ApplyPlan {
 /// Computes the patch plan for bringing a finished worktree run's changes into
 /// the main project checkout.
 pub fn apply_worktree_plan(run: &Run) -> Result<ApplyPlan> {
+    // What apply refuses (protected paths, block policies) comes from
+    // run.json, so a record edited since approval is refused before planning.
+    crate::trust::authorize_run(run)?;
     let project = fs::canonicalize(&run.project).unwrap_or_else(|_| run.project.clone());
     let workspace = fs::canonicalize(&run.workspace).unwrap_or_else(|_| run.workspace.clone());
     ensure!(

@@ -984,11 +984,7 @@ fn run_external_scanner_within(
     let mut cmd = Command::new(program);
     // The scanner gets no control-plane credential, like every stage child.
     for (name, _) in std::env::vars_os() {
-        let text = name.to_string_lossy();
-        if crate::adapters::CONTROL_PLANE_VARS
-            .iter()
-            .any(|p| text.starts_with(p))
-        {
+        if crate::adapters::is_control_plane_var(&name.to_string_lossy()) {
             cmd.env_remove(&name);
         }
     }

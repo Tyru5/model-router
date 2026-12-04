@@ -98,8 +98,7 @@ impl Backends {
     /// The webhook URL to post to, if the webhook is on. A URL in the
     /// environment turns it on by itself.
     pub fn webhook_target(&self) -> Option<String> {
-        if let Some(url) = std::env::var(URL_ENV)
-            .ok()
+        if let Some(url) = crate::process::env_secret(URL_ENV)
             .map(|u| u.trim().to_owned())
             .filter(|u| !u.is_empty())
         {

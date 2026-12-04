@@ -94,6 +94,67 @@ pub(super) fn signal_group(pid: u32, signal: i32) {
     }
 }
 
+/// The router's own credentials, as `capture_env_secrets` read them.
+static ENV_SECRETS: std::sync::OnceLock<Vec<(&'static str, String)>> = std::sync::OnceLock::new();
+
+/// Reads the router's own credentials (the `serve --http` and desktop dev
+/// server tokens, the notification webhook URL) into memory, overwrites
+/// their bytes in the environment block, and unsets them. Every process
+/// running as this user can read `/proc/<pid>/environ` (or `ps eww` on
+/// macOS), harnesses included, and `remove_var` alone keeps serving the bytes
+/// the process started with. `env_secret` returns the values afterwards.
+///
+/// # Safety
+///
+/// Call first in `main`, before any other thread starts.
+pub unsafe fn capture_env_secrets() {
+    unsafe extern "C" {
+        static mut environ: *mut *mut libc::c_char;
+    }
+    let names = [
+        crate::serve::TOKEN_ENV,
+        crate::notify::URL_ENV,
+        crate::adapters::DESKTOP_TOKEN_VAR,
+    ];
+    let secrets = names
+        .into_iter()
+        .filter_map(|name| Some((name, std::env::var(name).ok()?)))
+        .collect();
+    // SAFETY: no other thread reads or writes the environment; every entry
+    // is a NUL-terminated `NAME=VALUE` string, and only value bytes change.
+    unsafe {
+        let mut entry = environ;
+        while !entry.is_null() && !(*entry).is_null() {
+            let bytes = std::ffi::CStr::from_ptr(*entry).to_bytes();
+            if let Some(name) = names.iter().find(|name| {
+                bytes.len() > name.len()
+                    && bytes.starts_with(name.as_bytes())
+                    && bytes[name.len()] == b'='
+            }) {
+                let value = (*entry).add(name.len() + 1);
+                std::ptr::write_bytes(value, b'x', bytes.len() - name.len() - 1);
+            }
+            entry = entry.add(1);
+        }
+        for name in names {
+            std::env::remove_var(name);
+        }
+    }
+    let _ = ENV_SECRETS.set(secrets);
+}
+
+/// `name`'s value as `capture_env_secrets` read it, or from the environment
+/// in a process that never captured (tests, library callers).
+pub fn env_secret(name: &str) -> Option<String> {
+    match ENV_SECRETS.get() {
+        Some(secrets) => secrets
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.clone()),
+        None => std::env::var(name).ok(),
+    }
+}
+
 /// Whether any process, including a zombie, is still in group `pgid`.
 pub fn group_alive(pgid: u32) -> bool {
     // SAFETY: signal 0 only checks existence and permission.
