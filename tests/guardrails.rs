@@ -633,6 +633,26 @@ fn apply_worktree_brings_changes_back_uncommitted() {
 }
 
 #[test]
+fn apply_worktree_refuses_router_state_from_the_worktree() {
+    let dir = common::tempdir();
+    init_git(dir.path());
+    let mut impl_stage = stage("implement", Role::Implementation);
+    // The top-level `.model-router` ignores itself; a nested one doesn't.
+    impl_stage.extra_args = vec![
+        "--write-file".into(),
+        "sub/.model-router/planted.json".into(),
+    ];
+    let wf = Workflow::new("Worktree", vec![impl_stage]);
+    let settings = common::settings(&wf);
+    let mut run = Run::create(dir.path(), &settings, &wf, "plant".into(), true).unwrap();
+    assert_eq!(drive(&mut run), Action::Complete);
+
+    let err = engine::apply_worktree(&run, false).unwrap_err();
+    assert!(format!("{err:#}").contains("never applied"), "{err:#}");
+    assert!(!dir.path().join("sub/.model-router/planted.json").exists());
+}
+
+#[test]
 fn ship_blocks_added_secrets_and_protected_paths() {
     common::isolate_config_dir();
     let dir = common::tempdir();

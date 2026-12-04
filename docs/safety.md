@@ -428,6 +428,8 @@ cannot drive it through DNS rebinding.
   It is enforced for ordinary stages (the stage stops **blocked**), for fan-out
   candidates (the candidate stops **blocked** with its worktree retained), and
   again at candidate selection; `ship` and `apply` also refuse matching files.
+- Applying a worktree run refuses any path with a `.git` or `.model-router`
+  component, so a stage can't plant Git or router state in the checkout.
 - `ship` runs a built-in diff secret scanner (`secret_scan = true` by default)
   at plan time and again right before `git commit-tree`. It reads the full diff
   of the planned files only (no size cutoff; files Git treats as binary are

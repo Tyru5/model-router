@@ -87,6 +87,17 @@ pub fn apply_worktree_plan(run: &Run) -> Result<ApplyPlan> {
         "Run {} has no file changes in its worktree to apply",
         run.id
     );
+    // As for delegated task patches: a stage may not plant router or Git
+    // state in the checkout.
+    if let Some(bad) = files
+        .iter()
+        .find(|f| !crate::fanout::is_plain_repo_path(&f.path))
+    {
+        anyhow::bail!(
+            "Refusing to apply {}: `.git` and `.model-router` paths are never applied",
+            bad.path
+        );
+    }
     if !run.workflow.protected_paths.is_empty() {
         let paths: Vec<String> = files.iter().map(|f| f.path.clone()).collect();
         let hits = crate::policy::protected_matches(&run.workflow.protected_paths, &paths);

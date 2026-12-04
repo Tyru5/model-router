@@ -14,7 +14,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
-- The TUI's ship of a finished run (`S`) checks the run's approval before its preview runs a saved `secret_scanner`, and again before the commit whether or not the ship stage has `before_ship` hooks. Before, it checked only before running `before_ship` hooks.
+- Applying a worktree run refuses paths under `.git` or `.model-router`, as delegated task patches already did, so a stage can't plant router state in the checkout.
+- `model-router ship` and the TUI's ship of a finished run (`S`) check the run's approval before its preview runs a saved `secret_scanner`, and again before the commit whether or not the ship stage has `before_ship` hooks. Before, it checked only before running `before_ship` hooks.
 
 ## [0.4.0] - 2026-12-03
 

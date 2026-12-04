@@ -99,7 +99,8 @@ impl Fixture {
             .args(args)
             .env("PATH", std::env::join_paths(path).unwrap())
             .env("FAKE_GH_LOG", self.gh_log())
-            .env("MODEL_ROUTER_CONFIG_DIR", self.home.path().join("home"))
+            // The directory the run was approved in, as in real use.
+            .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
             .env("MODEL_ROUTER_NO_ANIMATION", "1")
             .envs(envs.iter().copied())
             .stdin(std::process::Stdio::null())
@@ -490,6 +491,16 @@ fn ad_hoc_ship_refuses_a_scanner_added_to_the_saved_run() {
         "{err:#}"
     );
     assert!(!marker.exists(), "the preview ran an unapproved scanner");
+
+    // `model-router ship` too, with no `before_ship` hooks.
+    let output = fx.cli(&["ship", &run.id, "--yes"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("changed since this run was approved"),
+        "{stderr}"
+    );
+    assert!(!marker.exists(), "the CLI ran an unapproved scanner");
 }
 
 #[test]
@@ -1104,7 +1115,7 @@ fn gh_failure_blocks_with_its_stderr() {
         .env("PATH", std::env::join_paths(path).unwrap())
         .env("FAKE_GH_LOG", fx.gh_log())
         .env("FAKE_GH_FAIL", "1")
-        .env("MODEL_ROUTER_CONFIG_DIR", fx.home.path().join("home"))
+        .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
@@ -1142,7 +1153,7 @@ fn ship_refuses_without_the_users_git_identity() {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "Some Assistant")
         .env("GIT_AUTHOR_EMAIL", "assistant@example.invalid")
-        .env("MODEL_ROUTER_CONFIG_DIR", fx.home.path().join("home"))
+        .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
