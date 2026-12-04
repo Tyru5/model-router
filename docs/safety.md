@@ -433,8 +433,9 @@ cannot drive it through DNS rebinding.
   It is enforced for ordinary stages (the stage stops **blocked**), for fan-out
   candidates (the candidate stops **blocked** with its worktree retained), and
   again at candidate selection; `ship` and `apply` also refuse matching files.
-- Applying a worktree run refuses any path with a `.git` or `.model-router`
-  component, so a stage can't plant Git or router state in the checkout.
+- Applying a worktree run, and choosing a fan-out candidate, refuse any path
+  with a `.git` or `.model-router` component, so a stage can't plant Git or
+  router state in the checkout.
 - Selection applies a patch the router makes again, in a temporary directory,
   from the candidate's recorded tree to the fan-out base, not the candidate's
   `changes.diff`, which sits in a directory the candidate could write. That

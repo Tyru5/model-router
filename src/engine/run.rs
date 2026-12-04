@@ -1945,7 +1945,17 @@ impl Run {
             .clone()
             .context("The candidate has no handoff")?;
         // The last gate before a candidate's patch reaches the workspace,
-        // whoever chose it and whatever its recorded status.
+        // whoever chose it and whatever its recorded status. As for Apply:
+        // a candidate may not plant router or Git state in the checkout.
+        if let Some(bad) = changes
+            .files
+            .iter()
+            .find(|f| !fanout::is_plain_repo_path(f))
+        {
+            return Ok(Err(format!(
+                "Candidate {id} changed {bad}: `.git` and `.model-router` paths are never applied. The workspace is unchanged. Choose another candidate or retry this stage"
+            )));
+        }
         if let Some(detail) =
             crate::policy::protected_detail(&self.workflow.protected_paths, &changes.files)
         {

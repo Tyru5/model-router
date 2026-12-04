@@ -767,6 +767,29 @@ fn a_chosen_candidate_applies_its_tree_not_its_saved_patch_file() {
 }
 
 #[test]
+fn a_candidate_that_writes_router_state_is_never_applied() {
+    let mut implement = fan_out(
+        &[("implement", "lines-1"), ("implement", "lines-3")],
+        "auto",
+    );
+    implement.extra_args = vec![
+        "--write-file".into(),
+        "sub/.model-router/planted.txt".into(),
+    ];
+    let Some((dir, mut run)) = git_run(vec![implement]) else {
+        return;
+    };
+    assert_eq!(drive(&mut run), Action::Stopped);
+    assert_eq!(run.status, Status::Blocked);
+    let error = run.error.clone().unwrap_or_default();
+    assert!(
+        error.contains("sub/.model-router/planted.txt") && error.contains("never applied"),
+        "{error}"
+    );
+    assert!(!dir.path().join("sub/.model-router").exists());
+}
+
+#[test]
 fn auto_judge_conflict_blocks_and_retry_candidate_applies_on_next_round() {
     let implement = fan_out(&[("implement", "lines-1"), ("implement", "fail")], "auto");
     let Some((dir, mut run)) = git_run(vec![implement]) else {
