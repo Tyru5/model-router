@@ -73,8 +73,10 @@ the saved workflow (stage order, `when_changed`, roles, `enabled`, checks and
 policies, ship options) invalidates that approval. A stage's `mode` and models
 are left out: retry, take-over, and `--unattended` change them, and they grant
 no permission. Raising a budget (`resume --budget-usd`/`--budget-tokens`, `[B]`)
-moves the approval to the raised caps. A config cannot reapprove a run whose
-digest no longer matches;
+moves the approval to the raised caps. A receipt written by v0.4.0 or earlier
+covered only commands and permissions; it is accepted while those still match
+and is rewritten on first use to cover the whole workflow (new receipts start
+with `v2 `). A config cannot reapprove a run whose digest no longer matches;
 to replay such a run anyway, review its run.json, run `trust --revoke`, and
 trust the matching config again. An update to model-router that changes how
 settings are assessed (for example, which harness settings escalate) can

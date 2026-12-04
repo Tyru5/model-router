@@ -509,11 +509,10 @@ fn snapshot_items_parts(
     providers: &BTreeMap<String, Provider>,
     delegates: &BTreeMap<String, Delegate>,
 ) -> Vec<String> {
-    let mut items = dangerous_parts(workflows, adapters, providers, delegates, None);
+    let mut items = executable_items_parts(workflows, adapters, providers, delegates);
     for workflow in workflows {
         // What apply and ship refuse is bound too, so a saved run edited to
-        // drop a protected path or block policy loses its approval. Neither
-        // adds a line when absent, so runs without them keep their digest.
+        // drop a protected path or block policy loses its approval.
         if !workflow.protected_paths.is_empty() {
             items.push(format!(
                 "protected paths in {}: {:?}",
@@ -530,7 +529,7 @@ fn snapshot_items_parts(
         // quorum, ship options. Not a stage's `mode` or a model: retry,
         // take-over, and `--unattended` change them on an approved run, and
         // neither grants a permission (harness, sandbox, and native settings
-        // are on the lines below).
+        // are on the execution policy lines).
         let mut bound = workflow.clone();
         for stage in &mut bound.stages {
             stage.mode = config::Mode::default();
@@ -544,6 +543,20 @@ fn snapshot_items_parts(
             workflow.name,
             serde_json::to_string(&bound).unwrap_or_default()
         ));
+    }
+    items
+}
+
+/// The executable settings and permissions a run approval covered through
+/// v0.4.0: what its receipts hold a digest of (see `legacy_receipt`).
+fn executable_items_parts(
+    workflows: &[Workflow],
+    adapters: &BTreeMap<String, CustomAdapter>,
+    providers: &BTreeMap<String, Provider>,
+    delegates: &BTreeMap<String, Delegate>,
+) -> Vec<String> {
+    let mut items = dangerous_parts(workflows, adapters, providers, delegates, None);
+    for workflow in workflows {
         for stage in &workflow.stages {
             items.push(format!(
                 "execution policy in {} / {}: harness {}; sandbox {}; network {}; native settings {:?}; candidate harnesses {:?}{}",
@@ -571,6 +584,31 @@ fn snapshot_items_parts(
 
 /// Starts the run-approval item that holds a whole saved workflow.
 const WORKFLOW_ITEM: &str = "saved workflow ";
+
+/// Starts every run-approval receipt written since the approval covered the
+/// whole workflow. A receipt without it was written by v0.4.0 or earlier.
+const RECEIPT_V2: &str = "v2 ";
+
+fn receipt(items: &[String]) -> String {
+    format!("{RECEIPT_V2}{}", digest(items))
+}
+
+/// Whether `text` is a receipt v0.4.0 or earlier wrote for `run`, while
+/// `run`'s executable settings are still the ones it approved. Such a
+/// receipt is upgraded in place, so the run works without approving again.
+fn legacy_receipt(run: &crate::engine::Run, text: &str) -> bool {
+    // A receipt is written by the router outside the workspace, so a stage
+    // cannot mint one; `digest` differs from what v0.4.0 hashed only for an
+    // item holding a newline, which therefore needs approving again.
+    !text.starts_with(RECEIPT_V2)
+        && text
+            == digest(&executable_items_parts(
+                std::slice::from_ref(&run.workflow),
+                &run.adapters,
+                &run.providers,
+                &run.delegates,
+            ))
+}
 
 fn run_items(run: &crate::engine::Run) -> Vec<String> {
     snapshot_items_parts(
@@ -629,7 +667,7 @@ fn write_run_approval_items(project: &Path, id: &str, items: &[String]) -> Resul
     }
     let directory = run_approvals(project);
     fs::create_dir_all(&directory)?;
-    crate::storage::atomic_write(&directory.join(id), digest(items).as_bytes())
+    crate::storage::atomic_write(&directory.join(id), receipt(items).as_bytes())
 }
 
 /// Applies a change the user asked for to an approved run's workflow, such
@@ -669,8 +707,14 @@ fn authorize_run_locked(run: &crate::engine::Run, explicit: Option<&Path>) -> Re
             return Err(error).with_context(|| format!("Read run approval {}", path.display()));
         }
     };
-    if items.is_empty() || receipt.as_deref() == Some(digest(&items).as_str()) {
+    if items.is_empty() || receipt.as_deref() == Some(self::receipt(&items).as_str()) {
         return Ok(());
+    }
+    if receipt
+        .as_deref()
+        .is_some_and(|text| legacy_receipt(run, text))
+    {
+        return write_run_approval_items(&run.project, &run.id, &items);
     }
     // Older records have no receipt. They may use only executable settings
     // and policies still present in today's trusted configuration. This also allows a
@@ -1376,6 +1420,48 @@ mod tests {
             error.contains("changed since this run was approved"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn a_receipt_from_v0_4_keeps_its_run_approved_and_is_upgraded() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings.workflows[0].stages.truncate(1);
+        let mut run = crate::engine::Run::create(
+            dir.path(),
+            &settings,
+            &settings.workflows[0],
+            "Task".into(),
+            false,
+        )
+        .unwrap();
+        let path = run_approvals(&run.project).join(&run.id);
+        // What v0.4.0 wrote: a bare digest of the executable settings.
+        let legacy = digest(&executable_items_parts(
+            std::slice::from_ref(&run.workflow),
+            &run.adapters,
+            &run.providers,
+            &run.delegates,
+        ));
+        fs::write(&path, &legacy).unwrap();
+        authorize_run(&run).unwrap();
+        // Upgraded once: from now on the whole workflow is bound.
+        let upgraded = fs::read_to_string(&path).unwrap();
+        assert!(upgraded.starts_with(RECEIPT_V2), "{upgraded}");
+        let mut gate = run.clone();
+        gate.workflow.stages[0].enabled = false;
+        assert!(authorize_run(&gate).is_err());
+        authorize_run(&run).unwrap();
+
+        // A legacy receipt never approves changed executable settings, and an
+        // upgraded receipt never falls back to the legacy comparison.
+        fs::write(&path, &legacy).unwrap();
+        run.workflow.stages[0].extra_args = vec!["--changed".into()];
+        assert!(authorize_run(&run).is_err());
+        let mut edited = gate.clone();
+        edited.workflow.stages[0].extra_args.clear();
+        fs::write(&path, &upgraded).unwrap();
+        assert!(authorize_run(&edited).is_err());
     }
 
     #[test]
