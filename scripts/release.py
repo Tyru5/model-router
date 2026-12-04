@@ -281,7 +281,7 @@ def update_site(version: str, date: dt.date, headline: str, notes: str) -> None:
     text = path.read_text()
     text = replace_once(
         text,
-        r'(<a class="rel" href="[^"]*"><b>)[^<]*(</b>)[^<]*( Release notes</a>)',
+        r'(<a class="rel" href="[^"]*"><b>)[^<]*(</b><span>)[^<]*(</span><em>Release notes</em></a>)',
         lambda m: f"{m.group(1)}{version}{m.group(2)}{headline}{m.group(3)}",
         "the release lede in site/index.html",
     )
@@ -299,6 +299,18 @@ def update_site(version: str, date: dt.date, headline: str, notes: str) -> None:
         f"Model Router {version}. MIT",
         "the footer version in site/index.html",
     )
+    # The desktop DMG's name carries the version, so its links can't use
+    # releases/latest. desktop-release.yml attaches it after the tag publishes.
+    text, links = re.subn(
+        r"releases/download/v[^/\"]+/model-router-desktop-[^\"/]+?-macos-universal\.dmg",
+        f"releases/download/v{version}/model-router-desktop-{version}-macos-universal.dmg",
+        text,
+    )
+    text, labels = re.subn(
+        r'(<span class="dmg-v">)[^<]*(</span>)', rf"\g<1>{version}\g<2>", text
+    )
+    if not links or not labels:
+        fail("could not find the desktop download in site/index.html")
     path.write_text(text)
 
 

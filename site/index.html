@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model Router: run one coding task through several agents</title>
-<meta name="description" content="Model Router is a terminal app and CLI that runs one coding task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage.">
-<meta name="theme-color" content="#EEF2F3">
+<meta name="description" content="Model Router runs one coding task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage. A terminal app and CLI for Linux and macOS, and a desktop app for the Mac.">
+<meta name="theme-color" content="#F7F9F6">
 <script>
 /* Theme before first paint: saved choice, else the system setting. setTheme also
    recolours the browser toolbar and, once the button exists, its pressed state. */
 (()=>{const d=document.documentElement,m=matchMedia('(prefers-color-scheme: dark)'),saved=()=>{try{return localStorage.getItem('theme')}catch{return null}},meta=document.querySelector('meta[name=theme-color]');
-window.setTheme=t=>{d.dataset.theme=t;meta.content=t==='dark'?'#111A22':'#EEF2F3';document.querySelector('.theme')?.setAttribute('aria-pressed',t==='dark')};
+window.setTheme=t=>{d.dataset.theme=t;meta.content=t==='dark'?'#0F120F':'#F7F9F6';document.querySelector('.theme')?.setAttribute('aria-pressed',t==='dark')};
 const auto=()=>setTheme(saved()||(m.matches?'dark':'light'));auto();m.addEventListener('change',auto)})();
 </script>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -22,90 +22,139 @@ const auto=()=>setTheme(saved()||(m.matches?'dark':'light'));auto();m.addEventLi
 <meta property="og:site_name" content="Model Router">
 <meta property="og:url" content="https://model-router.dev/">
 <meta property="og:title" content="Model Router: run one coding task through several agents">
-<meta property="og:description" content="Run one coding task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage. It ends with a brief of what changed and how it was checked.">
+<meta property="og:description" content="Run one coding task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage. In your terminal, or in the desktop app for the Mac.">
 <meta property="og:image" content="https://model-router.dev/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Model Router: run one coding task through several agents. A Model Router run lists its stages, all complete: Investigate on codex, Implement on claude sonnet, Review on amp, and Review summary on codex, over a painting of a braided river delta.">
+<meta property="og:image:alt" content="Model Router: one coding task, run through several agents. A terminal app and CLI, and a desktop app for the Mac, shown running stages as lanes over a painting of a braided river at dusk.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Model Router: run one coding task through several agents">
 <meta name="twitter:description" content="Run one task through Codex, Claude Code, Amp, Cursor, or your own CLI, with a model you pick for each stage.">
 <meta name="twitter:image" content="https://model-router.dev/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --img-delta:url(delta.jpg); --img-estuary:url(estuary.jpg); --img-channels:url(channels.jpg);
-  --mist:#EEF2F3; --mist-2:#E3E9EB; --ink:#17212B; --slate:#4D5B66; --rule:#CCD5D9; --water:#5E7C93;
-  --t-bg:#0d1421; --t-fg:#dee7f2; --t-mut:#8da0b4; --t-acc:#4fd1c5; --t-line:#2e4156; --t-sel:#1d3d46;
-  --t-warn:#f6c15b; --t-red:#fa7e7e; --t-blue:#73b8ff; --t-vio:#a691f9;
-  --surface:#fff; --glass:rgba(255,255,255,.8); --edge:rgba(23,33,43,.14); --sub:#34424D;
-  --on-ink:#fff; --ink-hover:#2A3846; --code-c:#7B8A95; --dim:none; --veil:rgba(0,0,0,0);
+  --bg:#F7F9F6; --tile:#EDF1EC; --tile-2:#E1E7E0; --ink:#131613; --slate:#596159; --mute:#8A918A; --rule:#D3D9D2; --water:#3F78BF;
+  --pill:#F7F9F6; --pill-edge:rgba(19,22,19,.12); --solid:#131613; --on-solid:#EAF3E9; --solid-hover:#2F372F;
+  --night:#131613; --night-2:#1E221E; --night-ink:#E1E7E0; --night-sub:#9CA49C; --night-rule:#2A302A;
+  --t-bg:#0F120F; --t-fg:#E1E7E0; --t-mut:#9CA49C; --t-acc:#54B879; --t-line:#2F372F; --t-sel:#1E2E22;
+  --t-warn:#D6A038; --t-red:#D67670; --t-blue:#6CA0E0; --t-vio:#EA7BBC;
+  --shadow:0 24px 60px -28px rgba(0,0,0,.55),0 0 0 1px rgba(19,22,19,.14);
   color-scheme:light;
 }
 [data-theme=dark]{
-  --mist:#111A22; --mist-2:#1C2731; --ink:#E4EBEF; --slate:#9DADB8; --rule:#2B3945; --water:#83A8C2;
-  --surface:#151F28; --glass:rgba(21,31,40,.82); --edge:rgba(228,235,239,.14); --sub:#B7C4CD;
-  --on-ink:#111A22; --ink-hover:#C9D5DC; --code-c:#7F909C; --dim:brightness(.42) saturate(.8); --veil:rgba(10,16,23,.6);
+  --bg:#0F120F; --tile:#181C18; --tile-2:#1E221E; --ink:#E1E7E0; --slate:#9CA49C; --mute:#737A73; --rule:#878B8633; --water:#6CA0E0;
+  --pill:#1E221E; --pill-edge:#F6FFF526; --solid:#EAF3E9; --on-solid:#131613; --solid-hover:#D3DBD2;
+  --night:#131613; --night-2:#1E221E; --night-rule:#878B8633;
+  --shadow:0 24px 60px -28px rgba(0,0,0,.85),0 0 0 1px #878B8633;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--mist);color:var(--ink);font:400 17px/1.6 "Instrument Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 "Geist",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:0 8px 8px}
 a{color:inherit}
-:focus-visible{outline:2px solid var(--water);outline-offset:3px;border-radius:3px}
-code,pre,kbd{font-family:"JetBrains Mono",ui-monospace,monospace}
-p code,li code,figcaption code{font-size:.86em;background:var(--mist-2);padding:1px 5px;border-radius:4px}
-.wrap{max-width:1160px;margin:0 auto;padding:0 32px}
+img{display:block;max-width:100%;height:auto}
+:focus-visible{outline:2px solid var(--water);outline-offset:3px;border-radius:4px}
+code,pre,kbd{font-family:"Geist Mono",ui-monospace,monospace}
+p code,li code,span code,figcaption code{font-size:.84em;background:var(--tile-2);padding:1px 5px;border-radius:4px}
 
-/* ---------- hero ---------- */
-.hero{position:relative;background:var(--mist);padding-bottom:40px;overflow:hidden}
-.hero::before{content:"";position:absolute;left:0;right:0;top:330px;bottom:0;background:var(--img-delta) center 70%/cover no-repeat;filter:var(--dim);-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 260px);mask-image:linear-gradient(180deg,transparent 0,#000 260px);pointer-events:none}
-.hero>*{position:relative}
-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;height:76px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;text-decoration:none;white-space:nowrap}
-.brand svg{width:28px;height:28px;border-radius:6px}
-[data-theme=dark] .brand svg{box-shadow:0 0 0 1px var(--rule)}
-nav ul{display:flex;gap:30px;list-style:none;margin:0 0 0 auto;padding:0;font-size:15px;font-weight:500}
-.theme{flex:none;display:grid;place-items:center;width:36px;height:36px;margin-left:22px;border:1px solid var(--rule);border-radius:9px;background:transparent;color:var(--slate);cursor:pointer}
-.theme:hover{color:var(--ink);border-color:var(--slate)}
-.theme svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.theme .sun,[data-theme=dark] .theme .moon{display:none}
-[data-theme=dark] .theme .sun{display:block}
+/* ---------- bento ---------- */
+.grid{display:grid;gap:8px;margin-top:8px}
+.tile{position:relative;background:var(--tile);border-radius:12px;overflow:hidden;min-width:0}
+.pad{padding:64px}
+.night{background:var(--night);color:var(--night-ink)}
+.night p{color:var(--night-sub)}
+.night .say{color:var(--night-ink)}
+.night .say span{color:var(--night-sub)}
+[data-theme=dark] .night{box-shadow:inset 0 0 0 1px var(--night-rule)}
+.night code{background:var(--night-2)!important;color:var(--night-ink)}
+.paint{background:var(--img) var(--pos,50% 50%)/cover no-repeat}
+.paint::before{content:"";position:absolute;inset:0;background:inherit;filter:var(--dim);border-radius:inherit}
+.paint>*{position:relative}
+.say{font-weight:500;font-size:clamp(21px,2vw,27px);line-height:1.3;letter-spacing:-.015em;margin:0;max-width:30ch}
+.say span{color:var(--slate)}
+.say.wide{max-width:42ch}
+h2.say{font-size:clamp(24px,2.3vw,32px);line-height:1.18;max-width:24ch;margin-bottom:14px}
+.kicker{font:500 13px "Geist Mono",monospace;letter-spacing:.02em;color:var(--mute);margin:0 0 18px;text-transform:uppercase}
+.night .kicker{color:var(--night-sub)}
+
+/* ---------- nav ---------- */
+nav{display:flex;align-items:center;gap:16px;height:64px;padding:0 20px 0 14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16.5px;text-decoration:none;white-space:nowrap}
+.brand svg{width:26px;height:26px;border-radius:6px}
+nav ul{display:flex;gap:26px;list-style:none;margin:0 0 0 auto;padding:0;font-size:15px;font-weight:500}
 nav ul a{text-decoration:none;color:var(--slate)}
 nav ul a:hover{color:var(--ink)}
-.lede{text-align:center;padding:26px 0 0}
-.rel{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;color:var(--slate);text-decoration:none;background:var(--glass);border:1px solid var(--edge);border-radius:999px;padding:4px 14px 4px 5px;margin-bottom:22px}
-.rel b{font:600 12px "JetBrains Mono",monospace;color:var(--on-ink);background:var(--ink);border-radius:999px;padding:2px 9px}
-.rel:hover{color:var(--ink);border-color:var(--slate)}
-h1{font-weight:600;font-size:clamp(36px,4.6vw,60px);line-height:1.04;letter-spacing:-.028em;margin:0 auto;max-width:17ch}
-.sub{font-size:18.5px;line-height:1.55;color:var(--sub);max-width:54ch;margin:18px auto 0}
-.install{display:flex;max-width:760px;margin:26px auto 0;background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--edge);border-radius:10px;overflow:hidden;text-align:left}
-.install code{flex:1;min-width:0;padding:11px 16px;font-size:12.5px;line-height:1.6;color:var(--ink);overflow-wrap:anywhere}
-.install button{flex:none;border:0;border-left:1px solid var(--edge);background:var(--ink);color:var(--on-ink);font:600 14px "Instrument Sans",sans-serif;padding:0 20px;cursor:pointer}
-.install button:hover{background:var(--ink-hover)}
-.meta{margin:10px 0 0;font-size:15px;color:var(--slate)}
-.meta a{color:var(--ink)}
-.t3{display:inline-flex;align-items:center;gap:10px;margin:14px auto 0;padding:7px 8px 7px 16px;border-radius:999px;background:rgba(23,33,43,.86);color:#E8EEF0;font-size:14.5px;text-decoration:none}
-.t3 b{font-weight:600;color:#fff}
-.t3 span.go{background:#E8EEF0;color:#17212B;border-radius:999px;padding:2px 10px;font-weight:600;font-size:13px}
-.t3:hover{background:#17212B}
-[data-theme=dark] .t3{background:#1F2B36;box-shadow:inset 0 0 0 1px var(--edge)}
-[data-theme=dark] .t3:hover{background:#26343F}
+.theme{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:6px;border:1px solid var(--rule);border-radius:7px;background:transparent;color:var(--slate);cursor:pointer}
+.theme:hover{color:var(--ink);border-color:var(--slate)}
+.theme svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.theme .sun,[data-theme=dark] .theme .moon{display:none}
+[data-theme=dark] .theme .sun{display:block}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:7px;font:500 15.5px "Geist",sans-serif;text-decoration:none;border:0;cursor:pointer;white-space:nowrap}
+.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn.solid{background:var(--solid);color:var(--on-solid)}
+.btn.solid:hover{background:var(--solid-hover)}
+.btn.soft{background:var(--tile-2);color:var(--slate)}
+.btn.soft:hover{color:var(--ink)}
+.night .btn.soft{background:var(--night-2);color:var(--night-sub)}
+.night .btn.soft:hover{color:var(--night-ink)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.pills li,.pills a{display:inline-block;padding:5px 12px;border-radius:6px;background:var(--pill);border:1px solid var(--pill-edge);font-size:15px;font-weight:500;color:var(--slate);text-decoration:none}
+.pills a:hover{color:var(--ink)}
+.pills li:has(>a){padding:0;border:0;background:none}
+.pills .on{background:var(--solid);color:var(--on-solid);border-color:transparent}
+
+/* ---------- hero ---------- */
+.hero{grid-template-columns:minmax(330px,1fr) 2.15fr;min-height:min(860px,calc(100vh - 72px))}
+.intro{display:flex;flex-direction:column;justify-content:flex-end;padding:56px 56px 60px}
+.mark{width:76px;height:76px;border-radius:17px;box-shadow:0 18px 40px -16px rgba(0,0,0,.55);margin-bottom:40px}
+.rel{display:block;margin:0 0 24px;font-size:15px;line-height:1.45;color:var(--slate);text-decoration:none;text-wrap:pretty}
+.rel b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:.5em}
+.rel span{margin-right:.35em}
+.rel em{font-style:normal;color:var(--ink);white-space:nowrap;text-decoration:underline 1px var(--rule);text-underline-offset:4px}
+.rel:hover em{text-decoration-color:currentColor}
+h1{font-weight:500;font-size:clamp(32px,2.9vw,42px);line-height:1.06;letter-spacing:-.03em;margin:0 0 30px}
+h1 span{display:block;color:var(--slate)}
+.forms{display:flex;flex-wrap:wrap;gap:8px 18px;margin:28px 0 0;padding:0;list-style:none;font-size:14.5px;color:var(--slate)}
+.forms li{display:flex;align-items:center;gap:7px}
+.forms svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.t3{display:inline-flex;align-items:center;gap:8px;margin-top:22px;font-size:14px;color:var(--slate);text-decoration:none}
+.t3 b{color:var(--ink);font-weight:600}
+.t3 span{border-bottom:1px solid var(--rule)}
+.t3:hover span{border-color:var(--slate)}
+.stage{background:#131613 url(delta-dusk.jpg) 50% 62%/cover no-repeat;display:flex;align-items:center;justify-content:center;padding:56px 40px}
+.stage::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(19,22,19,0) 40%,rgba(19,22,19,.45));pointer-events:none}
+.orb{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;opacity:0;transition:opacity 1.2s ease}
+.orb.on{opacity:1}
+.intro>*:not(.orb){position:relative}
+.intro .orb.on{opacity:.42}
+.stage-in{position:relative;width:100%;max-width:1060px;aspect-ratio:16/10.6}
+.mac{position:absolute;right:0;top:0;width:88%;border-radius:8px;overflow:hidden;background:#111a22;box-shadow:var(--shadow)}
+.mac .bar,.mini .bar{position:relative}
+.mac img{width:100%;height:auto}
+.mac,.shot.img{background:#131613}
+.mini{position:absolute;left:0;bottom:0;width:54%;border-radius:8px;overflow:hidden;background:var(--t-bg);box-shadow:0 40px 80px -24px rgba(0,0,0,.75),0 0 0 1px rgba(0,0,0,.35)}
+.mini .tui{padding:10px 8px 12px}
+.tag{position:absolute;z-index:1;font:500 12.5px "Geist",sans-serif;color:#fff;background:rgba(10,18,26,.7);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:3px 11px}
 
 /* ---------- TUI frames ---------- */
-.window{margin:44px auto 0;max-width:1080px;border-radius:12px;background:var(--t-bg);box-shadow:0 40px 90px -30px rgba(10,24,36,.55),0 0 0 1px rgba(10,24,36,.35);overflow:hidden}
-.window:focus-visible{outline:3px solid #fff;outline-offset:4px}
-.bar{display:flex;align-items:center;gap:8px;height:34px;padding:0 14px;background:#0a101b;border-bottom:1px solid var(--t-line);font:400 12px "JetBrains Mono",monospace;color:var(--t-mut)}
-.bar i{width:11px;height:11px;border-radius:50%;background:#26354a}
-.bar span{margin:0 auto;padding-right:50px}
+.window{margin:44px auto 0;max-width:1080px;border-radius:8px;background:var(--t-bg);box-shadow:0 40px 90px -30px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.08);overflow:hidden}
+.window:focus-visible{outline:3px solid var(--t-acc);outline-offset:4px}
+.bar{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;background:#0B0E0B;border-bottom:1px solid var(--t-line);font:400 12px "Geist Mono",monospace;color:var(--t-mut)}
+.bar i{width:11px;height:11px;border-radius:50%;background:#2F372F}
+.bar span{margin:0 auto;padding-right:50px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar em{font-style:normal;position:absolute;right:16px}
 .window .bar{position:relative}
 .window.focused .bar em{color:var(--t-acc)}
+.mac .bar{background:#111411;border-color:#2F372F}
 .fit{overflow:hidden}
 .window .tui{margin:0 auto}
-.tui{color:var(--t-fg);font:400 12.5px/1.5 "JetBrains Mono",monospace;padding:10px 6px 8px;width:max-content}
+.tui{color:var(--t-fg);font:400 12.5px/1.5 "Geist Mono",monospace;padding:10px 6px 8px;width:max-content}
 .tui pre{margin:0;font:inherit;white-space:pre}
 .cols{display:grid;grid-template-columns:auto auto}
 .view{display:none}.view.on{display:block}
@@ -117,162 +166,240 @@ h1{font-weight:600;font-size:clamp(36px,4.6vw,60px);line-height:1.04;letter-spac
 .k{color:var(--t-fg);font-weight:600}
 .inv{background:var(--t-acc);color:var(--t-bg);font-weight:600}
 .bold{font-weight:600}
-.cap{margin:14px 0 0;text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 8px rgba(10,24,36,.6)}
-.cap kbd{font-size:12px;background:rgba(13,20,33,.75);border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:0 6px}
-
-/* ---------- painted tiles ---------- */
-.tile{position:relative;border-radius:16px;background:linear-gradient(var(--veil),var(--veil)),var(--img-channels) var(--pos,50% 50%)/var(--size,1400px) auto;padding:var(--pad,44px);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.tile::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--edge);pointer-events:none}
-.shot{width:100%;border-radius:10px;background:var(--t-bg);box-shadow:0 30px 60px -24px rgba(10,24,36,.6),0 0 0 1px rgba(10,24,36,.3);overflow:hidden}
+.cap{margin:16px 0 0;text-align:center;font-size:14px;color:var(--night-sub)}
+.cap kbd{font-size:12px;background:var(--night-2);border:1px solid var(--night-rule);border-radius:4px;padding:0 6px;color:var(--night-ink)}
+.shot{width:100%;border-radius:8px;background:var(--t-bg);box-shadow:var(--shadow);overflow:hidden}
 .shot .tui{padding:12px 8px}
+.shot.img{background:#111a22}
+.shot.img img{width:100%;height:auto}
 
-section{padding:112px 0}
-h2{font-weight:600;font-size:clamp(30px,3.4vw,42px);line-height:1.1;letter-spacing:-.022em;margin:0 0 16px;max-width:22ch}
-.intro{font-size:19px;color:var(--slate);max-width:58ch;margin:0}
-.row{display:grid;grid-template-columns:.78fr 1.22fr;gap:64px;align-items:center}
-.row+.row{margin-top:112px}
-.row.flip{grid-template-columns:1.22fr .78fr}
-.row.flip>.copy{order:2}
-.row>*{min-width:0}
-.row h3{font-weight:600;font-size:clamp(26px,2.6vw,32px);line-height:1.12;letter-spacing:-.02em;margin:0 0 14px}
-.row p{margin:0 0 14px;color:var(--slate);max-width:44ch}
-.row .more{font-size:15px;font-weight:500;color:var(--ink)}
-.list{list-style:none;margin:20px 0 0;padding:0}
-.list li{padding:11px 0;border-top:1px solid var(--rule);font-size:15.5px;color:var(--slate)}
-.list li b{color:var(--ink);font-weight:600}
-.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:52px}
-.trio>*{min-width:0}
-.trio .tile{height:300px}
-figure{margin:0}
-figcaption{margin-top:16px;font-size:15.5px;color:var(--slate)}
-figcaption b{display:block;color:var(--ink);font-weight:600;font-size:17px;margin-bottom:2px}
-.band{background:var(--surface);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+/* ---------- statement + TUI showcase ---------- */
+.showcase{padding:72px 64px 56px}
+.showcase .say{max-width:40ch}
 
-/* offline demo */
-.demo{display:grid;grid-template-columns:.78fr 1.22fr;gap:64px;align-items:start}
-.demo>*{min-width:0}
-.demo .steps{list-style:none;margin:24px 0 0;padding:0}
-.demo .steps li{padding:12px 0;border-top:1px solid var(--rule);font-size:15.5px;color:var(--slate)}
-.demo .steps li b{color:var(--ink);font-weight:600;display:block}
-.term{background:var(--t-bg);color:var(--t-fg);border-radius:12px;box-shadow:0 30px 60px -30px rgba(10,24,36,.5);overflow:hidden}
+/* ---------- two ways in ---------- */
+.two{grid-template-columns:1fr 1fr}
+.way{display:flex;flex-direction:column;padding:56px 64px 60px}
+.way .vis{flex:1;display:flex;align-items:center;justify-content:center;min-height:380px;margin:0 -16px 44px}
+.way .say{margin-bottom:24px}
+.pillrow{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;align-items:center;font-size:15.5px;color:var(--slate)}
+
+/* ---------- drive it ---------- */
+.drive{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;padding:72px 64px;background-image:radial-gradient(rgba(246,255,245,.06) 1px,transparent 1px);background-size:22px 22px}
+.drive>*{min-width:0}
+.steps{list-style:none;margin:32px 0 30px;padding:0}
+.steps li+li{margin-top:4px}
+.steps button{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;padding:8px 0;cursor:pointer;font-size:17px;color:var(--night-sub)}
+.steps button:hover,.steps button[aria-expanded=true]{color:var(--night-ink)}
+.steps button svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .15s}
+.steps button[aria-expanded=true] svg{transform:rotate(90deg)}
+.steps pre{display:none;margin:6px 0 10px;padding:12px 16px;background:var(--night-2);border:1px solid var(--night-rule);border-radius:10px;font-size:13px;line-height:1.6;color:var(--night-ink);overflow-x:auto}
+.steps button[aria-expanded=true]+pre{display:block}
+.steps pre i{font-style:normal;color:var(--t-acc)}
+.steps pre .d{color:var(--night-sub)}
+.term{background:var(--t-bg);color:var(--t-fg);border-radius:8px;border:1px solid var(--night-rule);overflow:hidden}
+.term .bar{position:relative}
 .term pre{margin:0;padding:18px 20px;font-size:12.5px;line-height:1.62;overflow-x:auto}
 .term .p{color:var(--t-acc)}
 .term .cut{color:var(--t-mut);font-style:italic}
+.drive .note{font-size:15px;color:var(--night-sub);margin:14px 0 0}
+.drive .note code{background:var(--night-2);color:var(--night-ink)}
 
-.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:0 40px;margin-top:44px}
-.rules div{padding:20px 0;border-top:1px solid var(--rule)}
-.rules h3{margin:0 0 4px;font-size:17px;font-weight:600}
-.rules p{margin:0;font-size:15.5px;color:var(--slate)}
-.harness{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;align-items:start}
+/* ---------- feature quads ---------- */
+.quad{grid-template-columns:1fr 1fr}
+.feat{display:flex;flex-direction:column;padding:72px 64px 60px}
+.feat .vis{flex:1;display:flex;align-items:center;justify-content:center;min-height:420px;margin-bottom:48px}
+.feat .vis.left{justify-content:flex-start}
+.feat .say{max-width:34ch}
+.side{width:min(460px,92%);border-radius:10px;overflow:hidden;box-shadow:var(--shadow);background:#131613}
+.crop{width:100%;aspect-ratio:16/10;border-radius:12px;overflow:hidden;box-shadow:var(--shadow);background:#0d1218}
+.crop img{width:180%;max-width:none;transform:translate(var(--x,-24%),var(--y,-40%))}
+
+/* ---------- trio ---------- */
+.lead{padding:72px 64px 0;grid-column:1/-1;background:transparent}
+.trio{grid-template-columns:repeat(3,1fr)}
+.trio .tile{display:flex;flex-direction:column}
+.trio .vis{background:var(--night);background-image:radial-gradient(rgba(246,255,245,.07) 1px,transparent 1px);background-size:18px 18px;display:flex;align-items:center;justify-content:center;height:320px;padding:22px}
+.trio figcaption{padding:28px 32px 34px;font-size:15.5px;color:var(--slate)}
+.trio figcaption b{display:block;color:var(--ink);font-weight:500;font-size:18px;margin-bottom:4px;letter-spacing:-.01em}
+figure{margin:0}
+
+/* ---------- safety ---------- */
+.safety{display:block}
+.safety .copy{position:relative;z-index:1;padding:72px 64px}
+.safety .art{position:absolute;inset:0 0 0 38%;background:var(--img) 60% 55%/cover no-repeat;-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 25%,#000 70%);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.35) 25%,#000 70%);filter:brightness(.8) saturate(.9)}
+.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:30px 40px;margin-top:44px}
+.rules svg{width:30px;height:30px;fill:none;stroke:var(--night-ink);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;margin-bottom:12px}
+.rules h3{margin:0 0 4px;font-size:15.5px;font-weight:500}
+.rules p{margin:0;font-size:14.5px;line-height:1.5}
+
+/* ---------- box ---------- */
+.box{display:grid;grid-template-columns:repeat(4,1fr);gap:56px 32px;padding:84px 64px}
+.box a{display:block;text-align:center;text-decoration:none}
+.box svg{width:36px;height:36px;fill:none;stroke:var(--ink);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;margin:0 auto 14px}
+.box b{display:block;font-weight:500;font-size:18px;letter-spacing:-.01em}
+.box span{display:block;max-width:26ch;margin:2px auto 0;font-size:16px;line-height:1.4;color:var(--slate)}
+.box a:hover b{text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- harnesses ---------- */
+.harness{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;align-items:center;padding:72px 64px}
 .harness>*{min-width:0}
-.names{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 0;padding:0;list-style:none}
-.names li{border:1px solid var(--rule);background:var(--mist);border-radius:999px;padding:6px 14px;font-size:15px;font-weight:500}
-.names li.cu{border-style:dashed;color:var(--slate);background:transparent}
-pre.cli{margin:0;background:var(--mist);border:1px solid var(--rule);border-radius:10px;padding:22px 24px;font-size:13.5px;line-height:1.8;overflow-x:auto;color:var(--ink)}
-pre.cli .c{color:var(--code-c)}
+.harness .pills{gap:10px}
+.harness .pills li{font-size:16px;padding:8px 16px}
+.harness .pills li.cu{border-style:dashed;background:transparent}
 
-.releases{list-style:none;margin:40px 0 0;padding:0;border-left:2px solid var(--rule)}
-.releases li{position:relative;display:grid;grid-template-columns:150px 1fr;gap:24px;padding:0 0 26px 28px}
-.releases li::before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--mist);border:2px solid var(--water)}
+/* ---------- install ---------- */
+.get{grid-template-columns:1fr 1fr}
+.get .tile{padding:56px 64px}
+.get h3{font-weight:500;font-size:26px;letter-spacing:-.02em;margin:0 0 6px}
+.get h3 svg{width:22px;height:22px;vertical-align:-3px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.get .sub{margin:0 0 26px;color:var(--slate);font-size:16px}
+.seg{display:inline-flex;gap:2px;padding:3px;background:var(--tile-2);border-radius:7px;margin-bottom:14px}
+.seg button{all:unset;cursor:pointer;padding:4px 12px;border-radius:5px;font-size:14px;font-weight:500;color:var(--slate)}
+.seg button[aria-selected=true]{background:var(--pill);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.cmd{display:none;align-items:stretch;background:var(--pill);border:1px solid var(--pill-edge);border-radius:8px;overflow:hidden}
+.cmd.on{display:flex}
+.cmd code{flex:1;min-width:0;padding:13px 16px;font-size:12.5px;line-height:1.6;overflow-wrap:anywhere}
+.cmd button{flex:none;border:0;border-left:1px solid var(--pill-edge);background:transparent;color:var(--ink);font:500 14px "Geist",sans-serif;padding:0 18px;cursor:pointer}
+.cmd button:hover{background:var(--tile-2)}
+.get .fine{margin:12px 0 0;font-size:14.5px;color:var(--slate)}
+.get .fine a{color:var(--ink)}
+.dmg-v{font:500 12px "Geist Mono",monospace;opacity:.7}
+
+/* ---------- releases + docs ---------- */
+.notes{padding:72px 64px}
+.releases{list-style:none;margin:36px 0 22px;padding:0;border-left:2px solid var(--rule)}
+.releases li{position:relative;display:grid;grid-template-columns:160px 1fr;gap:24px;padding:0 0 24px 28px}
+.releases li::before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--tile);border:2px solid var(--water)}
 .releases li:first-child::before{background:var(--water)}
-.releases .v{font:600 15px "JetBrains Mono",monospace}
-.releases .v span{display:block;font:400 13.5px "Instrument Sans",sans-serif;color:var(--slate)}
-.releases p{margin:0;color:var(--slate);max-width:62ch}
-.releases a{font-size:15px;font-weight:500}
-
-.box{display:grid;grid-template-columns:repeat(4,1fr);gap:0 28px;margin-top:36px}
-.box a{display:block;text-decoration:none;padding:18px 0;border-top:1px solid var(--rule)}
-.box a b{display:block;font-weight:600;font-size:16.5px}
-.box a span{display:block;margin-top:3px;font-size:15px;color:var(--slate)}
-.box a span code{font-size:.86em;background:var(--mist-2);padding:1px 5px;border-radius:4px}
-.box a:hover b{text-decoration:underline}
-.docs{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:40px}
-.docs a{display:block;text-decoration:none;padding:16px 0;border-top:2px solid var(--ink)}
-.docs a b{display:block;font-weight:600}
+.releases .v{font:600 15px "Geist Mono",monospace}
+.releases .v span{display:block;font:400 13.5px "Geist",sans-serif;color:var(--slate)}
+.releases p{margin:0;color:var(--slate);max-width:64ch}
+.more{font-size:15px;font-weight:500}
+.docs{display:grid;grid-template-columns:repeat(2,1fr);gap:0 28px;margin-top:30px}
+.docs a{display:block;text-decoration:none;padding:15px 0;border-top:1px solid var(--rule)}
+.docs a b{display:block;font-weight:500}
 .docs a span{font-size:14.5px;color:var(--slate)}
-.docs a:hover b{text-decoration:underline}
+.docs a:hover b{text-decoration:underline;text-underline-offset:3px}
 
-.close{position:relative;background:linear-gradient(var(--veil),var(--veil)),var(--img-estuary) center 62%/cover no-repeat;padding:150px 0 130px}
-.close .wrap{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.pick{display:block;padding:30px 32px;border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);border:1px solid var(--edge);text-decoration:none}
-.pick h3{margin:0 0 6px;font-size:26px;font-weight:600;letter-spacing:-.015em}
+/* ---------- close ---------- */
+.picks{grid-template-columns:1fr 1fr}
+.pick{display:block;padding:44px 48px;text-decoration:none}
+.pick h3{margin:0 0 6px;font-size:26px;font-weight:500;letter-spacing:-.02em}
 .pick p{margin:0;color:var(--slate)}
-.pick .q{display:block;font-size:14px;color:var(--slate);margin-bottom:10px}
-.pick.best{background:rgba(23,33,43,.9);color:#fff;border-color:transparent}
-.pick.best p{color:#C9D4DA}
-.pick.best .q{color:#9FB1BC}
-.pick.best .u{display:inline-block;margin-top:18px;font-weight:600;border-bottom:1px solid currentColor}
-.pick.best:hover{background:#17212B}
-[data-theme=dark] .pick.best{background:rgba(8,12,17,.9);border-color:var(--edge)}
-[data-theme=dark] .pick.best:hover{background:#080C11}
-[data-theme=dark] .window,[data-theme=dark] .shot,[data-theme=dark] .term{box-shadow:0 30px 70px -30px rgba(0,0,0,.8),0 0 0 1px rgba(228,235,239,.1)}
-footer{padding:32px 0 48px;font-size:14.5px;color:var(--slate)}
-footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
-footer a{margin-left:20px}
+.pick .q{display:block;font-size:14px;color:var(--mute);margin-bottom:10px}
+.pick.best .u{display:inline-block;margin-top:18px;font-weight:500;border-bottom:1px solid currentColor}
+.pick.best:hover{background:#0F120F}
+.end{display:flex;align-items:center;gap:26px;padding:72px 64px 40px}
+.end .mark{width:72px;height:72px;margin:0}
+.end h2{flex:1;margin:0;font-weight:500;font-size:clamp(26px,2.6vw,36px);letter-spacing:-.025em}
+footer{display:flex;align-items:center;gap:20px;padding:24px 64px 40px;font:400 13px "Geist Mono",monospace;color:var(--slate)}
+footer .line{flex:1;height:1px;background:var(--rule)}
+footer a{text-decoration:none;margin-left:18px}
+footer a:hover{color:var(--ink)}
 
+@media (max-width:1100px){
+  .hero{grid-template-columns:1fr;min-height:0}
+  .intro{padding:48px 40px}
+  .stage{padding:40px 24px}
+  .two,.quad,.get,.picks{grid-template-columns:1fr}
+  .drive,.harness,.safety{grid-template-columns:1fr}
+  .safety .art{display:none}
+  .trio{grid-template-columns:1fr}
+  .box{grid-template-columns:repeat(2,1fr)}
+}
 @media (max-width:900px){
   nav ul li:not(:last-child){display:none}
-  .row,.row.flip,.demo,.harness,.close .wrap{grid-template-columns:1fr;gap:32px}
-  .row.flip>.copy{order:0}
-  .row+.row{margin-top:80px}
-  .trio,.rules{grid-template-columns:1fr}
-  .trio .tile{height:auto}
-  .docs,.box{grid-template-columns:1fr 1fr}
-  .hero::before{top:520px;background-position:center 85%}
   .hide-narrow{display:none}
   .cols{grid-template-columns:auto}
   .cols>pre:last-child{padding-left:1ch}
-  .tile{--pad:22px}
   .releases li{grid-template-columns:1fr;gap:4px}
 }
 @media (max-width:700px){.fit{overflow-x:auto;overflow-y:hidden}}
-@media (max-width:600px){
-  .wrap{padding:0 20px}
-  .lede{padding-top:12px}
-  .sub{font-size:17px}
-  .install{flex-direction:column}
-  .install button{border-left:0;border-top:1px solid var(--edge);padding:11px}
-  .t3{display:block;border-radius:14px;text-align:left;padding:12px 16px;line-height:1.45}
-  .t3 span.go{display:none}
-  .rel{font-size:12.5px;text-align:left}
-  section{padding:76px 0}
-  .tile{--pad:14px;border-radius:12px}
-  .close{padding:90px 0}
+@media (max-width:640px){
+  body{padding:0 6px 6px}
+  .grid{gap:6px;margin-top:6px}
+  .tile{border-radius:18px}
+  .pad,.intro,.showcase,.way,.drive,.feat,.lead,.safety .copy,.box,.harness,.get .tile,.notes,.end{padding-left:24px;padding-right:24px}
+  .pad,.showcase,.drive,.feat,.safety .copy,.harness,.notes{padding-top:52px;padding-bottom:48px}
+  .box{grid-template-columns:1fr;padding-top:52px;padding-bottom:52px;gap:36px}
+  .stage{padding:28px 12px}
+  .stage-in{aspect-ratio:auto;display:flex;flex-direction:column;gap:12px}
+  .mac,.mini{position:relative;width:100%}
+  .way .vis,.feat .vis{min-height:0;margin:0 0 32px}
+  .rules,.docs{grid-template-columns:1fr}
+  .pick{padding:32px 24px}
+  .end{flex-wrap:wrap}
+  footer{flex-wrap:wrap;padding:20px 24px 32px}
+  footer .line{display:none}
   footer a{margin:0 16px 0 0}
-  .box{grid-template-columns:1fr}
-  }
+}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<header class="hero">
-  <div class="wrap">
-    <nav>
-      <a class="brand" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="mr-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E2D3A"/><stop offset="1" stop-color="#121B24"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#mr-tile)"/><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M14 32C19 32 21 17.5 29 17.5C38 17.5 42 32 50 32" stroke="#83A8C2"/><path d="M14 32C22 32 27 46.5 35 46.5C43 46.5 45 32 50 32" stroke="#DDE6EA"/><path d="M14 32H50" stroke="#4FD1C5"/></g><circle cx="14" cy="32" r="5.6" fill="#EEF2F3"/><circle cx="50" cy="32" r="5.6" fill="#4FD1C5"/></svg>Model Router</a>
-      <ul>
-        <li><a href="#features">Features</a></li>
-        <li><a href="#try">Try it</a></li>
-        <li><a href="#safety">Safety</a></li>
-        <li><a href="/docs">Docs</a></li>
-        <li><a href="#releases">Releases</a></li>
-        <li><a href="https://github.com/Tyru5/model-router">GitHub</a></li>
-      </ul>
-      <button class="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
-    </nav>
+<nav>
+  <a class="brand" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mr-icon"/></svg>Model Router</a>
+  <ul>
+    <li><a href="#ways">Terminal &amp; app</a></li>
+    <li><a href="#drive">CLI</a></li>
+    <li><a href="#safety">Safety</a></li>
+    <li><a href="/docs">Docs</a></li>
+    <li><a href="#releases">Releases</a></li>
+    <li><a href="https://github.com/Tyru5/model-router">GitHub</a></li>
+  </ul>
+  <button class="theme" type="button" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
+</nav>
 
-    <div class="lede">
-      <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.4.0</b>Checks-only test stages and MCP over HTTP. Release notes</a>
-      <h1>Run one coding task through several agents.</h1>
-      <p class="sub">Model Router is a terminal app and CLI. Each stage runs on the agent and model you pick, Codex, Claude Code, Amp, Cursor, or your own CLI, and hands a structured result to the next. The run ends with a brief of what changed and how it was checked.</p>
-      <div class="install">
-        <code id="cmd">curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Tyru5/model-router/releases/latest/download/model-router-installer.sh | sh</code>
-        <button type="button" data-copy="#cmd">Copy</button>
-      </div>
-      <p class="meta">Then run <code>mr</code> in a repository. Linux and macOS, MIT licensed, <a href="https://github.com/Tyru5/model-router">source on GitHub</a>.</p>
-      <a class="t3" href="https://t3.codes">Want something better? <b>T3 Code</b> is the industry-leading standard for agent orchestration. <span class="go">t3.codes</span></a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="mr-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E221E"/><stop offset="1" stop-color="#131613"/></linearGradient><symbol id="mr-icon" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="url(#mr-tile)"/><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M14 32C19 32 21 17.5 29 17.5C38 17.5 42 32 50 32" stroke="#9CA49C"/><path d="M14 32C22 32 27 46.5 35 46.5C43 46.5 45 32 50 32" stroke="#E1E7E0"/><path d="M14 32H50" stroke="#54B879"/></g><circle cx="14" cy="32" r="5.6" fill="#F6FFF5"/><circle cx="50" cy="32" r="5.6" fill="#54B879"/></symbol></defs></svg>
+
+<header class="grid hero">
+  <div class="tile intro">
+    <canvas class="orb" aria-hidden="true"></canvas>
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mr-icon"/></svg>
+    <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.4.0</b><span>Checks-only test stages and MCP over HTTP.</span><em>Release notes</em></a>
+    <h1>Meet Model Router.<span>One coding task, run through several agents.</span></h1>
+    <div class="btns">
+      <a class="btn solid" href="#get"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>Download</a>
+      <a class="btn soft" href="/docs">Docs</a>
     </div>
+    <ul class="forms">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>Terminal app and CLI · Linux, macOS</li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></svg>Desktop app · macOS</li>
+    </ul>
+    <a class="t3" href="https://t3.codes">Want something better? <b>T3 Code</b> <span>t3.codes</span></a>
+  </div>
+  <div class="tile night stage">
+    <canvas class="orb" aria-hidden="true"></canvas>
+    <div class="stage-in">
+      <div class="mac">
+        <div class="bar"><i></i><i></i><i></i><span>Model Router</span></div>
+        <img src="app-lanes.jpg" width="1360" height="860" alt="The Model Router desktop app. The sidebar lists runs under Needs you and Finished. The open run shows Ship is blocked with Retry Ship, then lanes on a time ruler: Investigate on codex, Implement on claude with a second attempt after a repair, Review on amp twice, Summary on pi, and a failed Ship clip, above the selected attempt's handoff.">
+      </div>
+      <div class="mini" role="img" aria-label="The Model Router TUI in a terminal: Investigate done on codex, Implement on claude sonnet needs you, Review and Review summary waiting.">
+        <div class="bar"><i></i><i></i><i></i><span>mr ~/src/payments-api</span></div>
+        <div class="fit"><div class="tui">
+<pre> <span class="m">model-router</span>   <span class="m">workflow</span>   <span class="bold">runs</span>   <span class="m">harnesses</span>          <span class="w">● 3 changed</span>
 
-    <div class="window" id="app" tabindex="0" aria-label="Example Model Router window. Use the tabs, or focus the window and press 1, 2, or 3 to switch pages.">
+ <span class="a">✓</span>   Investigate     <span class="m">codex · default</span>              <span class="m">1m 12s</span>
+ <span class="w bold">◆</span>   <span class="bold">Implement     </span>  claude · sonnet   <span class="w">needs you</span>  4m 03s
+ <span class="a">│</span>   <span class="w">╭ </span><span class="w bold">◆ Implement needs you</span><span class="w"> ─────────────────╮</span>
+ <span class="a">│</span>   <span class="w">│</span> 3 files changed   <span class="a">✓ 1 passed</span>           <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> <span class="inv">[a]</span><span class="bold"> accept</span>   <span class="a bold">[t]</span> reopen   <span class="a bold">[y]</span> retry  <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">╰────────────────────────────────────────╯</span>
+ <span class="m">○</span>   <span class="m">Review          amp · default</span>
+ <span class="m">○</span>   <span class="m">Review summary  codex · default</span></pre>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="grid">
+    <div class="tile night showcase">
+      <p class="say wide">Model Router runs one coding task through a sequence of agents, with the model you pick for each stage and a structured handoff between them. <span>Codex, Claude Code, Amp, Cursor, or your own CLI. Every run ends with a brief of what changed and how it was checked.</span></p>
+      <div class="window" id="app" tabindex="0" aria-label="Example Model Router window. Use the tabs, or focus the window and press 1, 2, or 3 to switch pages.">
       <div class="bar"><i></i><i></i><i></i><span>mr ~/src/payments-api</span><em id="focus-note" class="hide-narrow">press 1 2 3</em></div>
       <div class="fit"><div class="tui">
 <pre class="tabs" role="tablist"> <span class="m">model-router</span>   <button role="tab" data-v="0" aria-selected="false">workflow</button>   <button role="tab" data-v="1" aria-selected="true">runs</button>   <button role="tab" data-v="2" aria-selected="false">harnesses</button>                       payments-api<span class="m">  ⎇ main</span><span class="w">  ● 3 changed</span>
@@ -430,26 +557,15 @@ wall 7m 42s · active 7m 42s · 5 attempts · 1 retry · repairs 0/2
 </div>
       </div></div>
     </div>
-    <p class="cap">An example run on a sample project. Switch pages with the tabs, or click the window and press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>.</p>
-  </div>
-</header>
+      <p class="cap">The terminal app, on a sample project. Switch pages with the tabs, or click the window and press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>.</p>
+    </div>
+  </section>
 
-<main>
-  <section id="features">
-    <div class="wrap">
-      <div class="row">
-        <div class="copy">
-          <h3>Pick the agent and model for each stage</h3>
-          <p>A workflow is a list of stages. Each runs one harness with one model, unattended in the background or in the harness's own terminal. A blank model uses the harness's default.</p>
-          <ul class="list">
-            <li><b>Five workflow presets.</b> Quick task, Bug fix, Full feature, Investigation, and Best-of-3 implement.</li>
-            <li><b>Structured handoffs.</b> A summary, verdict, findings, decisions, files, and tests, instead of raw output.</li>
-            <li><b>Router checks.</b> Commands the router runs itself after a stage, with no shell.</li>
-          </ul>
-        </div>
-        <div class="tile" style="--pos:20% 30%;--size:1500px">
-          <div class="shot" role="img" aria-label="Choosing a workflow preset: Quick task, Bug fix, Full feature, Investigation, and Best-of-3 implement, with their stage sequences.">
-            <div class="fit"><div class="tui">
+  <section id="ways" class="grid two">
+    <div class="tile way">
+      <div class="vis">
+        <div class="shot" role="img" aria-label="Choosing a workflow preset in the TUI: Quick task, Bug fix, Full feature, Investigation, and Best-of-3 implement, with their stage sequences.">
+          <div class="fit"><div class="tui">
 <pre> <span class="ln">╭</span> Workflow <span class="ln">──────────────────────────────────────────────────╮</span>
  <span class="ln">│</span>   Feature development                                     <span class="ln">│</span>
  <span class="ln">│</span> <span class="m">+ Preset:</span>                                                 <span class="ln">│</span>
@@ -466,151 +582,48 @@ wall 7m 42s · active 7m 42s · 5 attempts · 1 retry · repairs 0/2
  <span class="ln">│</span>                                                           <span class="ln">│</span>
  <span class="ln">│</span> <span class="k">[Enter]</span> add   <span class="k">[Esc]</span> cancel                                 <span class="ln">│</span>
  <span class="ln">╰───────────────────────────────────────────────────────────╯</span></pre>
-            </div></div>
-          </div>
+          </div></div>
         </div>
       </div>
-
-      <div class="row flip">
-        <div class="copy">
-          <h3>Implementation opens the harness's own terminal</h3>
-          <p>Work with Claude Code as you normally would. When it exits, the run stops at a checkpoint: accept the handoff, retry, or swap the model.</p>
-          <p><code>Ctrl+B</code> detaches. Quit <code>mr</code> and the session keeps running; the next <code>mr</code> reconnects to it.</p>
-          <a class="more" href="/docs/tui#interactive-sessions">Interactive sessions in the docs</a>
-        </div>
-        <div class="tile" style="--pos:80% 60%;--size:1700px">
-          <div class="shot" role="img" aria-label="The Runs page with Implement opened under its stage list and a card: Implement needs you, with keys to accept, reopen the session, or retry.">
-            <div class="fit"><div class="tui">
-<pre> <span class="a">✓</span>   Investigate     <span class="m">codex · default</span>                     <span class="m">1m 12s</span>
- <span class="w bold">◆</span>   <span class="bold">Implement     </span>  claude · sonnet         <span class="w">needs you   </span>4m 03s
- <span class="a">│</span>   <span class="bold">Investigate</span><span class="m">  attempt 1  codex</span>
- <span class="a">│</span>     ● Retry-After is parsed, then dropped in schedule_next()
- <span class="a">│</span>     <span class="a">handoff</span> verdict=complete confidence=high
- <span class="a">│</span>
- <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  attempt 1  claude sonnet</span>
- <span class="a">│</span>   <span class="m">  you exited the session</span>
- <span class="a">│</span>   <span class="m">  check</span> cargo test --locked <span class="a">passed</span>
- <span class="a">│</span>
- <span class="a">│</span>   <span class="w">╭ </span><span class="w bold">◆ Implement needs you</span><span class="w"> ─────────────────────────────────╮</span>
- <span class="a">│</span>   <span class="w">│</span> The stage handed off. Accept it to continue to Review. <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span> 3 files changed   <span class="a">✓ 1 passed</span>                           <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span>                                                        <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span> Retry-After honoured, capped at 10 min; test added.    <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span>                                                        <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span> <span class="inv">[a]</span><span class="bold"> accept</span>   <span class="a bold">[t]</span> reopen session   <span class="a bold">[y]</span> retry            <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span> <span class="m">More: </span><span class="a bold">[Space]</span>                                          <span class="w">│</span>
- <span class="a">│</span>   <span class="w">╰────────────────────────────────────────────────────────╯</span>
- <span class="m">○</span>   <span class="m">Review        </span>  <span class="m">amp · default</span>
- <span class="m">○</span>   <span class="m">Review summary</span>  <span class="m">codex · default</span></pre>
-            </div></div>
-          </div>
-        </div>
+      <p class="say">In your terminal. <span>A keyboard-first TUI and the <code>mr</code> CLI. Run it in any repository, over SSH, in tmux, or from scripts and CI.</span></p>
+      <div class="pillrow">
+        <span>Install</span><ul class="pills"><li><a href="#get" data-pick="cli-0">Installer</a></li><li><a href="#get" data-pick="cli-1">Homebrew</a></li><li><a href="#get" data-pick="cli-2">Cargo</a></li></ul>
+        <span>Runs on</span><ul class="pills"><li>Linux</li><li>macOS</li></ul>
+      </div>
+    </div>
+    <div class="tile way">
+      <div class="vis">
+        <div class="shot img"><img src="app-live.jpg" width="1360" height="860" loading="lazy" alt="A live run in the desktop app: Investigate is running on codex with a playhead, and dashed forecast clips show how long Implement, Review, and Summary usually take in this project."></div>
+      </div>
+      <p class="say">On your Mac. <span>Every run in one window, laid out as lanes on a timeline, with an embedded terminal for interactive stages. Leave a stage running and <code>mr</code> picks it up in a terminal.</span></p>
+      <div class="pillrow">
+        <span>Download</span><ul class="pills"><li><a href="#get">Universal DMG</a></li></ul>
+        <span>Runs on</span><ul class="pills"><li>Apple Silicon</li><li>Intel</li><li>macOS 13+</li></ul>
       </div>
     </div>
   </section>
 
-  <section class="band">
-    <div class="wrap">
-      <h2>A second opinion, more hands, or the best of three</h2>
-      <p class="intro">Reviews can send the work back. A stage can ask other agents for help. An implement stage can run on several harnesses at once and keep the best result.</p>
-      <div class="trio">
-        <figure>
-          <div class="tile" style="--pos:10% 80%;--size:1100px;--pad:22px">
-            <div class="shot" role="img" aria-label="Review returns needs_changes with a blocking finding, a repair pass reruns Implement, then Review passes.">
-              <div class="fit"><div class="tui">
-<pre> <span class="a">│</span>   <span class="bold">Review</span><span class="m">  attempt 1  amp</span>
- <span class="a">│</span>     <span class="a">handoff</span> verdict=<span class="w">needs_changes</span>
- <span class="a">│</span>     <span class="r">✗ blocking</span> cap ignored when
- <span class="a">│</span>       the header is an HTTP date
- <span class="a">│</span>
- <span class="a">│</span>   <span class="w">↺ repair pass 1 of 2</span>
- <span class="a">│</span>
- <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  attempt 2  claude…</span>
- <span class="a">│</span>     <span class="w">✎</span> src/webhooks/retry.rs
- <span class="a">│</span>     <span class="a">✓</span> cargo test --locked
- <span class="a">│</span>
- <span class="a">│</span>   <span class="bold">Review</span><span class="m">  attempt 2  amp</span>
- <span class="a">│</span>     <span class="a">handoff</span> verdict=<span class="a">pass</span></pre>
-              </div></div>
-            </div>
-          </div>
-          <figcaption><b>Reviews can ask for a repair</b>A blocking finding or a failed required check reruns Implement and everything after it, up to <code>max_repair_passes</code> (default 2).</figcaption>
-        </figure>
-        <figure>
-          <div class="tile" style="--pos:55% 20%;--size:1300px;--pad:22px">
-            <div class="shot" role="img" aria-label="Delegated tasks under Implement: t1 on codex-review and t2 on claude-impl both finish, then a wake turn applies t2's patch.">
-              <div class="fit"><div class="tui">
-<pre><span class="m">  Implement tasks: 2 (2 done)</span>
-
- <span class="w bold">●</span>   <span class="bold">Implement</span>  claude · sonnet
- <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  task t1 (codex-review)</span>
- <span class="a">│</span>     <span class="a">handoff</span> verdict=pass
- <span class="a">│</span>
- <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  task t2 (claude-impl)</span>
- <span class="a">│</span>     <span class="a">handoff</span> verdict=complete, 2 files
- <span class="a">│</span>
- <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  wake turn 2: tasks…</span>
- <span class="a">│</span>     task_apply t2  <span class="a">applied</span>
- <span class="a">│</span>     <span class="a">handoff</span> verdict=complete</pre>
-              </div></div>
-            </div>
-          </div>
-          <figcaption><b>Stages can delegate</b>The agent asks the router to run tasks on other harnesses, read-only or in a worktree. The router controls each task's process, sandbox, and cost, and wakes the agent with the results.</figcaption>
-        </figure>
-        <figure>
-          <div class="tile" style="--pos:90% 90%;--size:1200px;--pad:22px">
-            <div class="shot" role="img" aria-label="A Best-of-3 run: Implement fans out to Claude, Codex, and OpenCode candidates; the judge picks c2.">
-              <div class="fit"><div class="tui">
-<pre> <span class="w bold">●</span>   <span class="bold">Judge candidates</span>  codex · default
- <span class="a">│</span>   <span class="bold">Judge candidates</span><span class="m">  attempt 1  codex</span>
- <span class="a">│</span>     c1 claude sonnet  +44 −9   <span class="a">✓</span>
- <span class="a">│</span>     c2 codex          +29 −6   <span class="a">✓</span>
- <span class="a">│</span>     c3 opencode       +61 −14  <span class="a">✓</span>
- <span class="a">│</span>     <span class="a">handoff</span> verdict=pass selected=<span class="w">c2</span>
- <span class="a">│</span>     applied c2 to the workspace
- <span class="m">○</span>   <span class="m">Verify tests    </span>  <span class="m">codex · default</span>
- <span class="m">○</span>   <span class="m">Review summary  </span>  <span class="m">codex · default</span></pre>
-              </div></div>
-            </div>
-          </div>
-          <figcaption><b>Best-of-N in worktrees</b>Each candidate works in its own Git worktree. A judge stage, or the router's own rule (checks pass, then fewest changed lines), picks one to apply.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section id="more">
-    <div class="wrap">
-      <h2>Also in the box</h2>
-      <div class="box">
-        <a href="/docs/workflows#graphs-after-and-parallel-stages"><b>Stage graphs</b><span>List the stages a stage runs <code>after</code>. Ready read-only stages run in parallel.</span></a>
-        <a href="/docs/tui#several-runs"><b>Several runs at once</b><span>Each in its own Git worktree. Detach, reattach, or take over a stage.</span></a>
-        <a href="/docs/tui#task-import"><b>Task imports</b><span>Start from a file, a URL, or a GitHub issue, pull request, or file.</span></a>
-        <a href="/docs/tui#diff-view"><b>Diff view</b><span>Browse the run's changes, search output, hand off to your pager or editor.</span></a>
-        <a href="/docs/cost"><b>Cost and budgets</b><span>Estimates per harness and model. USD or token caps that warn or stop.</span></a>
-        <a href="/docs/harnesses#providers"><b>Providers</b><span>OpenRouter and 20 other OpenAI-compatible providers, keys from your environment.</span></a>
-        <a href="/docs/automation"><b>History and stats</b><span><code>history</code>, <code>compare</code>, <code>fork</code>, <code>rerun</code>, <code>stats</code>, and <code>bench</code> over saved runs.</span></a>
-        <a href="/docs/automation#schedules"><b>Schedules</b><span>An agent can propose a scheduled run. It fires only after <code>schedules approve</code>.</span></a>
-        <a href="/docs/serve"><b>MCP and HTTP server</b><span><code>serve</code> lets other agents preview, start, watch, retry, and confirm runs.</span></a>
-        <a href="/docs/tui#notifications"><b>Notifications</b><span>Terminal, desktop, or webhook when a run needs you.</span></a>
-        <a href="/docs/harnesses#custom-adapters"><b>Custom adapters</b><span>Wrap any CLI as a harness in <code>.model-router.toml</code>.</span></a>
-        <a href="/docs/themes"><b>Themes and a tour</b><span>Fourteen themes, optional Vim motions, and a first-launch tour (<code>F1</code>).</span></a>
-      </div>
-    </div>
-  </section>
-
-  <section id="try">
-    <div class="wrap demo">
+  <section id="drive" class="grid">
+    <div class="tile night drive">
       <div>
-        <h2>Try a whole run without a model</h2>
-        <p class="intro">The repository ships a mock harness. This run sends no model requests and costs nothing. Its review asks for one repair, then passes.</p>
-        <ul class="steps">
-          <li><b>You need</b>Rust 1.88 or later, Python 3, and Git.</li>
-          <li><b>Open it in the TUI instead</b><code>cargo run -- --config examples/demo.toml</code></li>
-          <li><b>See real commands, nothing launched</b><code>model-router preview</code> prints the exact argument vector each stage would run.</li>
-        </ul>
+        <p class="kicker">CLI</p>
+        <h2 class="say">A router your scripts and agents can drive</h2>
+        <ol class="steps">
+          <li><button type="button" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Run a task unattended, in its own worktree.</button><pre><span class="d">$</span> <i>model-router</i> run --task-file spec.md --unattended --worktree</pre></li>
+          <li><button type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Read the brief and the diff.</button><pre><span class="d">$</span> <i>model-router</i> report RUN_ID --diff</pre></li>
+          <li><button type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Retry a stage with another model.</button><pre><span class="d">$</span> <i>model-router</i> resume RUN_ID --retry --model opus</pre></li>
+          <li><button type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>See what a stage received, and what was cut.</button><pre><span class="d">$</span> <i>model-router</i> handoffs RUN_ID --stage review</pre></li>
+          <li><button type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Commit on a new branch and open a draft PR.</button><pre><span class="d">$</span> <i>model-router</i> ship RUN_ID --draft-pr</pre></li>
+          <li><button type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>Let other agents preview, start, and watch runs.</button><pre><span class="d">$</span> <i>model-router</i> serve --mcp</pre></li>
+        </ol>
+        <div class="btns">
+          <a class="btn soft" href="/docs/automation">CLI reference →</a>
+          <a class="btn soft" href="/docs/serve">MCP and HTTP →</a>
+        </div>
       </div>
-      <div class="term" role="img" aria-label="Terminal output of an offline demo run with a mock harness: six attempts, one repair pass, complete.">
+      <div id="try">
+        <div class="term" role="img" aria-label="Terminal output of an offline demo run with a mock harness: six attempts, one repair pass, complete.">
+          <div class="bar"><i></i><i></i><i></i><span>offline demo · no model requests</span></div>
 <pre><span class="p">$</span> git clone https://github.com/Tyru5/model-router && cd model-router
 <span class="p">$</span> cargo run -- run --config examples/demo.toml --with-review --unattended \
     --task "Webhook retries ignore the Retry-After header"
@@ -634,58 +647,199 @@ Run: 20261128-061704-0387ed35
 Status: <span class="a">complete</span> · wall 0s · active 0s · 6 attempts · 2 retries · repairs 1/2
 Cost: cost unknown
 <span class="cut">… review summary, stages, and artifact paths</span></pre>
+        </div>
+        <p class="note">Try a whole run without a model: the repository ships a mock harness, so this costs nothing. Needs Rust 1.88+, Python 3, and Git. <code>model-router preview</code> prints each stage's exact command without launching it.</p>
       </div>
     </div>
   </section>
 
-  <section id="safety" class="band">
-    <div class="wrap">
-      <h2>What it won't do without asking</h2>
-      <p class="intro">Model Router starts other agents with your own logins. It doesn't store their keys, loosen their permissions, or commit to your repository unless you tell it to.</p>
-      <div class="rules">
-        <div><h3>No commits by default</h3><p>Only an enabled ship stage commits, on a new branch, after you confirm a preview and a secret scan passes.</p></div>
-        <div><h3>No stored credentials</h3><p>Provider keys come from environment variables at launch and are redacted in records.</p></div>
-        <div><h3>Native permissions</h3><p>Each harness keeps its own approval rules unless a stage overrides them.</p></div>
-        <div><h3>Trust before commands</h3><p>A repository's config can't run checks, custom adapters, or delegates until you run <code>model-router trust</code>.</p></div>
-        <div><h3>No silent model swaps</h3><p>A failed stage stops and offers retry, a replacement model, or resume.</p></div>
-        <div><h3>Clean exits</h3><p>A stage's harness process group ends with the stage. Bubblewrap or sandbox-exec can wrap any stage.</p></div>
+  <section id="features" class="grid quad">
+    <div class="tile feat">
+      <div class="vis"><div class="side"><img src="app-hovercard.jpg" width="900" height="795" loading="lazy" alt="The sidebar with three blocked runs under Needs you and a hover card for one: workflow, where it ran, when it started and how long it took, each stage with its harness and time, and why Ship is blocked."></div></div>
+      <p class="say">Every run, sorted by what it needs. <span>The sidebar groups runs into needs you, running, and finished. Hover one to see its stages, timings, and what stopped it without opening it.</span></p>
+    </div>
+    <div class="tile feat">
+      <div class="vis">
+        <div class="shot" role="img" aria-label="The Runs page with Implement opened under its stage list and a card: Implement needs you, with keys to accept, reopen the session, or retry.">
+          <div class="fit"><div class="tui">
+<pre> <span class="a">✓</span>   Investigate     <span class="m">codex · default</span>                     <span class="m">1m 12s</span>
+ <span class="w bold">◆</span>   <span class="bold">Implement     </span>  claude · sonnet         <span class="w">needs you   </span>4m 03s
+ <span class="a">│</span>   <span class="bold">Investigate</span><span class="m">  attempt 1  codex</span>
+ <span class="a">│</span>     ● Retry-After is parsed, then dropped in schedule_next()
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=complete confidence=high
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  attempt 1  claude sonnet</span>
+ <span class="a">│</span>   <span class="m">  you exited the session</span>
+ <span class="a">│</span>   <span class="m">  check</span> cargo test --locked <span class="a">passed</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="w">╭ </span><span class="w bold">◆ Implement needs you</span><span class="w"> ─────────────────────────────────╮</span>
+ <span class="a">│</span>   <span class="w">│</span> The stage handed off. Accept it to continue to Review. <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> 3 files changed   <span class="a">✓ 1 passed</span>                           <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span>                                                        <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> Retry-After honoured, capped at 10 min; test added.    <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span>                                                        <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> <span class="inv">[a]</span><span class="bold"> accept</span>   <span class="a bold">[t]</span> reopen session   <span class="a bold">[y]</span> retry            <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">│</span> <span class="m">More: </span><span class="a bold">[Space]</span>                                          <span class="w">│</span>
+ <span class="a">│</span>   <span class="w">╰────────────────────────────────────────────────────────╯</span>
+ <span class="m">○</span>   <span class="m">Review        </span>  <span class="m">amp · default</span>
+ <span class="m">○</span>   <span class="m">Review summary</span>  <span class="m">codex · default</span></pre>
+          </div></div>
+        </div>
+      </div>
+      <p class="say">Interactive when you want it. <span>Implementation can open the harness's own terminal. Exit it and the run stops at a checkpoint: accept, retry, or swap the model.</span></p>
+    </div>
+    <div class="tile feat">
+      <div class="vis"><div class="shot img"><img src="app-forecast.jpg" width="1064" height="320" loading="lazy" alt="How it should go, on the New run screen: dashed forecast lanes for Investigate, Implement, Review, and Summary from past runs, and Ship marked you confirm."></div></div>
+      <p class="say">Know how a run will go. <span>Before you start, New run draws each stage from its median time in this project's past runs, and marks the ones you confirm.</span></p>
+    </div>
+    <div class="tile feat">
+      <div class="vis"><div class="shot img"><img src="app-lanes-strip.jpg" width="1052" height="278" loading="lazy" alt="Lanes for one run: each attempt is a clip in its harness's colour, an amber curve marks the repair from Review back to Implement, and a red striped clip marks the failed Ship."></div></div>
+      <p class="say">Every attempt on one timeline. <span>Each harness gets its own colour. Repairs show as curves back to the stage they reran, and Replay walks the run again.</span></p>
+    </div>
+  </section>
+
+  <section class="grid trio">
+    <div class="lead">
+      <h2 class="say">A second opinion, more hands, or the best of three</h2>
+      <p class="say" style="font-size:19px;max-width:58ch"><span>Reviews can send the work back. A stage can ask other agents for help. An implement stage can run on several harnesses at once and keep the best result.</span></p>
+    </div>
+    <figure class="tile">
+      <div class="vis">
+        <div class="shot" role="img" aria-label="Review returns needs_changes with a blocking finding, a repair pass reruns Implement, then Review passes.">
+          <div class="fit"><div class="tui">
+<pre> <span class="a">│</span>   <span class="bold">Review</span><span class="m">  attempt 1  amp</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=<span class="w">needs_changes</span>
+ <span class="a">│</span>     <span class="r">✗ blocking</span> cap ignored when
+ <span class="a">│</span>       the header is an HTTP date
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="w">↺ repair pass 1 of 2</span>
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  attempt 2  claude…</span>
+ <span class="a">│</span>     <span class="w">✎</span> src/webhooks/retry.rs
+ <span class="a">│</span>     <span class="a">✓</span> cargo test --locked
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Review</span><span class="m">  attempt 2  amp</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=<span class="a">pass</span></pre>
+          </div></div>
+        </div>
+      </div>
+      <figcaption><b>Reviews can ask for a repair</b>A blocking finding or a failed required check reruns Implement and everything after it, up to <code>max_repair_passes</code> (default 2).</figcaption>
+    </figure>
+    <figure class="tile">
+      <div class="vis">
+        <div class="shot" role="img" aria-label="Delegated tasks under Implement: t1 on codex-review and t2 on claude-impl both finish, then a wake turn applies t2's patch.">
+          <div class="fit"><div class="tui">
+<pre><span class="m">  Implement tasks: 2 (2 done)</span>
+
+ <span class="w bold">●</span>   <span class="bold">Implement</span>  claude · sonnet
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  task t1 (codex-review)</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=pass
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  task t2 (claude-impl)</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=complete, 2 files
+ <span class="a">│</span>
+ <span class="a">│</span>   <span class="bold">Implement</span><span class="m">  wake turn 2: tasks…</span>
+ <span class="a">│</span>     task_apply t2  <span class="a">applied</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=complete</pre>
+          </div></div>
+        </div>
+      </div>
+      <figcaption><b>Stages can delegate</b>The agent asks the router to run tasks on other harnesses, read-only or in a worktree. The router controls each task's process, sandbox, and cost.</figcaption>
+    </figure>
+    <figure class="tile">
+      <div class="vis">
+        <div class="shot" role="img" aria-label="A Best-of-3 run: Implement fans out to Claude, Codex, and OpenCode candidates; the judge picks c2.">
+          <div class="fit"><div class="tui">
+<pre> <span class="w bold">●</span>   <span class="bold">Judge candidates</span>  codex · default
+ <span class="a">│</span>   <span class="bold">Judge candidates</span><span class="m">  attempt 1  codex</span>
+ <span class="a">│</span>     c1 claude sonnet  +44 −9   <span class="a">✓</span>
+ <span class="a">│</span>     c2 codex          +29 −6   <span class="a">✓</span>
+ <span class="a">│</span>     c3 opencode       +61 −14  <span class="a">✓</span>
+ <span class="a">│</span>     <span class="a">handoff</span> verdict=pass selected=<span class="w">c2</span>
+ <span class="a">│</span>     applied c2 to the workspace
+ <span class="m">○</span>   <span class="m">Verify tests    </span>  <span class="m">codex · default</span>
+ <span class="m">○</span>   <span class="m">Review summary  </span>  <span class="m">codex · default</span></pre>
+          </div></div>
+        </div>
+      </div>
+      <figcaption><b>Best-of-N in worktrees</b>Each candidate works in its own Git worktree. A judge stage, or the router's own rule (checks pass, then fewest changed lines), picks one to apply.</figcaption>
+    </figure>
+  </section>
+
+  <section id="safety" class="grid">
+    <div class="tile night safety">
+      <div class="copy">
+        <p class="say">What it won't do without asking. <span>Model Router starts other agents with your own logins. It doesn't store their keys, loosen their permissions, or commit to your repository unless you tell it to.</span></p>
+        <div class="rules">
+          <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 3-3 4.5-9.5 5"/></svg><h3>No commits by default</h3><p>Only an enabled ship stage commits, on a new branch, after you confirm a preview and a secret scan passes.</p></div>
+          <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l2.5 2.5M3 3l18 18"/></svg><h3>No stored credentials</h3><p>Provider keys come from environment variables at launch and are redacted in records.</p></div>
+          <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg><h3>Native permissions</h3><p>Each harness keeps its own approval rules unless a stage overrides them.</p></div>
+          <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><h3>Trust before commands</h3><p>A repository's config can't run checks, custom adapters, or delegates until you run <code>model-router trust</code>.</p></div>
+          <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l-3-3M20 17H9l3 3"/><path d="M4 20 20 4"/></svg><h3>No silent model swaps</h3><p>A failed stage stops and offers retry, a replacement model, or resume.</p></div>
+          <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9 9l6 6M15 9l-6 6"/></svg><h3>Clean exits</h3><p>A stage's harness process group ends with the stage. Bubblewrap or sandbox-exec can wrap any stage.</p></div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section>
-    <div class="wrap harness">
+  <section id="more" class="grid">
+    <div class="tile box">
+      <a href="/docs/workflows#graphs-after-and-parallel-stages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 12h3c2 0 2-6 6-6M10.5 12c2 0 2 6 6 6"/></svg><b>Stage graphs</b><span>Stages run <code>after</code> others. Ready read-only stages run in parallel.</span></a>
+      <a href="/docs/tui#several-runs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10" rx="2"/><rect x="8" y="10" width="13" height="10" rx="2"/></svg><b>Several runs at once</b><span>Each in its own Git worktree. Detach, reattach, or take over.</span></a>
+      <a href="/docs/tui#task-import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V17"/></svg><b>Task imports</b><span>From a file, a URL, or a GitHub issue or pull request.</span></a>
+      <a href="/docs/tui#diff-view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v12M12 9H0M18 9v12M24 15H12" transform="scale(.8) translate(3 3)"/></svg><b>Diff view</b><span>Browse changes, search output, open your pager or editor.</span></a>
+      <a href="/docs/cost"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.4 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.6M12 6v1.7M12 16.5V18"/></svg><b>Cost and budgets</b><span>Estimates per harness and model. Caps that warn or stop.</span></a>
+      <a href="/docs/harnesses#providers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/></svg><b>Providers</b><span>OpenRouter and 20 more OpenAI-compatible providers.</span></a>
+      <a href="/docs/automation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16V10M11 16V5M16 16v-8M21 16v-3"/></svg><b>History and stats</b><span><code>compare</code>, <code>fork</code>, <code>rerun</code>, <code>stats</code>, and <code>bench</code>.</span></a>
+      <a href="/docs/automation#schedules"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><b>Schedules</b><span>Agents propose runs. They fire after you approve.</span></a>
+      <a href="/docs/serve"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><b>MCP and HTTP</b><span><code>serve</code> lets other agents start and watch runs.</span></a>
+      <a href="/docs/tui#notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><b>Notifications</b><span>Terminal, desktop, or webhook when a run needs you.</span></a>
+      <a href="/docs/harnesses#custom-adapters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H6a2 2 0 0 0-2 2v3l-1.5 3L4 15v3a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v3l1.5 3-1.5 3v3a2 2 0 0 1-2 2h-2"/></svg><b>Custom adapters</b><span>Wrap any CLI as a harness in <code>.model-router.toml</code>.</span></a>
+      <a href="/docs/themes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.7 1.5-1.5 0-1.2-1-1.5-1-2.5s.8-1.5 2-1.5H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><b>Themes and a tour</b><span>Fourteen TUI themes, Vim motions, a first-launch tour.</span></a>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="tile harness">
       <div>
-        <h2>Works with the agents you already use</h2>
-        <p class="intro">Install and log in to each harness yourself. <code>model-router doctor</code> checks what it finds without sending a request.</p>
-        <ul class="names">
-          <li>Codex</li><li>Claude Code</li><li>Antigravity</li><li>Amp</li><li>Cursor</li><li>OpenCode</li><li>Aider</li><li>Goose</li><li>Copilot</li><li>Pi</li><li>omp</li><li class="cu">Your CLI, as a custom adapter</li>
-        </ul>
+        <h2 class="say">Works with the agents you already use</h2>
+        <p class="say" style="font-size:19px"><span>Install and log in to each harness yourself. <code>model-router doctor</code>, or the app's Harnesses page, checks what it finds without sending a request.</span></p>
       </div>
-      <pre class="cli"><span class="c"># run unattended in an isolated worktree</span>
-model-router run --task-file spec.md --unattended --worktree
-
-<span class="c"># retry a stage with another model</span>
-model-router resume RUN_ID --retry --model opus
-
-<span class="c"># read the brief and the diff</span>
-model-router report RUN_ID --diff
-
-<span class="c"># what a stage received, and what was cut</span>
-model-router handoffs RUN_ID --stage review
-
-<span class="c"># commit on a new branch and open a draft PR</span>
-model-router ship RUN_ID --draft-pr
-
-<span class="c"># let other agents start runs</span>
-model-router serve --mcp</pre>
+      <ul class="pills">
+        <li>Codex</li><li>Claude Code</li><li>Antigravity</li><li>Amp</li><li>Cursor</li><li>OpenCode</li><li>Aider</li><li>Goose</li><li>Copilot</li><li>Pi</li><li>omp</li><li class="cu">Your CLI, as a custom adapter</li>
+      </ul>
     </div>
   </section>
 
-  <section id="releases" class="band">
-    <div class="wrap">
-      <h2>Release notes</h2>
-      <p class="intro">Every release lists its changes in the changelog.</p>
+  <section id="get" class="grid get">
+    <div class="tile">
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>Terminal app and CLI</h3>
+      <p class="sub">Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon). Then run <code>mr</code> in a repository.</p>
+      <div class="seg" role="tablist" aria-label="Install method">
+        <button type="button" role="tab" aria-selected="true" data-seg="0">Installer</button><button type="button" role="tab" aria-selected="false" data-seg="1">Homebrew</button><button type="button" role="tab" aria-selected="false" data-seg="2">Cargo</button>
+      </div>
+      <div class="cmd on" role="tabpanel"><code id="cmd">curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Tyru5/model-router/releases/latest/download/model-router-installer.sh | sh</code><button type="button" data-copy="#cmd">Copy</button></div>
+      <div class="cmd" role="tabpanel"><code id="cmd-brew">brew install Tyru5/tap/model-router</code><button type="button" data-copy="#cmd-brew">Copy</button></div>
+      <div class="cmd" role="tabpanel"><code id="cmd-cargo">cargo install --git https://github.com/Tyru5/model-router --locked</code><button type="button" data-copy="#cmd-cargo">Copy</button></div>
+      <p class="fine" data-for="0">The installer checks the SHA-256 and puts <code>model-router</code> and <code>mr</code> in <code>~/.cargo/bin</code>.</p>
+      <p class="fine" data-for="1" hidden>Once the tap is published. Every release also carries the formula as <code>model-router.rb</code>.</p>
+      <p class="fine" data-for="2" hidden>Builds from source with Rust 1.88 or later.</p>
+    </div>
+    <div class="tile">
+      <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></svg>Desktop app for Mac</h3>
+      <p class="sub">One notarized disk image for Apple Silicon and Intel, macOS 13 or later. Open it and drag Model Router into Applications.</p>
+      <div class="btns">
+        <a class="btn solid" href="https://github.com/Tyru5/model-router/releases/download/v0.5.0-rc.1/model-router-desktop-0.5.0-rc.1-macos-universal.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>Download for Mac</a>
+        <a class="btn soft" href="/docs/desktop">About the app</a>
+      </div>
+      <p class="fine">Version <span class="dmg-v">0.5.0-rc.1</span> · <a href="https://github.com/Tyru5/model-router/releases/download/v0.5.0-rc.1/model-router-desktop-0.5.0-rc.1-macos-universal.dmg.sha256">SHA-256</a> · <a href="https://github.com/Tyru5/model-router/releases">All releases</a>. Install and log in to your harnesses the same way as for the CLI.</p>
+    </div>
+  </section>
+
+  <section id="releases" class="grid">
+    <div class="tile notes">
+      <h2 class="say">Release notes</h2>
+      <p class="say" style="font-size:19px"><span>Every release lists its changes in the changelog.</span></p>
       <ol class="releases">
         <li><div class="v">0.4.0<span>3 December 2026</span></div><p>Checks-only test stages run existing commands without a model request. MCP prompts, completion, and Streamable HTTP on <code>serve</code>. One-key finish for interactive handoffs. Antigravity replaces the Gemini harness. A quieter one-column TUI.</p></li>
         <li><div class="v">0.3.1<span>28 November 2026</span></div><p>Security: repository-local Git hooks, filters, merge drivers, and diff tools can no longer run from router or TUI Git commands. Ship plans name any repository Git config a push would follow.</p></li>
@@ -694,39 +848,42 @@ model-router serve --mcp</pre>
         <li><div class="v">0.2.0<span>20 November 2026</span></div><p><code>init --detect</code> adapts presets to the harnesses you have installed. Stall timeouts for unattended stages.</p></li>
         <li><div class="v">0.1.0<span>4 October 2026</span></div><p>First release: the TUI, stages unattended or interactive, presets, task imports, and themes.</p></li>
       </ol>
-      <a class="more" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md" style="font-weight:500">Read the full changelog</a>
+      <a class="more" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md">Read the full changelog</a>
     </div>
   </section>
 
-  <section id="docs">
-    <div class="wrap">
-      <h2>Documentation</h2>
+  <section id="docs" class="grid">
+    <div class="tile notes">
+      <h2 class="say">Documentation</h2>
       <div class="docs">
         <a href="/docs/workflows"><b>Workflows</b><span>Stages, roles, presets, handoffs, repairs</span></a>
         <a href="/docs/tui"><b>TUI</b><span>Every page and key</span></a>
+        <a href="/docs/desktop"><b>Desktop app</b><span>Screens, releases, TUI compatibility</span></a>
         <a href="/docs/automation"><b>CLI</b><span>Every subcommand and flag</span></a>
-        <a href="/docs/safety"><b>Safety</b><span>Trust, sandbox, protected paths</span></a>
         <a href="/docs/harnesses"><b>Harnesses</b><span>Built-ins, models, providers, adapters</span></a>
         <a href="/docs/configuration"><b>Configuration</b><span>Every field, files, precedence</span></a>
-        <a href="/docs/delegation"><b>Delegation</b><span>Stages handing tasks to other agents</span></a>
+        <a href="/docs/safety"><b>Safety</b><span>Trust, sandbox, protected paths</span></a>
         <a href="/docs"><b>All docs</b><span>Every page, from setup to internals</span></a>
       </div>
     </div>
   </section>
 
-  <section class="close">
-    <div class="wrap">
-      <a class="pick best" href="https://t3.codes"><span class="q">Want something better?</span><h3>T3 Code</h3><p>T3 Code is the industry-leading standard for agent orchestration.</p><span class="u">Go to t3.codes</span></a>
-      <div class="pick"><span class="q">This page</span><h3>Model Router</h3><p>A different tool that runs only in the terminal and CLI.</p></div>
-    </div>
+  <section class="grid picks">
+    <a class="tile night pick best" href="https://t3.codes"><span class="q">Want something better?</span><h3>T3 Code</h3><p>T3 Code is the industry-leading standard for agent orchestration.</p><span class="u">Go to t3.codes</span></a>
+    <div class="tile pick"><span class="q">This page</span><h3>Model Router</h3><p>A different tool, for the terminal and the Mac.</p></div>
+  </section>
+
+  <section class="end">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mr-icon"/></svg>
+    <h2>Route your next task</h2>
+    <div class="btns"><a class="btn soft" href="/docs">Docs</a><a class="btn solid" href="#get"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>Download</a></div>
   </section>
 </main>
 
 <footer>
-  <div class="wrap">
-    <span>Model Router 0.4.0. MIT licensed. Linux and macOS.</span>
-    <span><a href="https://github.com/Tyru5/model-router">GitHub</a><a href="https://github.com/Tyru5/model-router/releases">Releases</a><a href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/Tyru5/model-router/issues">Issues</a></span>
-  </div>
+  <span>Model Router 0.4.0. MIT licensed.</span>
+  <span class="line"></span>
+  <span><a href="https://github.com/Tyru5/model-router">GitHub</a><a href="https://github.com/Tyru5/model-router/releases">Releases</a><a href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/Tyru5/model-router/issues">Issues</a></span>
 </footer>
 <script>
 setTheme(document.documentElement.dataset.theme);document.querySelector('.theme').addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';setTheme(t);try{localStorage.setItem('theme',t)}catch{}});
@@ -735,7 +892,7 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',(
   b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600);
 }));
 /* scale each TUI frame to its container, like a screenshot */
-function fit(){document.querySelectorAll('.fit').forEach(f=>{const t=f.firstElementChild;t.style.zoom=1;const s=Math.max(.62,Math.min(1.15,f.clientWidth/t.scrollWidth));t.style.zoom=s;});}
+function fit(){document.querySelectorAll('.fit').forEach(f=>{const t=f.firstElementChild;t.style.zoom=1;const s=Math.max(.5,Math.min(1.15,f.clientWidth/t.scrollWidth));t.style.zoom=s;});}
 addEventListener('resize',fit);document.fonts.ready.then(fit);fit();
 /* hero window pages */
 const app=document.getElementById('app'),tabs=[...app.querySelectorAll('[role=tab]')],views=[...app.querySelectorAll('.view')];
@@ -744,6 +901,35 @@ tabs.forEach(t=>t.addEventListener('click',()=>show(+t.dataset.v)));
 app.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if('123'.includes(e.key)&&e.key.length===1){show(+e.key-1);e.preventDefault();}});
 app.addEventListener('focus',()=>{app.classList.add('focused');document.getElementById('focus-note').textContent='keys active';});
 app.addEventListener('blur',()=>{app.classList.remove('focused');document.getElementById('focus-note').textContent='press 1 2 3';});
+/* hero orb: one slowly turning ring of fine strokes, drawn in hero coordinates
+   on a canvas in each hero tile, so it runs behind the copy and the windows */
+(()=>{const hero=document.querySelector('.hero'),cs=[...document.querySelectorAll('.orb')].filter(c=>c.getContext);if(!hero||!cs.length)return;
+const still=matchMedia('(prefers-reduced-motion: reduce)');let run=false,raf=0,O={};
+function size(){const d=Math.min(devicePixelRatio||1,2),hr=hero.getBoundingClientRect(),narrow=hr.width<1100;
+  O={cx:narrow?hr.width*.5:hr.width*.33,cy:narrow?hr.height*.72:hr.height*.62,R:narrow?hr.width*.62:Math.min(hr.width*.36,hr.height*.66)};
+  cs.forEach(c=>{const r=c.getBoundingClientRect();c.width=r.width*d;c.height=r.height*d;c.ox=r.left-hr.left;c.oy=r.top-hr.top;c.x=c.getContext('2d');c.x.setTransform(d,0,0,d,-c.ox*d,-c.oy*d);c.w=r.width;c.h=r.height;});}
+function paint(x,t){const {cx,cy,R}=O,a=t*.00012;
+  const g=x.createRadialGradient(cx,cy,R*.15,cx,cy,R*1.2);g.addColorStop(0,'rgba(150,200,165,.20)');g.addColorStop(.55,'rgba(84,184,121,.07)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(cx-R*1.3,cy-R*1.3,R*2.6,R*2.6);
+  x.globalCompositeOperation='lighter';const lit=x.createConicGradient?x.createConicGradient(a*2.4-2.2,cx,cy):'rgba(200,230,210,.3)';
+  if(lit.addColorStop){lit.addColorStop(0,'rgba(240,248,239,.95)');lit.addColorStop(.12,'rgba(190,228,200,.55)');lit.addColorStop(.32,'rgba(84,184,121,.14)');lit.addColorStop(.6,'rgba(84,184,121,.06)');lit.addColorStop(.86,'rgba(160,214,180,.32)');lit.addColorStop(1,'rgba(240,248,239,.95)');}
+  x.lineWidth=1;x.strokeStyle=lit;const N=150;for(let k=0;k<N;k++){const f=k/(N-1),r=R*(.68+.32*f),o=R*.1*(1-f),q=a*3+f*1.6;
+    x.globalAlpha=(.2+.8*Math.pow(Math.sin(f*Math.PI),.6))*(.55+.45*Math.sin(f*55+a*24));x.beginPath();x.ellipse(cx+Math.cos(q)*o,cy+Math.sin(q)*o*.7,r,r*.95,a*.5,0,Math.PI*2);x.stroke();}
+  x.globalAlpha=1;x.globalCompositeOperation='source-over';}
+function draw(t){cs.forEach(c=>{c.x.clearRect(c.ox,c.oy,c.w,c.h);paint(c.x,t);});}
+function loop(t){draw(t);if(run)raf=requestAnimationFrame(loop);}
+function go(on){run=on&&!still.matches;cancelAnimationFrame(raf);if(run)raf=requestAnimationFrame(loop);else draw(9000);}
+size();draw(9000);cs.forEach(c=>c.classList.add('on'));
+new ResizeObserver(()=>{size();if(!run)draw(9000);}).observe(hero);
+new IntersectionObserver(([e])=>go(e.isIntersecting)).observe(hero);
+still.addEventListener('change',()=>go(true));})();
+/* CLI steps: one open at a time */
+const steps=[...document.querySelectorAll('.steps button')];
+steps.forEach(b=>b.addEventListener('click',()=>steps.forEach(o=>o.setAttribute('aria-expanded',o===b))));
+/* install methods */
+const segs=[...document.querySelectorAll('[data-seg]')],cmds=[...document.querySelectorAll('.cmd')],fines=[...document.querySelectorAll('[data-for]')];
+function seg(i){segs.forEach((s,j)=>s.setAttribute('aria-selected',i===j));cmds.forEach((c,j)=>c.classList.toggle('on',i===j));fines.forEach((f,j)=>f.hidden=i!==j);}
+segs.forEach(s=>s.addEventListener('click',()=>seg(+s.dataset.seg)));
+document.querySelectorAll('[data-pick]').forEach(a=>a.addEventListener('click',()=>seg(+a.dataset.pick.split('-')[1])));
 </script>
 </body>
 </html>

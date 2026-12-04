@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
-<meta name="theme-color" content="#EEF2F3">
+<meta name="theme-color" content="#F7F9F6">
 <script>
 /* Theme before first paint: saved choice, else the system setting. setTheme also
    recolours the browser toolbar and, once the button exists, its pressed state. */
 (()=>{const d=document.documentElement,m=matchMedia('(prefers-color-scheme: dark)'),saved=()=>{try{return localStorage.getItem('theme')}catch{return null}},meta=document.querySelector('meta[name=theme-color]');
-window.setTheme=t=>{d.dataset.theme=t;meta.content=t==='dark'?'#111A22':'#EEF2F3';document.querySelector('.theme')?.setAttribute('aria-pressed',t==='dark')};
+window.setTheme=t=>{d.dataset.theme=t;meta.content=t==='dark'?'#0F120F':'#F7F9F6';document.querySelector('.theme')?.setAttribute('aria-pressed',t==='dark')};
 const auto=()=>setTheme(saved()||(m.matches?'dark':'light'));auto();m.addEventListener('change',auto)})();
 </script>
 <link rel="canonical" href="https://model-router.dev{{url}}">
@@ -28,18 +28,18 @@ const auto=()=>setTheme(saved()||(m.matches?'dark':'light'));auto();m.addEventLi
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--mist:#EEF2F3;--mist-2:#E3E9EB;--ink:#17212B;--slate:#4D5B66;--rule:#CCD5D9;--water:#5E7C93;--t-bg:#0d1421;--t-fg:#dee7f2;
-  --surface:#fff;--head:rgba(238,242,243,.88);--link:#2F5873;--link-line:rgba(47,88,115,.35);--pre-edge:transparent;color-scheme:light}
-[data-theme=dark]{--mist:#111A22;--mist-2:#1C2731;--ink:#E4EBEF;--slate:#9DADB8;--rule:#2B3945;--water:#83A8C2;
-  --surface:#151F28;--head:rgba(17,26,34,.86);--link:#8CC4E8;--link-line:rgba(140,196,232,.4);--pre-edge:#2B3945;color-scheme:dark}
+:root{--mist:#F7F9F6;--mist-2:#E1E7E0;--ink:#131613;--slate:#596159;--rule:#D3D9D2;--water:#3F78BF;--t-bg:#0F120F;--t-fg:#E1E7E0;
+  --surface:#EDF1EC;--head:rgba(247,249,246,.88);--link:#2F64A8;--link-line:rgba(47,100,168,.35);--pre-edge:transparent;color-scheme:light}
+[data-theme=dark]{--mist:#0F120F;--mist-2:#1E221E;--ink:#E1E7E0;--slate:#9CA49C;--rule:#878B8633;--water:#6CA0E0;
+  --surface:#181C18;--head:rgba(15,18,15,.86);--link:#8CB8EE;--link-line:rgba(140,184,238,.4);--pre-edge:#878B8633;color-scheme:dark}
 *{box-sizing:border-box}
 html{scroll-padding-top:84px}
-body{margin:0;background:var(--mist);color:var(--ink);font:400 16.5px/1.65 "Instrument Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--mist);color:var(--ink);font:400 16.5px/1.65 "Geist",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 :focus-visible{outline:2px solid var(--water);outline-offset:3px;border-radius:3px}
-code,pre,kbd{font-family:"JetBrains Mono",ui-monospace,monospace}
+code,pre,kbd{font-family:"Geist Mono",ui-monospace,monospace}
 
 header{position:sticky;top:0;z-index:10;background:var(--head);backdrop-filter:blur(10px);border-bottom:1px solid var(--rule)}
 header .in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px;max-width:1440px;margin:0 auto;padding:0 28px}
@@ -48,7 +48,7 @@ header .in{display:flex;align-items:center;justify-content:space-between;gap:16p
 [data-theme=dark] .brand svg{box-shadow:0 0 0 1px var(--rule)}
 .brand span{color:var(--slate);font-weight:500}
 header ul{display:flex;gap:26px;list-style:none;margin:0 0 0 auto;padding:0;font-size:15px;font-weight:500}
-.theme{flex:none;display:grid;place-items:center;width:36px;height:36px;margin-left:22px;border:1px solid var(--rule);border-radius:9px;background:transparent;color:var(--slate);cursor:pointer}
+.theme{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:22px;border:1px solid var(--rule);border-radius:7px;background:transparent;color:var(--slate);cursor:pointer}
 .theme:hover{color:var(--ink);border-color:var(--slate)}
 .theme svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .theme .sun,[data-theme=dark] .theme .moon{display:none}
@@ -61,7 +61,7 @@ header ul a:hover{color:var(--ink)}
 .side p,.toc p{margin:22px 0 6px;font-size:12.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--slate)}
 .side p:first-child,.toc p:first-child{margin-top:0}
 .side ul,.toc ul{list-style:none;margin:0;padding:0}
-.side a{display:block;padding:5px 12px;margin-left:-12px;border-radius:7px;text-decoration:none;font-size:15px;color:var(--slate)}
+.side a{display:block;padding:5px 12px;margin-left:-12px;border-radius:6px;text-decoration:none;font-size:15px;color:var(--slate)}
 .side a:hover{color:var(--ink);background:var(--mist-2)}
 .side a[aria-current=page]{color:var(--ink);background:var(--surface);font-weight:600;box-shadow:0 0 0 1px var(--rule)}
 .menu{display:none}
@@ -70,7 +70,7 @@ header ul a:hover{color:var(--ink)}
 .toc li.l3 a{padding-left:24px;font-size:13.5px}
 .toc a:hover{color:var(--ink);border-color:var(--ink)}
 .toc code{font-size:.9em}
-.toc-menu{display:none;margin:0 0 28px;border:1px solid var(--rule);background:var(--surface);border-radius:10px;font-size:14.5px}
+.toc-menu{display:none;margin:0 0 28px;border:1px solid var(--rule);background:var(--surface);border-radius:8px;font-size:14.5px}
 .toc-menu summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:15px}
 .toc-menu ul{list-style:none;margin:0;padding:0 14px 12px 14px}
 .toc-menu li{margin:0}
@@ -94,25 +94,25 @@ article li>ul,article li>ol{margin:4px 0 0}
 article a{color:var(--link);text-decoration-color:var(--link-line);text-underline-offset:2px}
 article a:hover{text-decoration-color:currentColor}
 article :not(pre)>code{font-size:.86em;background:var(--mist-2);padding:1px 5px;border-radius:4px;overflow-wrap:break-word}
-article pre{margin:0 0 20px;background:var(--t-bg);color:var(--t-fg);border:1px solid var(--pre-edge);border-radius:10px;padding:16px 20px;font-size:13px;line-height:1.6;overflow-x:auto}
+article pre{margin:0 0 20px;background:var(--t-bg);color:var(--t-fg);border:1px solid var(--pre-edge);border-radius:8px;padding:16px 20px;font-size:13px;line-height:1.6;overflow-x:auto}
 article pre code{font-size:inherit}
 /* highlight.js tokens, in the landing page's terminal palette */
-.hljs-comment,.hljs-meta{color:#8da0b4;font-style:italic}
-.hljs-keyword,.hljs-literal{color:#a691f9}
-.hljs-string{color:#4fd1c5}
-.hljs-number{color:#f6c15b}
-.hljs-attr,.hljs-attribute,.hljs-property{color:#73b8ff}
-.hljs-section{color:#f6c15b;font-weight:600}
-.hljs-variable,.hljs-template-variable,.hljs-subst{color:#fa7e7e}
-.hljs-punctuation{color:#8da0b4}
-.hljs-title,.hljs-name{color:#73b8ff}
-.hljs-code{color:#4fd1c5}
-.hljs-bullet{color:#f6c15b}
+.hljs-comment,.hljs-meta{color:#9CA49C;font-style:italic}
+.hljs-keyword,.hljs-literal{color:#EA7BBC}
+.hljs-string{color:#54B879}
+.hljs-number{color:#D6A038}
+.hljs-attr,.hljs-attribute,.hljs-property{color:#6CA0E0}
+.hljs-section{color:#D6A038;font-weight:600}
+.hljs-variable,.hljs-template-variable,.hljs-subst{color:#D67670}
+.hljs-punctuation{color:#9CA49C}
+.hljs-title,.hljs-name{color:#6CA0E0}
+.hljs-code{color:#54B879}
+.hljs-bullet{color:#D6A038}
 .hljs-emphasis{font-style:italic}
 .hljs-strong{font-weight:600}
 article blockquote{margin:0 0 16px;padding:2px 18px;border-left:3px solid var(--water);color:var(--slate)}
 article hr{border:0;border-top:1px solid var(--rule);margin:32px 0}
-.table{overflow-x:auto;margin:0 0 20px;background:var(--surface);border:1px solid var(--rule);border-radius:10px}
+.table{overflow-x:auto;margin:0 0 20px;background:var(--surface);border:1px solid var(--rule);border-radius:8px}
 article table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.5}
 article th,article td{text-align:left;vertical-align:top;padding:9px 14px;border-bottom:1px solid var(--rule)}
 article th{font-weight:600;background:var(--mist-2);white-space:nowrap}
@@ -127,7 +127,7 @@ article td code{white-space:nowrap}
   .theme{margin-left:14px}
   .layout{grid-template-columns:1fr;gap:0;padding:0 20px}
   .side{position:static;max-height:none;overflow:visible;padding:16px 0 0}
-  .menu{display:block;border:1px solid var(--rule);background:var(--surface);border-radius:10px}
+  .menu{display:block;border:1px solid var(--rule);background:var(--surface);border-radius:8px}
   .menu summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:15px}
   .menu .links{padding:0 14px 14px 26px}
   .side>.links{display:none}
@@ -142,7 +142,7 @@ article td code{white-space:nowrap}
 <body>
 <header>
   <div class="in">
-    <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="mr-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E2D3A"/><stop offset="1" stop-color="#121B24"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#mr-tile)"/><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M14 32C19 32 21 17.5 29 17.5C38 17.5 42 32 50 32" stroke="#83A8C2"/><path d="M14 32C22 32 27 46.5 35 46.5C43 46.5 45 32 50 32" stroke="#DDE6EA"/><path d="M14 32H50" stroke="#4FD1C5"/></g><circle cx="14" cy="32" r="5.6" fill="#EEF2F3"/><circle cx="50" cy="32" r="5.6" fill="#4FD1C5"/></svg>Model Router <span>Docs</span></a>
+    <a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="mr-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E221E"/><stop offset="1" stop-color="#131613"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#mr-tile)"/><g fill="none" stroke-width="4.6" stroke-linecap="round"><path d="M14 32C19 32 21 17.5 29 17.5C38 17.5 42 32 50 32" stroke="#9CA49C"/><path d="M14 32C22 32 27 46.5 35 46.5C43 46.5 45 32 50 32" stroke="#E1E7E0"/><path d="M14 32H50" stroke="#54B879"/></g><circle cx="14" cy="32" r="5.6" fill="#F6FFF5"/><circle cx="50" cy="32" r="5.6" fill="#54B879"/></svg>Model Router <span>Docs</span></a>
     <ul>
       <li><a href="/">Home</a></li>
       <li><a href="https://github.com/Tyru5/model-router/releases">Releases</a></li>
