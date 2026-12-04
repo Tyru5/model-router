@@ -30,6 +30,20 @@ smoke *names: (_build)
         {{ smoke_python }} "scripts/smoke_$name.py"
     done
 
+# Bump, commit, tag, push, and add generated notes (`scripts/release.py prepare --help`).
+[positional-arguments]
+release version *args:
+    python3 scripts/release.py prepare "$@"
+
+# Write or refresh a release's What's Changed section (`--print` previews it).
+[positional-arguments]
+release-notes version *args:
+    python3 scripts/release.py notes "$@"
+
+# Check a published release's CLI archives and desktop DMG (Gatekeeper on macOS).
+release-verify version:
+    python3 scripts/release.py verify {{ version }}
+
 # Plan a release and build this host's archive, without publishing (needs `dist`).
 release-dry-run:
     dist plan

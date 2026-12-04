@@ -118,6 +118,27 @@ release notes' "Desktop app" section. To rebuild an existing release's assets,
 run the workflow by hand (`gh workflow run desktop-release.yml -f
 version=X.Y.Z`).
 
+To cut a release from an up-to-date, clean `main`, run `just release
+X.Y.Z-rc.N` (prerelease) or `just release X.Y.Z` (`scripts/release.py
+prepare`). It lists what changed since the previous tag (the latest stable tag
+for a stable release, the latest tag for a prerelease): pull requests merged
+in that range, from GitHub's release notes API (`POST
+/repos/{owner}/{repo}/releases/generate-notes`, as `gh release create
+--generate-notes` uses), and commits pushed straight to `main`. It bumps
+`Cargo.toml`, `Cargo.lock`, and `desktop/Cargo.lock`; a stable version also
+moves CHANGELOG's `[Unreleased]` section under `## [X.Y.Z] - <date>`, updates
+its compare links, and adds the release to `site/index.html` with a headline
+and paragraph made from those changes (`--headline`, `--notes` override them).
+It commits `Prepare vX.Y.Z release`, makes an annotated tag, and asks before
+pushing `main` and the tag. It then waits for dist to publish the release and
+adds a "What's Changed" section (pull requests, commits, new contributors,
+full changelog link) above dist's install instructions; `just release-notes
+X.Y.Z` writes or refreshes it later (`--print` previews it). `just
+release-verify X.Y.Z` checks the release has the CLI archives, that section,
+and the DMG, that the DMG matches its `.sha256`, and that the notes say it is
+notarized; on macOS it also runs `stapler validate`, `spctl`, and `codesign`
+on the DMG and the app.
+
 Signing uses the same secret names as Agendex. With none set, the app is
 ad-hoc signed and the notes say how to open it. A partial set fails the run.
 `scripts/setup-macos-signing.sh` walks through setting them (with `gh`) from
