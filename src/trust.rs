@@ -545,6 +545,27 @@ fn snapshot_items_parts(
                     ""
                 },
             ));
+            // The gates a run applies come from run.json too: a stage's role
+            // (review and test verdicts), whether it runs, which checks
+            // block, and what a ship stage commits. Not `mode`: retry,
+            // take-over, and `--unattended` change it on an approved run, and
+            // it changes no permission (those are on the line above).
+            items.push(format!(
+                "gates in {} / {}: role {:?}; enabled {}; required checks {:?}; ship {:?}",
+                workflow.name,
+                stage.id,
+                stage.role,
+                stage.enabled,
+                stage
+                    .checks
+                    .iter()
+                    .map(|check| check.required)
+                    .collect::<Vec<_>>(),
+                stage
+                    .ship
+                    .as_ref()
+                    .filter(|_| stage.role == config::Role::Ship),
+            ));
         }
     }
     items
@@ -1023,6 +1044,45 @@ mod tests {
         let mut advised = settings.clone();
         advised.workflows[0].policies[1].message = "other".into();
         assert_eq!(digest(&snapshot_items(&advised)), approved);
+    }
+
+    #[test]
+    fn editing_a_stage_gate_changes_a_runs_approval() {
+        let mut settings = Settings::default();
+        settings.workflows[0].stages[0].checks = vec![config::Check {
+            command: vec!["true".into()],
+            ..config::Check::default()
+        }];
+        let mut ship = settings.clone();
+        ship.workflows[0].stages[1].role = config::Role::Ship;
+        ship.workflows[0].stages[1].ship = Some(crate::ship::Options::default());
+        type Edit = fn(&mut config::Stage);
+        let edits: [(&str, usize, Edit); 6] = [
+            ("role", 0, |s| s.role = config::Role::Custom),
+            ("enabled", 0, |s| s.enabled = !s.enabled),
+            ("required", 0, |s| s.checks[0].required = false),
+            ("ship base", 1, |s| {
+                s.ship.as_mut().unwrap().base = "evil".into()
+            }),
+            ("include_untracked", 1, |s| {
+                let ship = s.ship.as_mut().unwrap();
+                ship.include_untracked = !ship.include_untracked;
+            }),
+            ("include_preexisting", 1, |s| {
+                let ship = s.ship.as_mut().unwrap();
+                ship.include_preexisting = !ship.include_preexisting;
+            }),
+        ];
+        for (field, index, edit) in edits {
+            let base = if index == 1 { &ship } else { &settings };
+            let mut edited = base.clone();
+            edit(&mut edited.workflows[0].stages[index]);
+            assert_ne!(
+                digest(&snapshot_items(&edited)),
+                digest(&snapshot_items(base)),
+                "{field}"
+            );
+        }
     }
 
     #[test]

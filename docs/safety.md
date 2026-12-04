@@ -67,8 +67,10 @@ stage's checks run only while the run is approved. New runs keep
 an approval digest outside the workspace in `<config dir>/run-approvals/`,
 including runs created from global or explicit configs. Changing saved commands,
 a checks-only stage's `execution`,
-effective sandbox, network, or native permission settings, or what apply and
-ship refuse (a workflow's `protected_paths` and `block` policies) invalidates that
+effective sandbox, network, or native permission settings, what apply and
+ship refuse (a workflow's `protected_paths` and `block` policies), or a stage's
+gates (role, `enabled`, which checks are `required`, and a ship stage's
+options; not `mode`, which retry, take-over, and `--unattended` change) invalidates that
 approval, and a config cannot reapprove a run whose digest no longer matches;
 to replay such a run anyway, review its run.json, run `trust --revoke`, and
 trust the matching config again. An update to model-router that changes how
