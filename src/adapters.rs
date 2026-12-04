@@ -126,7 +126,7 @@ impl Invocation {
         Ok(resolved)
     }
     /// Inherited variables to remove at launch (see `EnvValue::UnsetPrefix`).
-    /// Always includes [`DESKTOP_TOKEN_VAR`] and the delegation broker's.
+    /// Always includes the router's control-plane credentials.
     pub fn removed(&self) -> Vec<OsString> {
         self.removed_from(env::vars_os().map(|(name, _)| name))
     }
@@ -139,11 +139,15 @@ impl Invocation {
             .collect();
         // Only a delegating turn reaches a broker: every other launch drops
         // a socket and token an outer `mr` may have passed down.
-        // Nor does any reach the desktop dev server's control-plane token.
+        // Nor does any reach a control-plane credential the router holds:
+        // the desktop dev server's and `serve --http`'s bearer tokens, or the
+        // notification webhook.
         prefixes.extend([
             crate::delegation::broker::SOCK_VAR,
             crate::delegation::broker::TOKEN_VAR,
             DESKTOP_TOKEN_VAR,
+            crate::serve::TOKEN_ENV,
+            crate::notify::URL_ENV,
         ]);
         inherited
             .filter(|name| {
@@ -1933,6 +1937,8 @@ mod tests {
                 "AIDER_OPENAI_API_KEY",
                 "PATH",
                 DESKTOP_TOKEN_VAR,
+                crate::serve::TOKEN_ENV,
+                crate::notify::URL_ENV,
             ]
             .into_iter()
             .map(OsString::from)
@@ -1971,9 +1977,16 @@ mod tests {
                 .windows(2)
                 .any(|a| a == ["--openai-api-base", "http://localhost:4000/v1"])
         );
-        // Unrouted invocations remove only the desktop control-plane token.
+        // Unrouted invocations remove only the control-plane credentials.
         let plain = routed("aider", "", Mode::Unattended).unwrap();
-        assert_eq!(plain.removed_from(inherited()), [DESKTOP_TOKEN_VAR]);
+        assert_eq!(
+            plain.removed_from(inherited()),
+            [
+                DESKTOP_TOKEN_VAR,
+                crate::serve::TOKEN_ENV,
+                crate::notify::URL_ENV
+            ]
+        );
     }
 
     #[test]

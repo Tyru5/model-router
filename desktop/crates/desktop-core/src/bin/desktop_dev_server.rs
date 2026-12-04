@@ -38,7 +38,7 @@ fn main() -> anyhow::Result<()> {
     let mut addr: SocketAddr = "127.0.0.1:4789".parse()?;
     let mut project = std::env::current_dir()?;
     let mut config: Option<PathBuf> = None;
-    let mut token: Option<String> = std::env::var(model_router::adapters::DESKTOP_TOKEN_VAR)
+    let token: Option<String> = std::env::var(model_router::adapters::DESKTOP_TOKEN_VAR)
         .ok()
         .filter(|s| !s.trim().is_empty());
     // Nothing this process starts gets the token (harness launches also drop
@@ -60,9 +60,11 @@ fn main() -> anyhow::Result<()> {
                     args.next().expect("--config requires a path"),
                 ));
             }
-            "--token" => {
-                token = Some(args.next().expect("--token requires a value"));
-            }
+            // Any local process can read a command line.
+            "--token" => anyhow::bail!(
+                "--token is not accepted: set {} instead",
+                model_router::adapters::DESKTOP_TOKEN_VAR
+            ),
             "--ui-url" => {
                 ui_url = args.next().expect("--ui-url requires a value");
             }
