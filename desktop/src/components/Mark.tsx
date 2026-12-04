@@ -1,11 +1,11 @@
 // The model-router mark (docs/assets/model-router-icon.png) as inline SVG.
 export function Mark({
   size = 22,
-  upper = "#83A8C2",
-  lower = "#DCE5EA",
-  line = "#4FD1C5",
-  start = "#EEF2F3",
-  end = "#4FD1C5",
+  upper = "#9CA49C",
+  lower = "#E1E7E0",
+  line = "#54B879",
+  start = "#F6FFF5",
+  end = "#54B879",
 }: {
   size?: number;
   upper?: string;

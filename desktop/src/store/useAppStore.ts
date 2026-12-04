@@ -323,7 +323,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const project = get().activeProject?.project.path;
     if (!project) return;
     const [diff, handoffs] = await Promise.all([
-      transport.getRunDiff(project, runId).catch(() => null),
+      transport
+        .getRunDiff(project, runId)
+        .catch((): RunDiffDto => ({ run_id: runId, files: [], patch: "", note: "Couldn't load this run's changes." })),
       transport.getHandoffs(project, runId).catch(() => [] as StageHandoffDto[]),
     ]);
     if (isCurrent(get, project, runId)) {
@@ -400,6 +402,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
         view: "runs",
         runTab: "feed",
         busy: null,
+        // An error from an earlier attempt to start no longer applies.
+        toast: null,
       });
       await get().refreshRuns();
       openTerminalIfWaiting(get, set, project, detail.run.id);

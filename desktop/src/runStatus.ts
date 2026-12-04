@@ -104,6 +104,8 @@ export function cellText(cell: Cell, state?: StageStateDto): string {
 
 export function stageModelText(stage: StageConfig, cell: Cell): string {
   if (cell !== "off" && stage.fan_out?.candidates.length) return `${stage.fan_out.candidates.length} models, best result continues`;
+  // Ship runs no model: the router commits on a new branch.
+  if (stage.role === "ship") return `router${SEP}new branch`;
   return stageLabel(stage);
 }
 

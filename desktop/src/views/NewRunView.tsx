@@ -1,7 +1,9 @@
 import { ArrowRight, Eye, FolderOpen, GitBranch, Play, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
 import { transport } from "../api/transport";
-import { StageChannel } from "../components/StageChannel";
-import { stageCell } from "../runStatus";
+import type { StatsDto } from "../api/types";
+import { ForecastLanes } from "../components/Lanes";
+import { stageMedianMs } from "../lanes";
 import { useAppStore } from "../store/useAppStore";
 
 export function NewRunView() {
@@ -20,6 +22,22 @@ export function NewRunView() {
     setView,
     busy,
   } = useAppStore();
+  const projectPath = activeProject?.project.path;
+  const [history, setHistory] = useState<StatsDto | null>(null);
+
+  // This project's past runs size each stage's forecast clip.
+  useEffect(() => {
+    setHistory(null);
+    if (!projectPath) return;
+    let gone = false;
+    transport
+      .getStats(projectPath, false)
+      .then((s) => !gone && setHistory(s))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [projectPath]);
 
   if (!activeProject) {
     return (
@@ -130,14 +148,18 @@ export function NewRunView() {
       {workflow && (
         <div className="mr-field">
           <span className="mr-field-label">
-            Stages and models
+            How it should go
             <button type="button" className="mr-link" style={{ fontWeight: 500 }} onClick={() => setView("workflows")}>
               Change models <ArrowRight size={13} />
             </button>
           </span>
-          <div className="mr-boxed">
-            <StageChannel stages={workflow.stages} cells={workflow.stages.map((s) => stageCell(s))} hideState />
-          </div>
+          <ForecastLanes
+            stages={workflow.stages}
+            forecast={workflow.stages.map((st) => {
+              const row = stageMedianMs(history?.rows, st);
+              return { medianMs: row?.median_ms ?? null, runs: row?.runs ?? 0, successRate: row?.success_rate ?? null };
+            })}
+          />
         </div>
       )}
 

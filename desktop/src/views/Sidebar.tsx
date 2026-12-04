@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Cpu, FolderOpen, Plus, RefreshCw, ShieldAlert, Waypoints } from "lucide-react";
 import { transport } from "../api/transport";
 import { Mark } from "../components/Mark";
+import { prefetchRun, RunHoverCard } from "../components/RunHoverCard";
+import type { RunListItem } from "../api/types";
 import { relativeTime, runGroup, runRowStatus, type RunGroup } from "../runStatus";
 import { useAppStore } from "../store/useAppStore";
 
@@ -68,7 +70,7 @@ function ProjectSwitcher() {
               }}
             >
               <span>{p.name}</span>
-              <small>{p.path}</small>
+              <small title={p.path}>{p.path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~")}</small>
             </button>
           ))}
           {recentProjects.length > 0 && <hr />}
@@ -96,10 +98,71 @@ export function Sidebar() {
     refreshShellEnv,
   } = useAppStore();
 
+  // ⌘N on macOS, Ctrl+N elsewhere, starts a new run from anywhere. Ctrl+N on
+  // macOS stays a text-editing key (next line).
+  useEffect(() => {
+    const mac = navigator.platform.startsWith("Mac");
+    const onKey = (e: KeyboardEvent) => {
+      const primary = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (primary && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n" && activeProject) {
+        e.preventDefault();
+        setView("new");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeProject, setView]);
+
+  // Hover intent: a card opens after a short rest on a row, then follows the
+  // pointer from row to row at once, and closes shortly after it leaves.
+  const [card, setCard] = useState<{ id: string; top: number; open: boolean } | null>(null);
+  const openTimer = useRef<number>(0);
+  const closeTimer = useRef<number>(0);
+  const asideRef = useRef<HTMLElement>(null);
+  const showCard = (item: RunListItem, row: HTMLElement) => {
+    window.clearTimeout(closeTimer.current);
+    window.clearTimeout(openTimer.current);
+    const top = row.getBoundingClientRect().top;
+    const project = activeProject?.project.path;
+    if (project) void prefetchRun(project, item);
+    if (card?.open) setCard({ id: item.summary.id, top, open: true });
+    else openTimer.current = window.setTimeout(() => setCard({ id: item.summary.id, top, open: true }), 420);
+  };
+  const hideCard = (now = false) => {
+    window.clearTimeout(openTimer.current);
+    window.clearTimeout(closeTimer.current);
+    // Fade out, then unmount so a closed card stops fetching its run.
+    const close = () => {
+      setCard((c) => (c ? { ...c, open: false } : c));
+      closeTimer.current = window.setTimeout(() => setCard((c) => (c && !c.open ? null : c)), 200);
+    };
+    if (now) close();
+    else closeTimer.current = window.setTimeout(close, 160);
+  };
+  useEffect(() => {
+    if (!card?.open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && hideCard(true);
+    const onScroll = () => hideCard(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [card?.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => () => {
+      window.clearTimeout(openTimer.current);
+      window.clearTimeout(closeTimer.current);
+    },
+    [],
+  );
+  const cardItem = card ? runs.find((r) => r.summary.id === card.id) : undefined;
+
   const needsTrust = activeProject && !activeProject.project.trusted && activeProject.project.trust_review;
 
   return (
-    <aside className="mr-side">
+    <aside className="mr-side" ref={asideRef}>
       <div className="mr-titlebar-drag" data-tauri-drag-region />
       <div className="mr-brand" data-tauri-drag-region="deep">
         <Mark size={24} />
@@ -120,10 +183,13 @@ export function Sidebar() {
         onClick={() => setView("new")}
         disabled={!activeProject}
       >
-        <Plus size={16} /> New run
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <Plus size={15} /> New run
+        </span>
+        <kbd>{navigator.platform.startsWith("Mac") ? "⌘N" : "Ctrl N"}</kbd>
       </button>
 
-      <div className="mr-runs">
+      <div className="mr-runs" onScroll={() => hideCard(true)}>
         {activeProject && runs.length === 0 && <p className="mr-runs-empty">Runs you start appear here.</p>}
         {GROUPS.map(([key, label]) => {
           const items = runs.filter((r) => runGroup(r) === key);
@@ -142,10 +208,16 @@ export function Sidebar() {
                     type="button"
                     key={item.summary.id}
                     className={`mr-run ${selected ? "is-selected" : ""}`}
-                    onClick={() => void selectRun(item.summary.id)}
-                    title={item.summary.task}
+                    onClick={() => {
+                      hideCard(true);
+                      void selectRun(item.summary.id);
+                    }}
+                    onPointerEnter={(e) => showCard(item, e.currentTarget)}
+                    onPointerLeave={() => hideCard()}
+                    onFocus={(e) => showCard(item, e.currentTarget)}
+                    onBlur={() => hideCard()}
+                    aria-describedby={card?.open && card.id === item.summary.id ? "mr-run-hovercard" : undefined}
                   >
-                    <i className={`mr-dot is-${tint}`} />
                     <span className="mr-run-task">{item.summary.task}</span>
                     <span className={`mr-run-status is-tint-${tint}`}>{text}</span>
                     <span className="mr-run-when">{relativeTime(item.summary.updated_at)}</span>
@@ -181,6 +253,15 @@ export function Sidebar() {
           </span>
         </button>
       </nav>
+      {card && cardItem && activeProject && (
+        <RunHoverCard
+          project={activeProject.project.path}
+          item={cardItem}
+          anchorTop={card.top}
+          left={(asideRef.current?.getBoundingClientRect().right ?? 264) + 8}
+          open={card.open}
+        />
+      )}
     </aside>
   );
 }

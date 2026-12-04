@@ -9,29 +9,29 @@ import type { HandoffDto, TerminalFrame } from "../api/types";
 import type { GhosttyTheme } from "../terminal/ghostty/core";
 import { GhosttyTerminalSurface } from "../terminal/ghostty/surface";
 
-// Estuary palette (styles/index.css), tuned for terminal contrast.
+// Daydream's terminal colours (styles/index.css), on the inspector's deep background.
 const GHOSTTY_DARK_THEME: GhosttyTheme = {
-  foreground: { r: 228, g: 235, b: 239 },
-  background: { r: 11, g: 18, b: 24 },
-  cursor: { r: 79, g: 209, b: 197 },
-  selectionBackground: "rgba(79, 209, 197, 0.28)",
+  foreground: { r: 246, g: 255, b: 245 },
+  background: { r: 15, g: 18, b: 15 },
+  cursor: { r: 234, g: 243, b: 233 },
+  selectionBackground: "rgba(108, 160, 224, 0.3)",
   palette: [
-    { r: 28, g: 40, b: 52 },
-    { r: 250, g: 126, b: 126 },
-    { r: 143, g: 220, b: 180 },
-    { r: 246, g: 193, b: 91 },
-    { r: 131, g: 168, b: 194 },
-    { r: 183, g: 160, b: 240 },
-    { r: 79, g: 209, b: 197 },
-    { r: 183, g: 196, b: 205 },
-    { r: 107, g: 125, b: 138 },
-    { r: 255, g: 160, b: 160 },
-    { r: 176, g: 236, b: 205 },
-    { r: 250, g: 214, b: 140 },
-    { r: 168, g: 198, b: 220 },
-    { r: 208, g: 192, b: 250 },
-    { r: 120, g: 226, b: 216 },
-    { r: 244, g: 248, b: 250 },
+    { r: 89, g: 93, b: 115 },
+    { r: 214, g: 118, b: 112 },
+    { r: 84, g: 184, b: 121 },
+    { r: 214, g: 160, b: 56 },
+    { r: 27, g: 135, b: 243 },
+    { r: 234, g: 123, b: 188 },
+    { r: 24, g: 144, b: 154 },
+    { r: 178, g: 182, b: 189 },
+    { r: 104, g: 109, b: 135 },
+    { r: 226, g: 139, b: 133 },
+    { r: 112, g: 207, b: 146 },
+    { r: 225, g: 187, b: 90 },
+    { r: 66, g: 161, b: 255 },
+    { r: 253, g: 134, b: 204 },
+    { r: 45, g: 159, b: 169 },
+    { r: 190, g: 194, b: 202 },
   ],
 };
 
@@ -84,7 +84,7 @@ export function GhosttyTerminal({
           theme: GHOSTTY_DARK_THEME,
           font: {
             // No `ui-monospace`: Canvas font shorthand rejects the whole string.
-            family: '"JetBrains Mono Variable", "JetBrains Mono", Menlo, monospace',
+            family: '"Geist Mono Variable", Menlo, monospace',
             size: 13,
           },
           visible: true,

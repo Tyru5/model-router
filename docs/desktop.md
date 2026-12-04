@@ -33,29 +33,46 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
 
 ## Screens
 
-- **Sidebar**: project switcher, **New run**, and runs grouped as *Needs you*
+- **Sidebar**: project switcher, **New run** (`Cmd+N` on macOS, `Ctrl+N`
+  elsewhere), and runs grouped as *Needs you*
   (interactive, awaiting confirmation, failed, blocked, or a live terminal),
   *Running*, and *Finished*. Workflows and Harnesses sit at the bottom with
   the login-shell `$PATH` status (click to check the shell again; changes
   apply after a restart). An unreviewed
-  `.model-router.toml` shows *Project config needs your review*.
-- **New run**: task, workflow, read-only stage channel, worktree option,
-  **Preview commands** (`preview_run`, no model calls), and **Start run**
-  (`Ctrl+Enter`).
-- **Run**: a banner states what the run needs and offers one primary action
-  (go to terminal, continue to the next stage, retry, apply worktree, preview
-  ship). Below it, the stage channel; click a stage to show its handoff or a
-  plain description on the right. The left pane switches between the Ghostty
-  terminal, output, and changes.
+  `.model-router.toml` shows *Project config needs your review*. Each run
+  shows its task, status, and age; the timeline stays in the run view.
+  Resting the pointer on a run (or focusing it) opens a card beside the
+  sidebar with its task (up to eight lines), workflow, checkout or worktree, start time,
+  span, tokens and cost, each stage's harness, model, attempts, and result,
+  and its error or latest handoff. `Esc` closes it.
+- **New run**: task, workflow, a forecast of the run as lanes (each enabled
+  stage's median duration from this project's past runs with the same role,
+  harness, and model; *new* where there is none, *you confirm* for Ship,
+  *checks* for a checks-only stage),
+  worktree option, **Preview commands** (`preview_run`, no model calls), and
+  **Start run** (`Ctrl+Enter`).
+- **Run**: a header with the task, workflow, span, tokens, and cost; a banner
+  that states what the run needs and offers one primary action (go to
+  terminal, continue to the next stage, retry, apply worktree, preview ship);
+  then **lanes**: one row per stage, one clip per attempt on a time axis
+  (**Tokens** sizes clips by token spend when the harnesses report usage).
+  Repair passes draw an edge from the stage that sent work back; a notch marks
+  each handoff; a striped clip marks a handoff check or ship confirmation
+  waiting on you. While a run
+  is live, a playhead moves and dashed forecast clips show when the remaining
+  stages should land. Drag the ruler to scrub; **Replay** rebuilds the run
+  from its first attempt. Below the lanes, the selected attempt's inspector:
+  Terminal, Output (that attempt's section, or all of it), Changes (that
+  stage's latest attempt, or the whole run's), and Handoff.
 - **Workflows**: per-stage harness, model (catalog suggestions after
   **List models** on Harnesses), mode, sandbox, instructions, and on/off,
   saved with **Save workflow**.
 - **Harnesses**: `doctor` results, routing stats, and schedule approval.
 
-On launch the app opens the first run that needs you, if any. Colours come
-from the project site's dark palette (`desktop/src/styles/index.css`); fonts
-are Instrument Sans and JetBrains Mono, bundled via `@fontsource` so the CSP
-needs no remote font origins.
+On launch the app opens the first run that needs you, if any. Colours are the
+Daydream dark palette (`desktop/src/styles/index.css`), with one clip colour
+per harness; fonts are Geist and Geist Mono, bundled via `@fontsource` so the
+CSP needs no remote font origins.
 
 ## Interactive TUI ↔ Desktop compatibility
 

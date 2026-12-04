@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Check,
   GitBranch,
@@ -10,12 +10,14 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import type { HandoffDto, RunDetailDto, StageConfig, StageStateDto } from "../api/types";
+import { transport } from "../api/transport";
+import type { HandoffDto, RunDetailDto, RunDiffDto, StageConfig, StatsDto, StageStateDto } from "../api/types";
 import { DiffViewer } from "../components/DiffViewer";
 import { GhosttyTerminal } from "../components/GhosttyTerminal";
+import { Lanes, type LaneSelection } from "../components/Lanes";
 import { MarkdownView } from "../components/MarkdownView";
-import { StageChannel } from "../components/StageChannel";
-import { nextStage, runCells, stageLabel, type Cell, type Tint } from "../runStatus";
+import { attemptTokens, harnessColor, runSpanMs, runTokens, shortTokens, stageMedianMs, type Axis } from "../lanes";
+import { formatDuration, nextStage, runCells, SEP, stageLabel, type Cell, type Tint } from "../runStatus";
 import { useAppStore } from "../store/useAppStore";
 
 interface Action {
@@ -385,17 +387,48 @@ function logClass(line: string): string | undefined {
   if (line.startsWith("✗") || /\berror\b/i.test(line)) return "is-err";
   if (line.startsWith("✓")) return "is-ok";
   if (line.startsWith("⚙")) return "is-tool";
-  if (line.startsWith("∴")) return "is-dim";
+  if (line.startsWith("∴") || line.startsWith("↳")) return "is-dim";
+  if (line.startsWith("── ")) return "is-head";
   return undefined;
 }
 
-function defaultStage(detail: RunDetailDto): number {
+const HANDOFF_LINE = /^<router-handoff>([\s\S]*)<\/router-handoff>$/;
+
+/** A harness's raw `<router-handoff>{…}</router-handoff>` line reads as one short line. */
+function displayLine(line: string): string {
+  const m = HANDOFF_LINE.exec(line.trim());
+  if (!m) return line;
+  try {
+    const h = JSON.parse(m[1]) as HandoffDto;
+    return `↳ Handed over: ${h.summary || "(no summary)"}${h.verdict ? ` · verdict ${h.verdict}` : ""}`;
+  } catch {
+    return "↳ Handed over (see Handoff)";
+  }
+}
+
+const SECTION = /^── (.+?) · attempt (\d+) · /;
+
+/** The log lines of one attempt, cut at its `── Stage · attempt N · …` header. */
+function attemptLines(logs: string[], stageName: string, attempt: number): string[] | null {
+  let on = false;
+  let found = false;
+  const out: string[] = [];
+  for (const line of logs) {
+    const m = SECTION.exec(line);
+    if (m) {
+      on = m[1] === stageName && Number(m[2]) === attempt + 1;
+      found ||= on;
+    }
+    if (on) out.push(line);
+  }
+  return found ? out : null;
+}
+
+function defaultSelection(detail: RunDetailDto): LaneSelection {
   const { run } = detail;
-  const cursor = Math.min(run.cursor, run.workflow.stages.length - 1);
-  // While a stage works, show what it was handed; once it stops, show the stage itself.
-  const live = run.status === "interactive" || run.status === "running";
-  if (live && cursor > 0 && run.stages[cursor - 1]?.status === "complete") return cursor - 1;
-  return Math.max(0, cursor);
+  const cursor = Math.max(0, Math.min(run.cursor, run.workflow.stages.length - 1));
+  const n = run.stages[cursor]?.attempts.length ?? 0;
+  return { stage: cursor, attempt: n ? n - 1 : -1 };
 }
 
 export function RunView() {
@@ -414,157 +447,281 @@ export function RunView() {
       </div>
     );
   }
-  return <RunScreen project={activeProject.project.path} activeRun={activeRun} />;
+  // Keyed by run: a fork swaps the run in place, and no scrub, replay, or axis state carries over.
+  return <RunScreen key={activeRun.run.id} project={activeProject.project.path} activeRun={activeRun} />;
 }
+
+type Tab = "output" | "terminal" | "changes" | "handoff";
 
 function RunScreen({ project, activeRun }: { project: string; activeRun: RunDetailDto }) {
   const { runTab, setRunTab, runDiff, cancelRun, refreshRuns } = useAppStore();
-  const [selected, setSelected] = useState(() => defaultStage(activeRun));
+  const [sel, setSel] = useState<LaneSelection>(() => defaultSelection(activeRun));
+  const [tab, setTab] = useState<Tab>(() => (runTab === "terminal" ? "terminal" : "output"));
   const [editing, setEditing] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
-  const [filter, setFilter] = useState("");
+  const [axis, setAxis] = useState<Axis>("time");
+  const [replayKey, setReplayKey] = useState(0);
+  const [allOutput, setAllOutput] = useState(false);
+  const [changeScope, setChangeScope] = useState<"stage" | "run">("stage");
+  // Tagged with the stage it was fetched for, so another stage's diff never shows.
+  const [stageDiffFor, setStageDiff] = useState<{ stage: string; diff: RunDiffDto } | null>(null);
+  const [history, setHistory] = useState<StatsDto | null>(null);
 
   // Follow the run as it moves between stages, but not on every log line.
   const { id: runId, cursor, status } = activeRun.run;
+  const attemptsAtCursor = activeRun.run.stages[cursor]?.attempts.length ?? 0;
   useEffect(() => {
-    setSelected(defaultStage(activeRun));
+    setSel(defaultSelection(activeRun));
     setEditing(false);
-  }, [runId, cursor, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [runId, cursor, status, attemptsAtCursor]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const banner = useBanner(
-    activeRun,
-    () => {
-      setRunTab("terminal");
-      setFocusKey((k) => k + 1);
-    },
-    () => {
-      setSelected(activeRun.run.cursor);
-      setEditing(true);
-    },
-  );
+  // The store asks for the terminal (a stage went interactive); honour it.
+  useEffect(() => {
+    if (runTab === "terminal") setTab("terminal");
+  }, [runTab]);
+
+  // Leaving the terminal tells the store too, so its next request for the terminal is a change.
+  const showTab = (t: Tab) => {
+    setTab(t);
+    setRunTab(t === "terminal" ? "terminal" : "feed");
+  };
+  const focusTerminal = () => {
+    showTab("terminal");
+    setFocusKey((k) => k + 1);
+  };
+  const banner = useBanner(activeRun, focusTerminal, () => {
+    setSel({ stage: activeRun.run.cursor, attempt: -2 });
+    showTab("handoff");
+    setEditing(true);
+  });
 
   const { run } = activeRun;
+  const stages = run.workflow.stages;
   const cells = runCells(run, activeRun.interactive_live);
-  // A run reaching an interactive stage reads `interactive` before its
-  // worker exits; the terminal can attach once it has.
+  const stage = stages[sel.stage];
   const canTerminal =
-    (run.status === "interactive" && !activeRun.active) ||
-    activeRun.interactive_live ||
-    activeRun.has_detached_terminal;
-  const tab = runTab === "terminal" && canTerminal ? "terminal" : runTab === "changes" ? "changes" : "feed";
-  const logs = filter.trim()
-    ? activeRun.logs.filter((l) => l.toLowerCase().includes(filter.toLowerCase()))
-    : activeRun.logs;
-  const fileCount = runDiff?.files.length ?? 0;
+    (run.status === "interactive" && !activeRun.active) || activeRun.interactive_live || activeRun.has_detached_terminal;
+  const shown: Tab = tab === "terminal" && !canTerminal ? "output" : tab;
+  // A stage left running in a detached terminal is still live.
+  const live = activeRun.active || activeRun.interactive_live || activeRun.has_detached_terminal;
+  const waiting = !activeRun.active && run.status === "awaiting_confirmation";
+  const tokens = runTokens(run);
+
+  // Past runs of this project give each stage an expected duration, drawn as
+  // forecast clips while the run is live.
+  useEffect(() => {
+    if (!live) return;
+    let gone = false;
+    transport
+      .getStats(project, false)
+      .then((s) => !gone && setHistory(s))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [project, runId, live]);
+  const forecast = useMemo(
+    () =>
+      run.workflow.stages.map((st) => stageMedianMs(history?.rows, st)?.median_ms ?? null),
+    [history, run.workflow.stages],
+  );
+
+  // A live run's elapsed time is on the lanes' ruler, which ticks.
+  const span = (() => {
+    if (live || waiting) return null;
+    const ms = runSpanMs(run, false, Date.now());
+    return ms == null ? null : formatDuration(ms);
+  })();
+
+  // A stage's own changes come from the router's tree snapshots for that stage.
+  useEffect(() => {
+    if (shown !== "changes" || changeScope !== "stage" || !stage) return;
+    let gone = false;
+    const id = stage.id;
+    transport
+      .getRunDiff(project, run.id, id)
+      .then((d) => !gone && setStageDiff({ stage: id, diff: d }))
+      .catch(
+        () =>
+          !gone &&
+          setStageDiff({ stage: id, diff: { run_id: run.id, files: [], patch: "", note: "Couldn't load this stage's changes." } }),
+      );
+    return () => {
+      gone = true;
+    };
+  }, [shown, changeScope, stage?.id, run.id, project, run.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const attempt = sel.attempt >= 0 ? run.stages[sel.stage]?.attempts[sel.attempt] : undefined;
+  const section = stage && sel.attempt >= 0 ? attemptLines(activeRun.logs, stage.name, sel.attempt) : null;
+  const lines = (allOutput || !section ? activeRun.logs : section).map(displayLine);
+  // A live update keeps showing this stage's last diff until the new one lands.
+  const stageDiff = stageDiffFor && stage && stageDiffFor.stage === stage.id ? stageDiffFor.diff : null;
+  const diff = changeScope === "stage" ? stageDiff : runDiff;
 
   return (
-    <>
-      <header className="mr-head">
-        <div className="mr-crumb">
-          {run.workflow.name}
-          <span className="sep">·</span>
-          <code>{run.id}</code>
-          {activeRun.cost_summary.tokens > 0 && (
-            <>
-              <span className="sep">·</span>
-              {activeRun.cost_summary.short}
-            </>
-          )}
-          {run.workspace !== run.project && (
-            <>
-              <span className="sep">·</span>
-              <GitBranch size={12} /> worktree
-            </>
-          )}
+    <div className="mr-run-screen">
+      <header className="mr-run-head">
+        <div className="mr-run-title">
+          <h1 title={run.task}>{run.task}</h1>
+          <div className="mr-run-meta">
+            <span>{run.workflow.name}</span>
+            {span && <span className="mr-num">{span}</span>}
+            {tokens > 0 && <span className="mr-num">{shortTokens(tokens)} tok</span>}
+            {activeRun.cost_summary.usd != null && activeRun.cost_summary.usd > 0 && (
+              <span className="mr-num">${activeRun.cost_summary.usd.toFixed(2)}</span>
+            )}
+            <span>{run.workspace !== run.project ? "worktree" : "in your checkout"}</span>
+          </div>
         </div>
-        <h1>{run.task}</h1>
+        <div className="mr-seg is-small" role="group" aria-label="Axis">
+          <button type="button" aria-selected={axis === "time"} onClick={() => setAxis("time")}>
+            Time
+          </button>
+          <button
+            type="button"
+            aria-selected={axis === "tokens"}
+            onClick={() => setAxis("tokens")}
+            disabled={tokens === 0}
+            title={tokens === 0 ? "This run's harnesses reported no token counts" : "Clip width is token spend"}
+          >
+            Tokens
+          </button>
+        </div>
+        <button
+          type="button"
+          className="mr-btn is-ghost is-small"
+          onClick={() => {
+            setAxis("time");
+            setReplayKey((k) => k + 1);
+          }}
+          disabled={!run.stages.some((s) => s?.attempts.length)}
+          title="Watch the run build up from its first attempt"
+        >
+          <RotateCcw size={13} /> Replay
+        </button>
       </header>
 
       <Banner model={banner} />
 
-      <StageChannel
-        stages={run.workflow.stages}
+      <Lanes
+        run={run}
         cells={cells}
-        states={run.stages}
-        selected={selected}
-        onSelect={(i) => {
-          setSelected(i);
+        axis={axis}
+        live={live}
+        waiting={waiting}
+        selected={sel}
+        replayKey={replayKey}
+        forecast={forecast}
+        onSelect={(s) => {
+          setSel(s);
           setEditing(false);
+          if (shown === "handoff" && s.attempt >= 0) showTab("output");
+        }}
+        onHandoff={(i) => {
+          setSel({ stage: i, attempt: -2 });
+          setEditing(false);
+          showTab("handoff");
         }}
       />
 
-      <div className="mr-split">
-        <section className={`mr-pane ${tab !== "changes" ? "is-deep" : ""}`} aria-label="Run output">
-          <div className="mr-pane-head">
-            <div className="mr-tabs" role="tablist">
-              {canTerminal && (
-                <button type="button" role="tab" aria-selected={tab === "terminal"} onClick={() => setRunTab("terminal")}>
-                  {activeRun.interactive_live && <i className="mr-live-dot" />}
-                  Terminal
-                </button>
-              )}
-              <button type="button" role="tab" aria-selected={tab === "feed"} onClick={() => setRunTab("feed")}>
-                Output
-              </button>
-              <button type="button" role="tab" aria-selected={tab === "changes"} onClick={() => setRunTab("changes")}>
-                Changes{fileCount > 0 && <span className="mr-faint">{fileCount}</span>}
-              </button>
-            </div>
-            {tab === "feed" && activeRun.logs.length > 0 && (
-              <input
-                className="mr-filter"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter output"
-                aria-label="Filter output"
-              />
-            )}
-            {tab === "terminal" && !activeRun.interactive_live && activeRun.active && (
-              <button type="button" className="mr-btn is-quiet is-small" onClick={() => void cancelRun()}>
-                <X size={13} /> Cancel
-              </button>
+      <section className="mr-pane mr-inspect" aria-label="Selected stage">
+        <div className="mr-pane-head">
+          <div className="mr-inspect-title">
+            {stage && (
+              <>
+                <i className="mr-swatch" style={{ background: harnessColor(stage) }} />
+                <b>{stage.name}</b>
+                <span className="mr-faint">
+                  {sel.attempt >= 0 && attempt
+                    ? `attempt ${sel.attempt + 1}${SEP}${attempt.finished_at ? formatDuration(new Date(attempt.finished_at).getTime() - new Date(attempt.started_at).getTime()) : live ? "running" : "stopped"}${attemptTokens(attempt) ? `${SEP}${shortTokens(attemptTokens(attempt))} tok` : ""}`
+                    : stage.role === "ship"
+                      ? "router · new branch"
+                      : stageLabel(stage)}
+                </span>
+              </>
             )}
           </div>
-          {tab === "terminal" ? (
-            <GhosttyTerminal
-              key={run.id}
-              project={project}
-              runId={run.id}
-              readyHandoff={activeRun.ready_handoff}
-              focusKey={focusKey}
-              onDetached={() => {
-                setRunTab("feed");
-                void refreshRuns();
-              }}
-              onCancel={() => void cancelRun()}
-            />
-          ) : tab === "changes" ? (
-            <DiffViewer key={run.id} files={runDiff?.files ?? []} patch={runDiff?.patch ?? ""} note={runDiff?.note} />
-          ) : logs.length === 0 ? (
-            <div className="mr-term-placeholder">
-              {activeRun.active
-                ? "Waiting for the agent's first output…"
-                : filter
-                  ? "No output matches the filter."
-                  : "No output kept for this run. Each stage's handoff is on the right."}
-            </div>
-          ) : (
-            <pre className="mr-log">
-              {logs.map((line, i) => (
-                <div key={i} className={logClass(line)}>
-                  {line}
-                </div>
-              ))}
-            </pre>
-          )}
-        </section>
+          <div className="mr-tabs" role="tablist">
+            {canTerminal && (
+              <button type="button" role="tab" aria-selected={shown === "terminal"} onClick={focusTerminal}>
+                {activeRun.interactive_live && <i className="mr-live-dot" />}
+                Terminal
+              </button>
+            )}
+            {(["output", "changes", "handoff"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={shown === t}
+                onClick={() => {
+                  showTab(t);
+                }}
+              >
+                {t === "output" ? "Output" : t === "changes" ? "Changes" : "Handoff"}
+              </button>
+            ))}
+          </div>
+        </div>
 
-        <section className="mr-pane" aria-label="Stage details">
-          {run.workflow.stages[selected] && (
-            <StageDetail detail={activeRun} index={selected} editing={editing} setEditing={setEditing} />
-          )}
-        </section>
-      </div>
-    </>
+        {shown === "terminal" ? (
+          <GhosttyTerminal
+            key={run.id}
+            project={project}
+            runId={run.id}
+            readyHandoff={activeRun.ready_handoff}
+            focusKey={focusKey}
+            onDetached={() => {
+              showTab("output");
+              void refreshRuns();
+            }}
+            onCancel={() => void cancelRun()}
+          />
+        ) : shown === "changes" ? (
+          <>
+            <div className="mr-subbar">
+              <div className="mr-seg is-small" role="group" aria-label="Changes from">
+                <button type="button" aria-selected={changeScope === "stage"} onClick={() => setChangeScope("stage")}>
+                  {stage?.name ?? "This stage"}
+                </button>
+                <button type="button" aria-selected={changeScope === "run"} onClick={() => setChangeScope("run")}>
+                  Whole run
+                </button>
+              </div>
+              <span className="mr-faint">{diff ? `${diff.files.length} ${diff.files.length === 1 ? "file" : "files"}` : "Loading…"}</span>
+            </div>
+            <DiffViewer key={`${run.id}:${changeScope}:${stage?.id}`} files={diff?.files ?? []} patch={diff?.patch ?? ""} note={diff?.note} />
+          </>
+        ) : shown === "handoff" ? (
+          stage && <StageDetail detail={activeRun} index={sel.stage} editing={editing} setEditing={setEditing} />
+        ) : (
+          <>
+            {section && (
+              <div className="mr-subbar">
+                <span className="mr-faint">
+                  {allOutput ? "All stages" : `${stage?.name}, attempt ${sel.attempt + 1}`}
+                </span>
+                <button type="button" className="mr-link" onClick={() => setAllOutput((v) => !v)}>
+                  {allOutput ? "Only this attempt" : "Show all output"}
+                </button>
+              </div>
+            )}
+            {lines.length === 0 ? (
+              <div className="mr-term-placeholder">
+                {activeRun.active ? "Waiting for the agent's first output…" : "No output kept for this run. Each stage's handoff is under Handoff."}
+              </div>
+            ) : (
+              <pre className="mr-log">
+                {lines.map((line, i) => (
+                  <div key={i} className={logClass(line)}>
+                    {line}
+                  </div>
+                ))}
+              </pre>
+            )}
+          </>
+        )}
+      </section>
+    </div>
   );
 }

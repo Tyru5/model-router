@@ -1,31 +1,48 @@
 @import "tailwindcss";
-@import "@fontsource-variable/instrument-sans";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 @import "./app.css";
 
-/* Estuary: the project site's dark palette. Every colour in the app comes from here. */
+/*
+ * Daydream, Amp's default theme (dark). Every colour in the app comes from here.
+ * The token names predate the palette: --teal is the primary action (Daydream's
+ * pale button), --water is the info blue.
+ */
 :root {
-  --bg: #111a22;
-  --side: #0e161d;
-  --surface: #16212b;
-  --raise: #1c2834;
-  --deep: #0b1218;
-  --rule: #263540;
-  --rule-2: #33454f;
-  --ink: #e4ebef;
-  --sub: #b7c4cd;
-  --slate: #93a4b0;
-  --faint: #6b7d8a;
-  --water: #83a8c2;
-  --teal: #4fd1c5;
-  --teal-hi: #6bdcd2;
-  --teal-ink: #072b28;
-  --warn: #f6c15b;
-  --warn-ink: #2d2006;
-  --ok: #8fdcb4;
-  --red: #fa7e7e;
-  --sans: "Instrument Sans Variable", system-ui, sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+  --bg: #131613;
+  --side: #111411;
+  --surface: #181c18;
+  --raise: #1e221e;
+  --deep: #0f120f;
+  --rule: #878b8633;
+  --rule-2: #878b8652;
+  --ink: #e1e7e0;
+  --sub: #ccccc9;
+  --slate: #9ca49c;
+  --faint: #737a73;
+  --water: #6ca0e0;
+  --teal: #eaf3e9;
+  --teal-hi: #ffffff;
+  --teal-ink: #131613;
+  --warn: #d6a038;
+  --warn-ink: #1f1604;
+  --ok: #54b879;
+  --red: #d67670;
+  /* Lane clip colours, one per harness (from Daydream's terminal palette). */
+  --h-codex: #6ca0e0;
+  --h-claude: #e1bb5a;
+  --h-amp: #70cf92;
+  --h-pi: #2d9fa9;
+  --h-cursor: #bec2ca;
+  --h-opencode: #fd86cc;
+  --h-other-1: #ea7bbc;
+  --h-other-2: #42a1ff;
+  --h-other-3: #e28b85;
+  --h-other-4: #18909a;
+  --h-router: #b2b6bd;
+  --sans: "Geist Variable", system-ui, sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, Menlo, monospace;
 }
 
 html,
@@ -42,7 +59,7 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
-::selection { background: rgba(79, 209, 197, 0.28); }
+::selection { background: rgba(108, 160, 224, 0.3); }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -50,11 +67,11 @@ button:disabled { cursor: not-allowed; }
 code, kbd, pre { font-family: var(--mono); }
 
 /* Read by the Ghostty surface's own scrollback scrollbar. */
-:root { --app-scrollbar-width: 8px; --app-scrollbar-thumb: rgba(147, 164, 176, 0.22); --app-scrollbar-thumb-hover: rgba(147, 164, 176, 0.4); }
+:root { --app-scrollbar-width: 8px; --app-scrollbar-thumb: rgba(156, 164, 156, 0.22); --app-scrollbar-thumb-hover: rgba(156, 164, 156, 0.4); }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(147, 164, 176, 0.22); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(147, 164, 176, 0.4); }
+::-webkit-scrollbar-thumb { background: rgba(156, 164, 156, 0.22); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(156, 164, 156, 0.4); }
 
 /* Handoff markdown */
 .mr-markdown { color: var(--sub); line-height: 1.55; }
