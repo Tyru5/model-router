@@ -1201,7 +1201,7 @@ sys.exit(3 if os.path.exists(sys.argv[1] + ".fail") else 0)
             .collect()
     };
     let expected = serde_json::json!({
-        "staged": ["added.txt"], "args": ["added.txt"], "env": ["added.txt"],
+        "staged": ["added.txt"], "args": ["./added.txt"], "env": ["added.txt"],
     });
 
     let plan = ship::plan(&run, &options).unwrap();

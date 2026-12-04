@@ -30,7 +30,13 @@ fn install_signal_handlers() {
 
 fn main() -> anyhow::Result<()> {
     desktop_core::maybe_run_internal_helper();
-    // SAFETY: first thing in `main`, before any thread starts.
+    // Nothing this process starts gets the token, the login-shell probe
+    // included (harness launches also drop it), and nothing running as this
+    // user reads it from the environment block. SAFETY: first thing in
+    // `main`, before any thread starts.
+    let token = unsafe { desktop_core::take_env_secret(model_router::adapters::DESKTOP_TOKEN_VAR) }
+        .filter(|s| !s.trim().is_empty());
+    // SAFETY: still before any thread starts.
     unsafe {
         desktop_core::init_process_env();
     }
@@ -38,12 +44,6 @@ fn main() -> anyhow::Result<()> {
     let mut addr: SocketAddr = "127.0.0.1:4789".parse()?;
     let mut project = std::env::current_dir()?;
     let mut config: Option<PathBuf> = None;
-    let token: Option<String> = std::env::var(model_router::adapters::DESKTOP_TOKEN_VAR)
-        .ok()
-        .filter(|s| !s.trim().is_empty());
-    // Nothing this process starts gets the token (harness launches also drop
-    // it). SAFETY: still before any thread starts.
-    unsafe { std::env::remove_var(model_router::adapters::DESKTOP_TOKEN_VAR) };
     let mut ui_url = "http://127.0.0.1:5173".to_owned();
 
     let mut args = std::env::args().skip(1);

@@ -14,6 +14,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
+- A saved run's approval also covers its workflow's `protected_paths` and `block` policies, so a run.json edited to drop one is refused by apply and ship. Runs approved by an earlier version that have either need `trust --revoke` and re-trust to replay.
+- Approval digests can't collide through a newline inside an item: a list with one is hashed length-prefixed under a new header. Lists without one keep their digest.
+- The ship `secret_scanner` gets none of the router's control-plane credentials (`MODEL_ROUTER_SERVE_TOKEN`, `MODEL_ROUTER_NOTIFY_URL`, the desktop token, broker variables), `{files}` passes each path as `./<path>` so a name like `--exit-code=0` stays a file, and a planned name with a line break fails closed.
+- `desktop-dev-server` reads `MODEL_ROUTER_DESKTOP_TOKEN` before the login-shell probe and overwrites it in its environment block, so `/proc/<pid>/environ` no longer shows it.
 - Applying a worktree run, choosing a fan-out candidate, and shipping refuse paths under `.git` or `.model-router`, as delegated task patches already did, so a stage can't plant router state in the checkout or a commit.
 - Apply from the CLI, TUI, desktop app, and MCP is bound to the previewed change (`ApplyPlan::digest`): a plan that changed since the preview is refused with nothing written. MCP `apply_run` checks return `digest`, and applying (`check_only: false`) requires it.
 - Ship commits the confirmed plan's message and opens the PR with its body (on stdin) instead of reading `commit-message.txt` and `pr-body.md` back from the attempt directory, which a stage can write.

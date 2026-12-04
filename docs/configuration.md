@@ -309,7 +309,7 @@ split; a `glob:` pattern matches each piece as a whole line. `advise` injects
 | `include_untracked` | `true` | Commit files the run created. |
 | `include_preexisting` | `false` | Commit files you also changed before the run; otherwise they block the ship. |
 | `secret_scan` | `true` | Built-in scan of the full diff of the planned files only (no size cutoff; files Git treats as binary are read as text) for high-confidence secrets at plan time and right before commit; lists at most 20 hits then `and N more` (never prints secret values). Setting `false` needs trust in a project config. |
-| `secret_scanner` | `[]` | External scanner argv (no shell), e.g. `["gitleaks", "protect", "--staged"]`. Runs at plan time and right before commit with `cwd` = workspace, `{files}` and `MODEL_ROUTER_SHIP_FILES` = planned paths, and `GIT_INDEX_FILE` = a private index containing `HEAD` plus the planned files as they are now, so `--staged` scanners see exactly what will be committed without reading or writing your index. Planning writes blob objects to the object database. Needs trust; fails closed if missing or non-zero. |
+| `secret_scanner` | `[]` | External scanner argv (no shell), e.g. `["gitleaks", "protect", "--staged"]`. Runs at plan time and right before commit with `cwd` = workspace, `{files}` = planned paths prefixed with `./`, `MODEL_ROUTER_SHIP_FILES` = planned paths one per line (a name with a line break fails closed), and `GIT_INDEX_FILE` = a private index containing `HEAD` plus the planned files as they are now, so `--staged` scanners see exactly what will be committed without reading or writing your index. Planning writes blob objects to the object database. Needs trust; fails closed if missing or non-zero. |
 
 ## `[adapters.NAME]`
 

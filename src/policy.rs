@@ -963,15 +963,35 @@ fn run_external_scanner_within(
     let Some((program, args)) = command.split_first() else {
         return Ok(());
     };
+    // A line break would split one planned file into others in
+    // MODEL_ROUTER_SHIP_FILES, so the scanner could skip it.
+    if let Some(file) = files.iter().find(|f| f.contains(['\n', '\r'])) {
+        bail!(
+            "Secret scanner cannot be given {}: the file name contains a line break; refusing to ship without scanning",
+            crate::trust::escape_line(file)
+        );
+    }
     let mut expanded = Vec::with_capacity(args.len());
     for arg in args {
         if arg == "{files}" {
-            expanded.extend(files.iter().cloned());
+            // `./` keeps a stage-chosen name such as `--exit-code=0` from
+            // being read as a scanner option.
+            expanded.extend(files.iter().map(|f| format!("./{f}")));
         } else {
             expanded.push(arg.clone());
         }
     }
     let mut cmd = Command::new(program);
+    // The scanner gets no control-plane credential, like every stage child.
+    for (name, _) in std::env::vars_os() {
+        let text = name.to_string_lossy();
+        if crate::adapters::CONTROL_PLANE_VARS
+            .iter()
+            .any(|p| text.starts_with(p))
+        {
+            cmd.env_remove(&name);
+        }
+    }
     // Any Git process the scanner invokes gets the router's hook and fsmonitor
     // overrides, like `ship` gives `gh`.
     const OVERRIDES: &str = "'core.hooksPath=/dev/null' 'core.fsmonitor=false'";
@@ -1250,6 +1270,38 @@ new file mode 100644
             index,
         )
         .unwrap();
+
+        // A stage-chosen name stays a path, and the scanner gets no
+        // control-plane credential. The variable is unique to this test and
+        // matches the serve token by prefix, as harness launches do. SAFETY:
+        // only std reads the environment in these tests, and it serializes
+        // that with `set_var`.
+        let token = format!("{}_SCANNER_TEST", crate::serve::TOKEN_ENV);
+        unsafe { std::env::set_var(&token, "secret") };
+        let result = run_external_scanner(
+            dir.path(),
+            &[
+                "python3".into(),
+                "-c".into(),
+                format!(
+                    "import os, sys; assert sys.argv[1:] == ['./--exit-code=0', './a.rs'], sys.argv; assert {token:?} not in os.environ"
+                ),
+                "{files}".into(),
+            ],
+            &["--exit-code=0".into(), "a.rs".into()],
+            index,
+        );
+        unsafe { std::env::remove_var(&token) };
+        result.unwrap();
+
+        let err = run_external_scanner(
+            dir.path(),
+            &["python3".into(), "-c".into(), "pass".into()],
+            &["a.rs\nb.rs".into()],
+            index,
+        )
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("line break"), "{err:#}");
     }
 
     #[test]

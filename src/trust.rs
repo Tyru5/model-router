@@ -341,10 +341,22 @@ fn adapter_argv(adapter: &CustomAdapter) -> Vec<String> {
 }
 
 pub fn digest(items: &[String]) -> String {
-    let mut text = String::from("model-router trust v1\n");
-    for item in items {
-        text.push_str(item);
-        text.push('\n');
+    // Newline-joined items identify their list only while no item holds a
+    // newline. A list with one is hashed length-prefixed under another
+    // header instead, so it can never spell another list's digest, and every
+    // list without one keeps the digest it was approved under.
+    let mut text;
+    if items.iter().any(|item| item.contains('\n')) {
+        text = String::from("model-router trust v2\n");
+        for item in items {
+            text.push_str(&format!("{}:{item}\n", item.len()));
+        }
+    } else {
+        text = String::from("model-router trust v1\n");
+        for item in items {
+            text.push_str(item);
+            text.push('\n');
+        }
     }
     let hash = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
     hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
@@ -499,6 +511,20 @@ fn snapshot_items_parts(
 ) -> Vec<String> {
     let mut items = dangerous_parts(workflows, adapters, providers, delegates, None);
     for workflow in workflows {
+        // What apply and ship refuse is bound too, so a saved run edited to
+        // drop a protected path or block policy loses its approval. Neither
+        // adds a line when absent, so runs without them keep their digest.
+        if !workflow.protected_paths.is_empty() {
+            items.push(format!(
+                "protected paths in {}: {:?}",
+                workflow.name, workflow.protected_paths
+            ));
+        }
+        for policy in &workflow.policies {
+            if policy.action == crate::policy::PolicyAction::Block {
+                items.push(format!("block policy in {}: {policy:?}", workflow.name));
+            }
+        }
         for stage in &workflow.stages {
             items.push(format!(
                 "execution policy in {} / {}: harness {}; sandbox {}; network {}; native settings {:?}; candidate harnesses {:?}{}",
@@ -964,6 +990,53 @@ mod tests {
             "{items:?}"
         );
         assert_ne!(digest(&items), before);
+    }
+
+    #[test]
+    fn dropping_a_protected_path_or_block_policy_changes_a_runs_approval() {
+        let mut settings = Settings::default();
+        settings.workflows[0].protected_paths = vec![".github/**".into(), ".env".into()];
+        settings.workflows[0].policies = vec![
+            crate::policy::DiffPolicy {
+                name: "no-unsafe".into(),
+                action: crate::policy::PolicyAction::Block,
+                pattern: "unsafe".into(),
+                paths: vec![],
+                message: "m".into(),
+            },
+            crate::policy::DiffPolicy {
+                name: "advice".into(),
+                action: crate::policy::PolicyAction::Advise,
+                pattern: String::new(),
+                paths: vec![],
+                message: "m".into(),
+            },
+        ];
+        let approved = digest(&snapshot_items(&settings));
+        let mut fewer = settings.clone();
+        fewer.workflows[0].protected_paths.pop();
+        assert_ne!(digest(&snapshot_items(&fewer)), approved);
+        let mut unblocked = settings.clone();
+        unblocked.workflows[0].policies.remove(0);
+        assert_ne!(digest(&snapshot_items(&unblocked)), approved);
+        // Advice is not a refusal, so changing it keeps the approval.
+        let mut advised = settings.clone();
+        advised.workflows[0].policies[1].message = "other".into();
+        assert_eq!(digest(&snapshot_items(&advised)), approved);
+    }
+
+    #[test]
+    fn a_newline_in_an_item_cannot_spell_another_list() {
+        let split = ["workflow a: x".to_owned(), "check in b: y".to_owned()];
+        let joined = ["workflow a: x\ncheck in b: y".to_owned()];
+        assert_ne!(digest(&split), digest(&joined));
+        // Lists without one keep the digest they were approved under.
+        let v1 = ring::digest::digest(
+            &ring::digest::SHA256,
+            b"model-router trust v1\nworkflow a: x\ncheck in b: y\n",
+        );
+        let v1: String = v1.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(digest(&split), v1);
     }
 
     #[test]

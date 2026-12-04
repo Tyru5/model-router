@@ -66,7 +66,8 @@ stage's checks run only while the run is approved. New runs keep
 an approval digest outside the workspace in `<config dir>/run-approvals/`,
 including runs created from global or explicit configs. Changing saved commands,
 a checks-only stage's `execution`,
-or effective sandbox, network, or native permission settings invalidates that
+effective sandbox, network, or native permission settings, or what apply and
+ship refuse (a workflow's `protected_paths` and `block` policies) invalidates that
 approval, and a config cannot reapprove a run whose digest no longer matches;
 to replay such a run anyway, review its run.json, run `trust --revoke`, and
 trust the matching config again. An update to model-router that changes how
@@ -456,8 +457,10 @@ cannot drive it through DNS rebinding.
   followed by `and N more`, and never prints secret values.
 - Set `secret_scanner` (argument vector, no shell, e.g.
   `["gitleaks", "protect", "--staged"]`) to also run an external scanner in
-  both phases. It runs with `cwd` = workspace, `{files}` and
-  `MODEL_ROUTER_SHIP_FILES` = planned paths, and `GIT_INDEX_FILE` = a private
+  both phases. It runs with `cwd` = workspace, `{files}` = planned paths
+  each prefixed with `./` (so none reads as an option),
+  `MODEL_ROUTER_SHIP_FILES` = planned paths one per line (a name with a line
+  break fails closed), none of the router's control-plane credentials, and `GIT_INDEX_FILE` = a private
   index containing `HEAD` plus the planned files as they are now, so `--staged`
   scanners see exactly what will be committed, in its own process group with
   `GIT_CONFIG_PARAMETERS` disabling hooks and fsmonitor. Your own index is

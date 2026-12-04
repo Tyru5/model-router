@@ -137,18 +137,7 @@ impl Invocation {
             .filter(|(_, v)| *v == EnvValue::UnsetPrefix)
             .map(|(name, _)| name.as_str())
             .collect();
-        // Only a delegating turn reaches a broker: every other launch drops
-        // a socket and token an outer `mr` may have passed down.
-        // Nor does any reach a control-plane credential the router holds:
-        // the desktop dev server's and `serve --http`'s bearer tokens, or the
-        // notification webhook.
-        prefixes.extend([
-            crate::delegation::broker::SOCK_VAR,
-            crate::delegation::broker::TOKEN_VAR,
-            DESKTOP_TOKEN_VAR,
-            crate::serve::TOKEN_ENV,
-            crate::notify::URL_ENV,
-        ]);
+        prefixes.extend(CONTROL_PLANE_VARS);
         inherited
             .filter(|name| {
                 let text = name.to_string_lossy();
@@ -401,6 +390,19 @@ pub const OUTPUT_SCHEMA_FILE: &str = "output-schema.json";
 
 /// The desktop dev server's bearer token; never passed to a harness.
 pub const DESKTOP_TOKEN_VAR: &str = "MODEL_ROUTER_DESKTOP_TOKEN";
+
+/// Names (matched as prefixes) no child of the router inherits unless a
+/// stage sets them: only a delegating turn reaches a broker, so every other
+/// launch drops a socket and token an outer `mr` may have passed down; and
+/// none reaches a control-plane credential the router holds (the desktop dev
+/// server's and `serve --http`'s bearer tokens, or the notification webhook).
+pub(crate) const CONTROL_PLANE_VARS: [&str; 5] = [
+    crate::delegation::broker::SOCK_VAR,
+    crate::delegation::broker::TOKEN_VAR,
+    DESKTOP_TOKEN_VAR,
+    crate::serve::TOKEN_ENV,
+    crate::notify::URL_ENV,
+];
 
 /// Whether the invocation asks its harness for schema-constrained output.
 pub fn uses_output_schema(invocation: &Invocation) -> bool {
