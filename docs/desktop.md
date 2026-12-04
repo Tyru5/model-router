@@ -112,7 +112,7 @@ Each `vX.Y.Z` GitHub release carries
 macOS 13+) and its `.sha256`. `.github/workflows/desktop-release.yml` builds
 it after the dist `Release` workflow publishes the tag, so the CLI release
 never waits on notarization. It checks the tag's `Cargo.toml` version matches,
-builds with `pnpm tauri build --target universal-apple-darwin --bundles dmg`
+builds with `pnpm tauri build --target universal-apple-darwin --bundles app,dmg`
 at that version, uploads with `gh release upload --clobber`, and rewrites the
 release notes' "Desktop app" section. To rebuild an existing release's assets,
 run the workflow by hand (`gh workflow run desktop-release.yml -f

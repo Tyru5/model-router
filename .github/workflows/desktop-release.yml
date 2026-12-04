@@ -226,7 +226,9 @@ jobs:
               export APPLE_TEAM_ID="$APPLE_TEAM_ID_SECRET"
             fi
           fi
-          pnpm tauri build --target universal-apple-darwin --bundles dmg \
+          # Ask for the app bundle too: with only `dmg`, Tauri deletes the .app
+          # after building the DMG, and "Verify app" below checks it.
+          pnpm tauri build --target universal-apple-darwin --bundles app,dmg \
             --config "{\"version\":\"${VERSION}\"}"
 
       # Tauri notarizes the .app before it creates the DMG, so Apple has no
