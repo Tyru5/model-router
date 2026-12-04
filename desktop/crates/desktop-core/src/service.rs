@@ -608,7 +608,7 @@ impl DesktopService {
         let files = plan
             .files
             .iter()
-            .map(|f| trust::escape_lines(&f.path))
+            .map(|f| trust::escape_line(&f.path))
             .collect();
         Ok(ApplyPlanDto {
             run_id: run.id,
@@ -1201,20 +1201,20 @@ fn ship_plan_dto(
         digest: plan.digest(),
         preview: plan.preview(),
         // Shown as is in the dialog: escaped as the preview is.
-        branch: trust::escape_lines(&plan.branch),
-        base: trust::escape_lines(&plan.from),
+        branch: trust::escape_line(&plan.branch),
+        base: trust::escape_line(&plan.from),
         commit_message: trust::escape_lines(&plan.message),
         files: plan
             .files
             .iter()
-            .map(|f| trust::escape_lines(&f.path))
+            .map(|f| trust::escape_line(&f.path))
             .collect(),
         push: plan.push.is_some(),
-        push_remote: plan.push.as_deref().map(trust::escape_lines),
+        push_remote: plan.push.as_deref().map(trust::escape_line),
         warnings: plan
             .warnings
             .iter()
-            .map(|w| trust::escape_lines(w))
+            .map(|w| trust::escape_line(w))
             .collect(),
         pull_request: plan.pr.is_some(),
         flagged_git_config: plan.git_config.clone(),

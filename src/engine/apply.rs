@@ -41,7 +41,7 @@ impl ApplyPlan {
             text.push_str(&format!(
                 "    {} {}{counts}\n",
                 file.status.letter(),
-                file.path
+                crate::trust::escape_line(&file.path)
             ));
         }
         crate::trust::escape_lines(&text)
@@ -106,7 +106,7 @@ pub fn apply_worktree_plan(run: &Run) -> Result<ApplyPlan> {
     {
         anyhow::bail!(
             "Refusing to apply {}: `.git` and `.model-router` paths are never applied",
-            bad.path
+            crate::trust::escape_line(&bad.path)
         );
     }
     if !run.workflow.protected_paths.is_empty() {

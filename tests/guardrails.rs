@@ -653,12 +653,19 @@ fn apply_worktree_refuses_a_plan_that_changed_since_its_preview() {
     .unwrap();
 
     // The preview shows stage-created paths escaped.
+    // A line break in a path cannot fake another file line.
     let mut shown = previewed.clone();
-    shown.files[0].path = "a\u{202e}txt.exe".into();
+    shown.files[0].path = "a\u{202e}txt.exe\n    A fake.txt".into();
+    let text = shown.preview();
     assert!(
-        shown.preview().contains("a\\u{202e}txt.exe"),
-        "{}",
-        shown.preview()
+        text.contains("a\\u{202e}txt.exe\\n    A fake.txt"),
+        "{text}"
+    );
+    assert!(
+        !text
+            .lines()
+            .any(|l| l.trim_start().starts_with("A fake.txt")),
+        "{text}"
     );
 
     let err = engine::apply_worktree(&run, false, Some(&previewed.digest())).unwrap_err();
@@ -680,9 +687,10 @@ fn apply_worktree_refuses_router_state_from_the_worktree() {
     init_git(dir.path());
     let mut impl_stage = stage("implement", Role::Implementation);
     // The top-level `.model-router` ignores itself; a nested one doesn't.
+    // Its name carries a terminal control sequence.
     impl_stage.extra_args = vec![
         "--write-file".into(),
-        "sub/.model-router/planted.json".into(),
+        "sub/.model-router/planted\u{1b}[2J.json".into(),
     ];
     let wf = Workflow::new("Worktree", vec![impl_stage]);
     let settings = common::settings(&wf);
@@ -691,7 +699,26 @@ fn apply_worktree_refuses_router_state_from_the_worktree() {
 
     let err = engine::apply_worktree(&run, false, None).unwrap_err();
     assert!(format!("{err:#}").contains("never applied"), "{err:#}");
-    assert!(!dir.path().join("sub/.model-router/planted.json").exists());
+    assert!(!dir.path().join("sub/.model-router").exists());
+
+    // The CLI's error reaches the terminal escaped.
+    let config = common::tempdir();
+    let config = config.path().join("config.toml");
+    settings.save(&config).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_model-router"))
+        .arg("-C")
+        .arg(dir.path())
+        .arg("--config")
+        .arg(&config)
+        .args(["apply", &run.id, "--yes"])
+        .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("planted\\u{1b}[2J.json"), "{stderr}");
+    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
 }
 
 #[test]

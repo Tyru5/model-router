@@ -1944,25 +1944,6 @@ impl Run {
             .handoff
             .clone()
             .context("The candidate has no handoff")?;
-        // The last gate before a candidate's patch reaches the workspace,
-        // whoever chose it and whatever its recorded status. As for Apply:
-        // a candidate may not plant router or Git state in the checkout.
-        if let Some(bad) = changes
-            .files
-            .iter()
-            .find(|f| !fanout::is_plain_repo_path(f))
-        {
-            return Ok(Err(format!(
-                "Candidate {id} changed {bad}: `.git` and `.model-router` paths are never applied. The workspace is unchanged. Choose another candidate or retry this stage"
-            )));
-        }
-        if let Some(detail) =
-            crate::policy::protected_detail(&self.workflow.protected_paths, &changes.files)
-        {
-            return Ok(Err(format!(
-                "Candidate {id} modified protected path(s): {detail}. The workspace is unchanged. Choose another candidate, or update workflow protected_paths and retry this stage"
-            )));
-        }
         let Some(tree) = candidate
             .attempts
             .last()
@@ -1972,6 +1953,24 @@ impl Run {
                 "Candidate {id}'s worktree snapshot was not recorded; refusing to apply; the workspace is unchanged"
             )));
         };
+        // The last gate before a candidate's patch reaches the workspace,
+        // whoever chose it and whatever its recorded status. It checks the
+        // files of the tree whose patch is applied, not the recorded list.
+        // As for Apply: a candidate may not plant router or Git state.
+        let (files, _, _) = fanout::stat(&self.workspace, &state.base, tree)?;
+        if let Some(bad) = files.iter().find(|f| !fanout::is_plain_repo_path(f)) {
+            return Ok(Err(format!(
+                "Candidate {id} changed {}: `.git` and `.model-router` paths are never applied. The workspace is unchanged. Choose another candidate or retry this stage",
+                crate::trust::escape_line(bad)
+            )));
+        }
+        if let Some(detail) =
+            crate::policy::protected_detail(&self.workflow.protected_paths, &files)
+        {
+            return Ok(Err(format!(
+                "Candidate {id} modified protected path(s): {detail}. The workspace is unchanged. Choose another candidate, or update workflow protected_paths and retry this stage"
+            )));
+        }
         if crate::policy::has_block_policies(&self.workflow.policies) {
             let refusing = "refusing to apply; the workspace is unchanged";
             // Its patch was made from the base to this tree, whose objects
@@ -2001,7 +2000,7 @@ impl Run {
             &self.workspace,
             &self.directory.join("snapshot.index"),
             &current,
-            &changes.files,
+            &files,
             &patch,
             &scratch,
         )?;

@@ -85,6 +85,12 @@ pub fn escape_lines(text: &str) -> String {
         .join("\n")
 }
 
+/// `escape_lines` for text that must stay on one line, such as a path a
+/// stage created: line breaks are escaped too, so it cannot fake a line.
+pub fn escape_line(text: &str) -> String {
+    escape_control(text).into_owned()
+}
+
 impl Review {
     /// `items` as a review shows them, with `text`'s escaping.
     pub fn display_items(&self) -> Vec<String> {

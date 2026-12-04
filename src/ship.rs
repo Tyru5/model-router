@@ -259,8 +259,8 @@ impl Plan {
         let _ = writeln!(
             text,
             "Branch: {} (new, from {} at {})",
-            self.branch,
-            self.from,
+            crate::trust::escape_line(&self.branch),
+            crate::trust::escape_line(&self.from),
             short(&self.head)
         );
         let _ = writeln!(text, "Author: {}", self.author);
@@ -270,25 +270,25 @@ impl Plan {
                 text,
                 "  {}  {}  {}",
                 file.status.letter(),
-                file.path,
+                crate::trust::escape_line(&file.path),
                 report::counts(file)
             );
         }
         if !self.skipped.is_empty() {
             let _ = writeln!(text, "\nNot committed:");
             for line in &self.skipped {
-                let _ = writeln!(text, "  {line}");
+                let _ = writeln!(text, "  {}", crate::trust::escape_line(line));
             }
         }
         if !self.preexisting.is_empty() {
             let _ = writeln!(
                 text,
                 "\nChanged before the run, left uncommitted: {}",
-                self.preexisting.join(", ")
+                crate::trust::escape_line(&self.preexisting.join(", "))
             );
         }
         for warning in &self.warnings {
-            let _ = writeln!(text, "\nWarning: {warning}");
+            let _ = writeln!(text, "\nWarning: {}", crate::trust::escape_line(warning));
         }
         let _ = writeln!(text, "\nCommit message:\n{}", indent(&self.message));
         match &self.push {
@@ -306,9 +306,9 @@ impl Plan {
                 let _ = writeln!(
                     text,
                     "Draft PR: gh pr create --draft --base {} --head {}\nPR title: {}\nPR body:\n{}",
-                    pr.base,
-                    self.branch,
-                    pr.title,
+                    crate::trust::escape_line(&pr.base),
+                    crate::trust::escape_line(&self.branch),
+                    crate::trust::escape_line(&pr.title),
                     indent(&pr.body)
                 );
             }
@@ -889,7 +889,10 @@ pub fn plan(run: &Run, options: &Options) -> Result<Plan> {
         .iter()
         .find(|f| !crate::fanout::is_plain_repo_path(f))
     {
-        anyhow::bail!("Refusing to ship {bad}: `.git` and `.model-router` paths are never shipped");
+        anyhow::bail!(
+            "Refusing to ship {}: `.git` and `.model-router` paths are never shipped",
+            crate::trust::escape_line(bad)
+        );
     }
     if !run.workflow.protected_paths.is_empty() {
         let protected =

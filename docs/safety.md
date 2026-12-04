@@ -41,7 +41,8 @@ invisible characters that reorder or hide text, such as bidi overrides and
 isolates, zero-width characters, and line separators, as `\u{...}`, so an item
 reads in the order it runs. Ship previews (CLI, TUI, and desktop dialog)
 escape the commit message, PR text, and paths the same way; the confirmation
-digest covers the raw plan.
+digest covers the raw plan. Paths and other one-line fields escape line breaks
+too. The CLI escapes its error messages before printing them.
 
 | Entry point | Untrusted config |
 | --- | --- |
@@ -437,7 +438,8 @@ cannot drive it through DNS rebinding.
   again at candidate selection; `ship` and `apply` also refuse matching files.
 - Applying a worktree run, choosing a fan-out candidate, and `ship` refuse any
   path with a `.git` or `.model-router` component, so a stage can't plant Git
-  or router state in the checkout or a commit.
+  or router state in the checkout or a commit. Selection checks the files of
+  the candidate's recorded tree, the one its applied patch is made from.
 - Selection applies a patch the router makes again, in a temporary directory,
   from the candidate's recorded tree to the fan-out base, not the candidate's
   `changes.diff`, which sits in a directory the candidate could write. That

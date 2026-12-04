@@ -433,7 +433,10 @@ fn main() {
     }
     if let Err(error) = main_result() {
         // Terminal loss can close stderr too; reporting it must not panic.
-        let _ = writeln!(io::stderr(), "Error: {error:#}");
+        // Errors can carry text a stage wrote, such as a path: escape
+        // terminal controls and invisible characters.
+        let error = model_router::trust::escape_lines(&format!("{error:#}"));
+        let _ = writeln!(io::stderr(), "Error: {error}");
         std::process::exit(1);
     }
 }
