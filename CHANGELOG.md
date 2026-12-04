@@ -7,6 +7,31 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Added
+
+- Transport-agnostic PTY streaming (`process::InteractiveSession::attach_stream`, `StreamAttachment`, `StreamState`, whose `queries_from` marks terminal queries held during a redraw), pluggable desktop notification sink (`notify::set_desktop_sink`), headless multi-run session hub (`session::SessionHub`, `HubRunHost`), digest-bound ship confirmation (`engine::Cmd::ConfirmShip`), and locked ad-hoc ship planning and applying with `before_ship` hooks (`ship::plan_ad_hoc`, `ship::apply_ad_hoc`, now also used by the TUI) in the core library.
+- Tauri v2 + Ghostty WASM desktop application in an isolated workspace under `desktop/` (`desktop-core`, `src-tauri`, React 19 + Tailwind v4 frontend, vendored `libghostty-vt` WASM terminal surface, coalesced/backpressured PTY bridge, login-shell `$PATH`/env resolver with non-secret `0600` caching, Project Trust and digest-bound Ship confirmation modals, a quit prompt for the window and macOS Cmd+Q while runs or terminals are live, and `.github/workflows/desktop.yml` bundling CI). The UI groups runs by whether they need you, shows one primary action per run state, and draws stages as a clickable channel; see `docs/desktop.md#screens`.
+- macOS desktop app release: `.github/workflows/desktop-release.yml` attaches a universal `.dmg` (Developer ID signed and notarized when the signing secrets are set, ad-hoc signed otherwise) to each `vX.Y.Z` GitHub release after the CLI release publishes; see `docs/desktop.md#releases`. Desktop CI now builds the same universal bundle.
+
+### Fixed
+
+- A saved run's approval covers its whole saved workflow (stage order, `when_changed`, roles, `enabled`, checks and `required`, `require_router_checks`, budgets, `review_quorum`, policies, ship options), apart from stage `mode` and models, so an edited run.json that drops a gate or changes what ships is refused. Raising a budget moves the approval. A run approved by v0.4.0 or earlier keeps working: its receipt is accepted while the run's commands and permissions still match it, and is upgraded on first use to cover the whole workflow.
+- The ship preview keeps the Git-config author, push remote, branch, workspace, and Git config keys on one line each, so they can't fake a line.
+- Confirming a ship stage from the CLI or TUI (`resume --advance`, `[a]`) is bound to the digest its preview showed, as the desktop app already was, so a `plan.json` replaced after the preview is refused instead of shipped.
+- Apply (and its preview) checks the saved run's approval, like ship and replay, so a run.json edited to drop a protected path or block policy is refused.
+- A provider's `api_key_env` can't name a model-router credential, and no stage environment copies one.
+- `mr` and the desktop app read `MODEL_ROUTER_SERVE_TOKEN`, `MODEL_ROUTER_NOTIFY_URL`, and `MODEL_ROUTER_DESKTOP_TOKEN` at startup and overwrite them in their environment block, so a harness can't read them from its parent's `/proc/<pid>/environ`. The terminal host starts without control-plane variables.
+- A saved run's approval also covers its workflow's `protected_paths` and `block` policies, so a run.json edited to drop one is refused by apply and ship.
+- Approval digests can't collide through a newline inside an item: a list with one is hashed length-prefixed under a new header. Lists without one keep their digest.
+- The ship `secret_scanner` gets none of the router's control-plane credentials (`MODEL_ROUTER_SERVE_TOKEN`, `MODEL_ROUTER_NOTIFY_URL`, the desktop token, broker variables), `{files}` passes each path as `./<path>` so a name like `--exit-code=0` stays a file, and a planned name with a line break fails closed.
+- Applying a worktree run, choosing a fan-out candidate, and shipping refuse paths under `.git` or `.model-router`, as delegated task patches already did, so a stage can't plant router state in the checkout or a commit.
+- Apply from the CLI, TUI, desktop app, and MCP is bound to the previewed change (`ApplyPlan::digest`): a plan that changed since the preview is refused with nothing written. MCP `apply_run` checks return `digest`, and applying (`check_only: false`) requires it.
+- Ship commits the confirmed plan's message and opens the PR with its body (on stdin) instead of reading `commit-message.txt` and `pr-body.md` back from the attempt directory, which a stage can write.
+- Choosing a fan-out candidate applies a patch the router makes again from the candidate's recorded tree, the one the policy scan checked, instead of reading its `changes.diff`, which the candidate could write.
+- Trust reviews, ship previews, and apply previews escape bidi, zero-width, and other invisible format characters as well as control characters, so a repository's command or a stage's commit message or file name reads as it will run or be published. File names are escaped as one line, so a line break in one cannot fake another entry, and CLI errors, protected-path refusals, and the ship report (`Author:`, `Stopped:`) are escaped before they reach the terminal.
+- Harness launches never inherit `MODEL_ROUTER_DESKTOP_TOKEN`, `MODEL_ROUTER_SERVE_TOKEN`, or `MODEL_ROUTER_NOTIFY_URL`, so a stage cannot read the dev server's or `serve --http`'s bearer token or the notification webhook. `desktop-dev-server` removes its token from its own environment after reading it and no longer accepts `--token`, which any local process could read from its command line.
+- `model-router ship` and the TUI's ship of a finished run (`S`) check the run's approval before its preview runs a saved `secret_scanner`, and again before the commit whether or not the ship stage has `before_ship` hooks. Before, it checked only before running `before_ship` hooks.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

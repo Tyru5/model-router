@@ -780,7 +780,11 @@ impl App {
         let ticket = loading.ticket;
         self.tasks.spawn(
             "Planning ship stopped unexpectedly",
-            move || plan_ad_hoc_ship(&project, &id).map_err(|e| format!("{e:#}")),
+            move || {
+                ship::plan_ad_hoc(&project, &id)
+                    .map(|(plan, dir)| (Box::new(plan), dir))
+                    .map_err(|e| format!("{e:#}"))
+            },
             move |result| super::tasks::Msg::ShipPlan {
                 ticket,
                 run: msg_id,
@@ -865,73 +869,6 @@ impl ShipConfirm {
             footer,
         );
     }
-}
-
-/// Plans an ad-hoc ship under `run.lock` and `workspace.lock`, mirroring `cli::manage::ship`.
-fn plan_ad_hoc_ship(
-    project: &std::path::Path,
-    id: &str,
-) -> Result<(Box<ship::Plan>, std::path::PathBuf)> {
-    let wait = std::time::Duration::from_secs(2);
-    let run = engine::load(project, id)?;
-    let _run_lock = storage::lock_wait(&run.directory.join("run.lock"), wait)?;
-    let _workspace_lock = if run.workspace.is_dir() {
-        Some(storage::lock_wait(
-            &storage::workspace_lock_path(&run.workspace)?,
-            wait,
-        )?)
-    } else {
-        None
-    };
-    let run = engine::load(project, id)?;
-    let options = ship::run_options(&run);
-    let (plan, dir) = ship::plan_completed(&run, &options)?;
-    Ok((Box::new(plan), dir))
-}
-
-/// Applies an explicitly confirmed ad-hoc ship plan under `run.lock` and `workspace.lock`.
-pub(super) fn apply_ad_hoc_ship(
-    project: &std::path::Path,
-    id: &str,
-    plan: &ship::Plan,
-    dir: &std::path::Path,
-) -> Result<ship::Outcome> {
-    let wait = std::time::Duration::from_secs(2);
-    let run = engine::load(project, id)?;
-    let _run_lock = storage::lock_wait(&run.directory.join("run.lock"), wait)?;
-    let _workspace_lock = if run.workspace.is_dir() {
-        Some(storage::lock_wait(
-            &storage::workspace_lock_path(&run.workspace)?,
-            wait,
-        )?)
-    } else {
-        None
-    };
-    let ship_stage = run
-        .workflow
-        .stages
-        .iter()
-        .rev()
-        .find(|s| s.role == crate::config::Role::Ship);
-    if !run
-        .workflow
-        .hooks_for(ship_stage, crate::hooks::HookEvent::BeforeShip)
-        .is_empty()
-    {
-        crate::trust::authorize_run(&run)?;
-        let hook_run = ship::run_before_ship_hooks(
-            &run,
-            ship_stage,
-            dir,
-            &std::sync::atomic::AtomicBool::new(false),
-            |_| Ok(()),
-            |_| {},
-        )?;
-        if let Some(error) = hook_run.failed {
-            bail!("Ship stopped: {error}");
-        }
-    }
-    Ok(ship::apply(plan, dir, |_| {}))
 }
 
 /// Renders handoff budget, truncation, and loss warnings for every stage in `run`.

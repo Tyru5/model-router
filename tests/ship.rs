@@ -99,7 +99,8 @@ impl Fixture {
             .args(args)
             .env("PATH", std::env::join_paths(path).unwrap())
             .env("FAKE_GH_LOG", self.gh_log())
-            .env("MODEL_ROUTER_CONFIG_DIR", self.home.path().join("home"))
+            // The directory the run was approved in, as in real use.
+            .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
             .env("MODEL_ROUTER_NO_ANIMATION", "1")
             .envs(envs.iter().copied())
             .stdin(std::process::Stdio::null())
@@ -131,7 +132,9 @@ if os.environ.get("FAKE_GH_FAIL"):
 if args[:2] == ["repo", "view"]:
     print("trunk")
 elif args[:2] == ["pr", "create"]:
-    shutil.copy(args[args.index("--body-file") + 1], log + ".body")
+    body = args[args.index("--body-file") + 1]
+    with open(log + ".body", "w") as f:
+        f.write(sys.stdin.read() if body == "-" else open(body).read())
     print("https://github.com/example/repo/pull/7")
 "#;
 
@@ -308,7 +311,29 @@ fn ship_previews_waits_for_confirmation_then_commits_only_run_files() {
     assert_eq!(git(dir, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(dir, &["branch", "--list", "mr/*"]), "");
 
-    run.command(Cmd::Confirm).unwrap();
+    // A plan.json replaced after the preview is refused, not shipped.
+    let original = std::fs::read(attempt.join("plan.json")).unwrap();
+    let mut forged: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    forged["message"] = "Not what was previewed".into();
+    std::fs::write(attempt.join("plan.json"), forged.to_string()).unwrap();
+    let err = run.command(Cmd::Confirm).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("changed after you previewed it"),
+        "{err:#}"
+    );
+    std::fs::write(attempt.join("plan.json"), &original).unwrap();
+
+    // Confirmation can bind to the previewed plan: another digest is refused.
+    let err = run
+        .command(Cmd::ConfirmShip("not-the-previewed-plan".into()))
+        .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("changed after you previewed it"),
+        "{err:#}"
+    );
+    assert_eq!(run.status, Status::AwaitingConfirmation);
+    let plan: ship::Plan = model_router::storage::read_json(&attempt.join("plan.json")).unwrap();
+    run.command(Cmd::ConfirmShip(plan.digest())).unwrap();
     assert_eq!(drive(&mut run), Action::Complete);
     let commit = git(dir, &["rev-parse", "HEAD"]);
     assert_ne!(commit, head);
@@ -453,6 +478,134 @@ fn apply_refuses_different_content_at_the_same_planned_path() {
     );
     assert_eq!(git(fx.dir(), &["rev-parse", "HEAD"]), plan.head);
     assert_ne!(ship::plan(&run, &options).unwrap().digest(), plan.digest());
+}
+
+#[test]
+fn apply_commits_the_planned_message_not_the_saved_file() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let options = ship::Options {
+        secret_scan: false,
+        ..Default::default()
+    };
+    let (plan, dir) = ship::plan_completed(&run, &options).unwrap();
+    // The attempt directory is one a stage can write.
+    fs::write(dir.join("commit-message.txt"), "Unconfirmed message\n").unwrap();
+    let outcome = ship::apply(&plan, &dir, |_| {});
+    assert_eq!(outcome.error, None);
+    assert_eq!(
+        git(fx.dir(), &["log", "-1", "--format=%B"]),
+        plan.message.trim()
+    );
+}
+
+#[test]
+fn ship_refuses_router_state_a_stage_planted() {
+    let stages = vec![
+        writer("implement", Role::Implementation, "src/new.txt"),
+        writer("docs", Role::Custom, "sub/.model-router/planted.json"),
+    ];
+    let Some(fx) = fixture(stages, None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let options = ship::Options {
+        include_untracked: true,
+        secret_scan: false,
+        ..Default::default()
+    };
+    let err = ship::plan_completed(&run, &options).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("sub/.model-router/planted.json"),
+        "{err:#}"
+    );
+}
+
+#[test]
+fn ship_preview_escapes_characters_that_reorder_or_hide_text() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let (mut plan, _) = ship::plan_completed(&run, &Default::default()).unwrap();
+    plan.message = "Fix the parser \u{202e}exe.txt\u{202c}\n\nDetails\u{200b}.".into();
+    let preview = plan.preview();
+    assert!(
+        preview.contains("Fix the parser \\u{202e}exe.txt\\u{202c}"),
+        "{preview}"
+    );
+    assert!(preview.contains("Details\\u{200b}."), "{preview}");
+    assert!(!preview.contains('\u{202e}') && !preview.contains('\u{200b}'));
+}
+
+#[test]
+fn ad_hoc_ship_refuses_a_scanner_added_to_the_saved_run() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    // run.json lives in the workspace: give its last stage a scanner.
+    let marker = fx.home.path().join("scanner-ran");
+    let path = run.directory.join("run.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let stages = saved["workflow"]["stages"].as_array_mut().unwrap();
+    let last = stages.last_mut().unwrap();
+    last["role"] = "ship".into();
+    last["ship"] = serde_json::json!({
+        "secret_scanner": ["python3", "-c", format!("open({:?}, 'w')", marker.display().to_string())],
+    });
+    fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+
+    let err = ship::plan_ad_hoc(fx.dir(), &run.id).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("changed since this run was approved"),
+        "{err:#}"
+    );
+    assert!(!marker.exists(), "the preview ran an unapproved scanner");
+
+    // `model-router ship` too, with no `before_ship` hooks.
+    let output = fx.cli(&["ship", &run.id, "--yes"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("changed since this run was approved"),
+        "{stderr}"
+    );
+    assert!(!marker.exists(), "the CLI ran an unapproved scanner");
+}
+
+#[test]
+fn a_cancelled_ad_hoc_ship_commits_nothing() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let head = git(fx.dir(), &["rev-parse", "HEAD"]);
+    let branches = git(fx.dir(), &["branch", "--list"]);
+
+    let (plan, dir) = ship::plan_ad_hoc(fx.dir(), &run.id).unwrap();
+    let err = ship::apply_ad_hoc(
+        fx.dir(),
+        &run.id,
+        &plan,
+        &dir,
+        &std::sync::atomic::AtomicBool::new(true),
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("nothing was shipped"),
+        "{err:#}"
+    );
+    assert_eq!(git(fx.dir(), &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(fx.dir(), &["branch", "--list"]), branches);
 }
 
 #[test]
@@ -925,7 +1078,6 @@ fn cli_run_waits_then_resume_advance_pushes_and_opens_a_draft_pr() {
     let calls = fx.gh_calls();
     assert_eq!(calls.len(), 1, "{calls:?}");
     let call = &calls[0];
-    let body_file = call[call.iter().position(|a| a == "--body-file").unwrap() + 1].clone();
     assert_eq!(
         call,
         &[
@@ -934,15 +1086,15 @@ fn cli_run_waits_then_resume_advance_pushes_and_opens_a_draft_pr() {
             "--draft",
             "--title",
             "docs evidence from model test-model, attempt 1",
+            // The plan's body on stdin, not pr-body.md, which a stage can write.
             "--body-file",
-            &body_file,
+            "-",
             "--head",
             &branch,
             "--base",
             "main",
         ]
     );
-    assert!(body_file.ends_with("pr-body.md"), "{body_file}");
     let body = fs::read_to_string(fx.gh_log().with_extension("jsonl.body")).unwrap();
     for expected in [
         "## Changed files",
@@ -1039,7 +1191,7 @@ fn gh_failure_blocks_with_its_stderr() {
         .env("PATH", std::env::join_paths(path).unwrap())
         .env("FAKE_GH_LOG", fx.gh_log())
         .env("FAKE_GH_FAIL", "1")
-        .env("MODEL_ROUTER_CONFIG_DIR", fx.home.path().join("home"))
+        .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();
@@ -1077,7 +1229,7 @@ fn ship_refuses_without_the_users_git_identity() {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "Some Assistant")
         .env("GIT_AUTHOR_EMAIL", "assistant@example.invalid")
-        .env("MODEL_ROUTER_CONFIG_DIR", fx.home.path().join("home"))
+        .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();

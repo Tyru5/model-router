@@ -136,7 +136,7 @@ Relative paths resolve against the server's project.
 | `confirm_stage` | `run_id` | Accepts a checkpoint (`awaiting_confirmation`) and continues the run |
 | `retry_stage` | `run_id`, `model?`, `force_unattended?` | Retries the current stage of a stopped or waiting run and continues it |
 | `fork_run` | `run_id`, `stage`, `model?`, `force_unattended?`, `no_run?` | Forks a saved run in a new Git worktree from a stage checkpoint, reusing completed upstream handoffs; drives the fork unless `no_run: true` |
-| `apply_run` | `run_id`, `check_only?` (default `true`) | Checks (`check_only: true`) or applies (`check_only: false`) a finished worktree run's uncommitted changes back into the project checkout; enforces `protected_paths` |
+| `apply_run` | `run_id`, `check_only?` (default `true`), `digest?` | Checks (`check_only: true`) or applies (`check_only: false`) a finished worktree run's uncommitted changes back into the project checkout; enforces `protected_paths`. A check returns `digest`; applying requires it and is refused when the changes differ from that check |
 | `get_handoffs` | `run_id`, `stage?`, `include_prompt?` (default `false`) | Handoff budget, truncation, and field-loss report (`handoffs --json`), plus the rendered prompt when `include_prompt: true` |
 | `get_cost` | `since?` (`7d`, `12h`, `30m`, `2w`) | Project cost and token usage summary (`cost --json`) |
 | `get_stats` | `role?`, `min_pass?` (`0`–`1`) | Per-(role, harness, model) routing stats (`stats --json`), with an optional cost-quality shortlist |
@@ -234,7 +234,11 @@ saved as cancelled can be retried later from the server, CLI, or TUI.
 `--http ADDR` binds loopback only unless `--allow-remote` is given. Every
 route except `GET /health` needs `Authorization: Bearer TOKEN`. The token comes
 from `MODEL_ROUTER_SERVE_TOKEN`, or is generated at startup and printed to
-stderr. Port 0 picks a free port; the bound address is printed to stderr. HTTP
+stderr. No harness the server launches inherits `MODEL_ROUTER_SERVE_TOKEN`, and
+`mr` overwrites it (and `MODEL_ROUTER_NOTIFY_URL`) in its own environment
+block at startup, so a harness can't read it from `/proc/<pid>/environ`
+either. The terminal host that parents an interactive harness starts without
+them. A provider's `api_key_env` can't name either. Port 0 picks a free port; the bound address is printed to stderr. HTTP
 allows at most 16 pending unauthenticated connections and 32 authenticated
 connections (of which at most 24 may be event streams or `wait_run` calls),
 with a 64 KiB header cap, 1 MiB body cap, and 10-second request read deadline.

@@ -13,6 +13,160 @@ pub enum AttachOutcome {
     Finished,
 }
 
+/// Snapshot/stream metadata returned by [`StreamAttachment::take_output`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StreamState {
+    /// True once the underlying harness has exited.
+    pub finished: bool,
+    /// True when the drained bytes represent a full `TERMINAL_RESET` +
+    /// screen/mode redraw rather than incremental live deltas.
+    pub was_redraw: bool,
+    /// Where terminal queries held for the attachment start in the drained
+    /// bytes. A frontend that replays a redraw without answering it must
+    /// still answer these.
+    pub queries_from: usize,
+}
+
+/// Transport-agnostic exclusive attachment to an [`InteractiveSession`].
+///
+/// Mirrors [`InteractiveSession::attach`] without touching `/dev/tty`, so
+/// desktop/web frontends (such as Ghostty WASM over Tauri Channels or a
+/// WebSocket bridge) can stream PTY I/O while keeping `__pty-host` detach and
+/// TUI reattach compatibility intact.
+pub struct StreamAttachment {
+    session: InteractiveSession,
+    cancel: Arc<AtomicBool>,
+}
+
+impl StreamAttachment {
+    /// Waits up to `timeout` until output is available, a redraw is pending,
+    /// or the session has finished. Returns `true` when readable/finished.
+    pub fn wait_readable(&self, timeout: Duration) -> Result<bool> {
+        if self.has_event() {
+            return Ok(true);
+        }
+        self.session.wakes.1.clear();
+        if self.has_event() {
+            return Ok(true);
+        }
+        let fd = self.session.wakes.1.fd();
+        if fd < 0 {
+            thread::sleep(timeout.min(Duration::from_millis(10)));
+            return Ok(self.has_event());
+        }
+        let ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `pfd` is a valid initialized `libc::pollfd` for the wake fd.
+        let rc = unsafe { libc::poll(&mut pfd, 1, ms) };
+        if rc < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                return Ok(self.has_event());
+            }
+            return Err(err.into());
+        }
+        Ok(rc > 0 || self.has_event())
+    }
+
+    fn has_event(&self) -> bool {
+        let state = self.session.state();
+        state.finished || state.redraw || !state.output.is_empty() || !state.queries.is_empty()
+    }
+
+    /// Drains pending output (or a full `TERMINAL_RESET` + screen redraw on
+    /// attach/resize/overflow) into `out`.
+    pub fn take_output(&self, out: &mut Vec<u8>) -> StreamState {
+        let mut state = self.session.state();
+        let cancelled = self.cancel.load(Ordering::Relaxed);
+        let newly_cancelled = cancelled && !state.cancelled;
+        state.cancelled |= cancelled;
+        let was_redraw = state.redraw;
+        let queries_from = state.take_output(out);
+        let finished = state.finished;
+        drop(state);
+        if newly_cancelled {
+            self.session.wake_supervisor();
+        }
+        StreamState {
+            finished,
+            was_redraw,
+            queries_from,
+        }
+    }
+
+    /// Queues input bytes toward the harness PTY, bounded by `INPUT_LIMIT`.
+    /// Returns the number of bytes accepted.
+    pub fn write_input(&self, bytes: &[u8]) -> usize {
+        if bytes.is_empty() {
+            return 0;
+        }
+        let mut state = self.session.state();
+        if state.finished || state.cancelled {
+            return 0;
+        }
+        let capacity = INPUT_LIMIT.saturating_sub(state.input.len());
+        let accepted = bytes.len().min(capacity);
+        if accepted > 0 {
+            state.input.extend(&bytes[..accepted]);
+            drop(state);
+            self.session.wake_supervisor();
+        }
+        accepted
+    }
+
+    /// Resizes the PTY and schedules a clean redraw if dimensions changed.
+    pub fn resize(&self, cols: u16, rows: u16) -> bool {
+        let mut state = self.session.state();
+        let changed = state.resize(cols, rows);
+        drop(state);
+        if changed {
+            self.session.wake_supervisor();
+            // The resize queued a redraw: send it now, not at the next poll.
+            self.session.wakes.1.wake();
+        }
+        changed
+    }
+
+    /// Current terminal grid dimensions `(cols, rows)`.
+    pub fn size(&self) -> (u16, u16) {
+        self.session.state().size
+    }
+
+    /// Forces the next [`Self::take_output`] to emit a full screen/mode redraw
+    /// (used when a downstream client overflows its queue and requests resync).
+    pub fn request_redraw(&self) {
+        let mut state = self.session.state();
+        state.output.clear();
+        state.redraw = true;
+        drop(state);
+        self.session.wakes.1.wake();
+    }
+
+    /// Detaches this stream viewer without stopping or cancelling the harness.
+    pub fn detach(self) {
+        drop(self);
+    }
+}
+
+impl Drop for StreamAttachment {
+    fn drop(&mut self) {
+        let mut state = self.session.state();
+        state.attached = false;
+        state.output.clear();
+        let cancelled = self.cancel.load(Ordering::Relaxed);
+        let newly_cancelled = cancelled && !state.cancelled;
+        state.cancelled |= cancelled;
+        drop(state);
+        if newly_cancelled {
+            self.session.wake_supervisor();
+        }
+    }
+}
+
 /// A live, in-memory PTY session. The engine supervises it independently of
 /// foreground attachment; dropping an attachment does not restart the harness.
 #[derive(Clone)]
@@ -172,7 +326,8 @@ impl SessionState {
         }
     }
 
-    pub(super) fn take_output(&mut self, output: &mut Vec<u8>) {
+    /// Returns where the held queries start in `output`.
+    pub(super) fn take_output(&mut self, output: &mut Vec<u8>) -> usize {
         output.clear();
         if self.redraw {
             output.extend_from_slice(TERMINAL_RESET);
@@ -196,7 +351,9 @@ impl SessionState {
         } else {
             std::mem::swap(output, &mut self.output);
         }
+        let queries_from = output.len();
         output.append(&mut self.queries);
+        queries_from
     }
 }
 
@@ -277,6 +434,23 @@ impl InteractiveSession {
     pub fn live(&self) -> bool {
         let state = self.state();
         state.started && !state.finished
+    }
+
+    /// Claims an exclusive transport-agnostic attachment to this session's
+    /// live PTY stream without touching `/dev/tty`.
+    pub fn attach_stream(&self, cancel: Arc<AtomicBool>) -> Result<StreamAttachment> {
+        {
+            let mut state = self.state();
+            ensure!(!state.attached, "This harness is already attached");
+            state.attached = true;
+            state.redraw = true;
+            state.output.clear();
+        }
+        self.wakes.1.wake();
+        Ok(StreamAttachment {
+            session: self.clone(),
+            cancel,
+        })
     }
 
     /// The only part of the session allowed to access the host terminal.

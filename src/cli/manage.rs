@@ -236,7 +236,7 @@ pub fn apply(project: &Path, id: &str, check: bool, yes: bool) -> Result<()> {
     let plan = engine::apply_worktree_plan(&run)?;
     print!("{}", plan.preview());
     if check {
-        let (_, outcome) = engine::apply_worktree(&run, true)?;
+        let (_, outcome) = engine::apply_worktree(&run, true, Some(&plan.digest()))?;
         match outcome {
             fanout::Applied::Clean => {
                 println!("Check passed: patch applies cleanly.");
@@ -272,7 +272,7 @@ pub fn apply(project: &Path, id: &str, check: bool, yes: bool) -> Result<()> {
     }
     // A killed `git apply` would read as a conflict; applying is short.
     crate::ignore_interrupts()?;
-    let (_, outcome) = engine::apply_worktree(&run, false)?;
+    let (_, outcome) = engine::apply_worktree(&run, false, Some(&plan.digest()))?;
     match outcome {
         fanout::Applied::Clean => println!(
             "Applied {} file(s) from run {id} into {} (uncommitted).",
@@ -309,6 +309,9 @@ pub fn ship(project: &Path, id: &str, push: bool, draft_pr: bool, yes: bool) -> 
         None
     };
     let run = engine::load(project, id)?;
+    // Planning runs the saved `secret_scanner`, and the commit follows under
+    // these locks: only an approved run may ship, hooks or not.
+    model_router::trust::authorize_run(&run)?;
     let mut options = ship::run_options(&run);
     options.push |= push || draft_pr;
     options.draft_pr |= draft_pr;
@@ -341,7 +344,6 @@ pub fn ship(project: &Path, id: &str, push: bool, draft_pr: bool, yes: bool) -> 
         .hooks_for(ship_stage, model_router::hooks::HookEvent::BeforeShip)
         .is_empty()
     {
-        model_router::trust::authorize_run(&run)?;
         let hook_run = ship::run_before_ship_hooks(
             &run,
             ship_stage,

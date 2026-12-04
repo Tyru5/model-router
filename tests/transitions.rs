@@ -250,9 +250,12 @@ fn a_failed_required_check_in_a_review_requests_a_repair() {
     // Without repairs left it blocks, and --allow-repair grants another pass.
     let mut review = stage("review", Role::Review);
     review.checks = vec![implementation_count_at_least(2)];
-    let (dir, _, mut run) = fixture(vec![stage("implementation", Role::Implementation), review]);
+    let (dir, settings, mut run) =
+        fixture(vec![stage("implementation", Role::Implementation), review]);
     run.workflow.max_repair_passes = 0;
     run.persist().unwrap();
+    // The repair limit is part of the run's approval.
+    model_router::trust::approve_run(&run, &settings, None).unwrap();
     assert_eq!(drive(&mut run), Action::Stopped);
     assert_eq!((run.status, run.cursor), (Status::Blocked, 1));
     let error = run.error.clone().unwrap();

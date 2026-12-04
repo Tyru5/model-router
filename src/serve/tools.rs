@@ -178,7 +178,7 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "apply_run",
-            "Check or apply a finished worktree run's changes back into the project checkout without committing. Defaults to check_only: true (dry run); pass check_only: false to apply.",
+            "Check or apply a finished worktree run's changes back into the project checkout without committing. Defaults to check_only: true (dry run), which returns the changes and their digest; pass check_only: false with that digest to apply exactly those changes.",
             schema(
                 json!({
                     "run_id": run_id_prop(),
@@ -186,6 +186,10 @@ pub fn list() -> Vec<Value> {
                         "type": "boolean",
                         "default": true,
                         "description": "When true (default), only check whether the patch applies cleanly or via 3-way merge without modifying the checkout. Pass false to apply uncommitted changes."
+                    },
+                    "digest": {
+                        "type": "string",
+                        "description": "Required with check_only: false: the digest a check returned. The apply is refused when the changes differ from that check."
                     }
                 }),
                 &["run_id"],
@@ -419,6 +423,8 @@ struct ApplyArgs {
     run_id: String,
     #[serde(default = "default_true")]
     check_only: bool,
+    /// The `digest` a check returned; required to apply.
+    digest: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -920,7 +926,18 @@ fn apply_run(server: &Server, a: ApplyArgs) -> Result<Value> {
         "Run {} is still active in this server; wait for it to finish before applying its worktree changes",
         run.id
     );
-    let (plan, outcome) = engine::apply_worktree(&run, a.check_only)?;
+    // Apply only the changes a check showed: a process left in the worktree
+    // could change them after.
+    let approved = if a.check_only {
+        None
+    } else {
+        Some(
+            a.digest
+                .as_deref()
+                .context("Pass the digest from a check (check_only: true) to apply")?,
+        )
+    };
+    let (plan, outcome) = engine::apply_worktree(&run, a.check_only, approved)?;
     let (outcome_label, conflicts) = match outcome {
         crate::fanout::Applied::Clean => ("clean", vec![]),
         crate::fanout::Applied::Merged => ("merged", vec![]),
@@ -944,6 +961,7 @@ fn apply_run(server: &Server, a: ApplyArgs) -> Result<Value> {
         "outcome": outcome_label,
         "conflicts": conflicts,
         "files": plan.files,
+        "digest": plan.digest(),
         "preview": plan.preview(),
     }))
 }

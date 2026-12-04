@@ -23,7 +23,7 @@ const repo = "https://github.com/Tyru5/model-router";
 // Sidebar order. Every docs/*.md must appear here, so a new page is not
 // silently left off the site.
 const groups = [
-  ["Use", ["workflows", "tui", "harnesses", "configuration", "delegation", "cost", "themes"]],
+  ["Use", ["workflows", "tui", "desktop", "harnesses", "configuration", "delegation", "cost", "themes"]],
   ["Reference", ["automation", "serve", "safety", "adapters"]],
 ];
 

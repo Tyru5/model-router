@@ -265,8 +265,8 @@ pub fn run(
             args.allow_remote || addr.ip().is_loopback(),
             "--http binds loopback addresses only; pass --allow-remote to bind {addr}"
         );
-        let (token, from_env) = match std::env::var(TOKEN_ENV) {
-            Ok(token) if !token.trim().is_empty() => (token.trim().to_owned(), true),
+        let (token, from_env) = match crate::process::env_secret(TOKEN_ENV) {
+            Some(token) if !token.trim().is_empty() => (token.trim().to_owned(), true),
             _ => (http::new_token()?, false),
         };
         let listener = std::net::TcpListener::bind(addr)

@@ -365,6 +365,7 @@ impl App {
                             run,
                             files: plan.files.len(),
                             preview: plan.preview(),
+                            digest: plan.digest(),
                         }))),
                         Err(error) => self.ui.error(error),
                     }

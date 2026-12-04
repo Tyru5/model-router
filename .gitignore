@@ -67,3 +67,9 @@ $RECYCLE.BIN/
 # Website build: npm dependencies and output (site/build.mjs).
 /site/node_modules/
 /site/dist/
+
+# Desktop app build artifacts (separate Cargo + pnpm workspace).
+/desktop/node_modules/
+/desktop/dist/
+/desktop/target/
+/desktop/src-tauri/gen/

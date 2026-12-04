@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./app.css";
+
+/* Estuary: the project site's dark palette. Every colour in the app comes from here. */
+:root {
+  --bg: #111a22;
+  --side: #0e161d;
+  --surface: #16212b;
+  --raise: #1c2834;
+  --deep: #0b1218;
+  --rule: #263540;
+  --rule-2: #33454f;
+  --ink: #e4ebef;
+  --sub: #b7c4cd;
+  --slate: #93a4b0;
+  --faint: #6b7d8a;
+  --water: #83a8c2;
+  --teal: #4fd1c5;
+  --teal-hi: #6bdcd2;
+  --teal-ink: #072b28;
+  --warn: #f6c15b;
+  --warn-ink: #2d2006;
+  --ok: #8fdcb4;
+  --red: #fa7e7e;
+  --sans: "Instrument Sans Variable", system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: rgba(79, 209, 197, 0.28); }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+code, kbd, pre { font-family: var(--mono); }
+
+/* Read by the Ghostty surface's own scrollback scrollbar. */
+:root { --app-scrollbar-width: 8px; --app-scrollbar-thumb: rgba(147, 164, 176, 0.22); --app-scrollbar-thumb-hover: rgba(147, 164, 176, 0.4); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(147, 164, 176, 0.22); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(147, 164, 176, 0.4); }
+
+/* Handoff markdown */
+.mr-markdown { color: var(--sub); line-height: 1.55; }
+.mr-markdown > :first-child { margin-top: 0; }
+.mr-markdown h1, .mr-markdown h2, .mr-markdown h3 { margin: 14px 0 6px; color: var(--ink); font-weight: 600; }
+.mr-markdown h1 { font-size: 17px; }
+.mr-markdown h2 { font-size: 15.5px; }
+.mr-markdown h3 { font-size: 14.5px; }
+.mr-markdown p { margin: 6px 0; }
+.mr-markdown ul, .mr-markdown ol { margin: 6px 0 6px 18px; }
+.mr-markdown ul { list-style: disc; }
+.mr-markdown ol { list-style: decimal; }
+.mr-markdown a { color: var(--water); text-decoration: underline; }
+.mr-markdown code { padding: 1px 5px; border-radius: 4px; background: var(--deep); color: var(--ink); font-size: 0.86em; }
+.mr-markdown pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; background: var(--deep); }
+.mr-markdown pre code { padding: 0; background: none; }
+.mr-markdown table { width: 100%; margin: 8px 0; border-collapse: collapse; font-size: 13px; }
+.mr-markdown th, .mr-markdown td { padding: 5px 8px; border: 1px solid var(--rule); text-align: left; }
+.mr-markdown th { background: var(--raise); color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

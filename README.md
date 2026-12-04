@@ -78,6 +78,7 @@ Codex stages leave `model` blank to inherit your harness default. `w` adds prese
 - Review summary brief at the end of every run → [workflows](docs/workflows.md#review-summary)
 - Opt-in ship stage: commit, push, draft PR after a preview → [workflows](docs/workflows.md#shipping)
 - Several runs at once, auto worktrees, detach/reattach, takeover → [tui](docs/tui.md#interactive-sessions)
+- Desktop app (Tauri, Ghostty terminal) over the same engine → [desktop](docs/desktop.md)
 - Diff view, output search, pager/editor hand-off → [tui](docs/tui.md#diff-view)
 - Task imports from files, URLs, GitHub issues/PRs/files → [tui](docs/tui.md#task-import)
 - OpenRouter and 20 other OpenAI-compatible providers → [harnesses](docs/harnesses.md#providers)

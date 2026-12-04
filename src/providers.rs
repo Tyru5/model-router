@@ -260,6 +260,11 @@ pub fn validate(name: &str, provider: &Provider) -> Result<()> {
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_'),
         "Provider {name} api_key_env must name an environment variable"
     );
+    ensure!(
+        !crate::adapters::is_control_plane_var(&provider.api_key_env),
+        "Provider {name} api_key_env cannot be {}: it holds a model-router credential",
+        provider.api_key_env
+    );
     Ok(())
 }
 
@@ -401,6 +406,14 @@ mod tests {
             },
             Provider {
                 api_key_env: "KEY; rm".into(),
+                ..good.clone()
+            },
+            Provider {
+                api_key_env: "MODEL_ROUTER_SERVE_TOKEN".into(),
+                ..good.clone()
+            },
+            Provider {
+                api_key_env: "MODEL_ROUTER_NOTIFY_URL".into(),
                 ..good.clone()
             },
             Provider {

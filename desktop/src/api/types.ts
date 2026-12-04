@@ -1,0 +1,364 @@
+// Typed DTOs mirroring `desktop-core/src/dto.rs` and `desktop-core/src/pty_bridge.rs`.
+
+export interface RepoInfoDto {
+  name: string;
+  head: string;
+  detached: boolean;
+  changes: number;
+  status_error?: string | null;
+}
+
+export interface TrustReviewDto {
+  project: string;
+  source: string;
+  items: string[];
+  text: string;
+  digest: string;
+}
+
+export interface ProjectInfo {
+  path: string;
+  name: string;
+  repo?: RepoInfoDto | null;
+  trusted: boolean;
+  trust_review?: TrustReviewDto | null;
+  config_source?: string | null;
+  save_path: string;
+}
+
+export interface StageConfig {
+  id: string;
+  name: string;
+  role: string;
+  harness: string;
+  model: string;
+  provider?: string | null;
+  effort?: string | null;
+  mode?: string;
+  enabled?: boolean;
+  sandbox?: string | null;
+  instructions?: string;
+  execution?: string | null;
+  after?: string[];
+  /** `config::FanOut`: several models run the stage; the best result continues. */
+  fan_out?: {
+    candidates: Array<{
+      id?: string | null;
+      harness: string;
+      model: string;
+      provider?: string | null;
+    }>;
+    judge?: string;
+  } | null;
+  [key: string]: unknown;
+}
+
+export interface WorkflowConfig {
+  name: string;
+  stages: StageConfig[];
+  sandbox_default?: string;
+  max_repair_passes?: number;
+  [key: string]: unknown;
+}
+
+export interface SettingsConfig {
+  version: number;
+  workflows: WorkflowConfig[];
+  [key: string]: unknown;
+}
+
+export interface ProjectSettingsDto {
+  project: ProjectInfo;
+  settings: SettingsConfig;
+  raw_workflow_count: number;
+}
+
+export interface PreviewDto {
+  workflow: string;
+  text: string;
+}
+
+export interface RunSummary {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  status: string;
+  workflow: string;
+  task: string;
+  enabled_stages: number;
+  complete_stages: number;
+  attempts: number;
+  error?: string | null;
+  worktree: boolean;
+  rerun_of?: string | null;
+}
+
+export interface RunListItem {
+  summary: RunSummary;
+  active: boolean;
+  interactive_live: boolean;
+  has_detached_terminal: boolean;
+  has_ready_handoff: boolean;
+}
+
+export interface AttemptDto {
+  number: number;
+  started_at: string;
+  finished_at?: string | null;
+  model: string;
+  mode: string;
+  status: string;
+  exit_code?: number | null;
+  error?: string | null;
+  tree_before?: string | null;
+  tree_after?: string | null;
+  usage?: {
+    input_tokens?: number | null;
+    output_tokens?: number | null;
+    cache_read_tokens?: number | null;
+    cache_write_tokens?: number | null;
+  } | null;
+}
+
+/** `handoff::Handoff`. */
+export interface HandoffDto {
+  summary: string;
+  verdict?: string;
+  findings?: Array<{ severity: string; description: string }>;
+  decisions?: string[];
+  files_changed?: string[];
+  tests?: Array<{ command: string; status: string; required?: boolean }>;
+  unresolved?: string[];
+  next_steps?: string[];
+  selected?: string | null;
+  [key: string]: unknown;
+}
+
+/** `engine::StageState`; a stage's error is on its last attempt. */
+export interface StageStateDto {
+  status: string;
+  attempts: AttemptDto[];
+  handoff?: HandoffDto | null;
+  fan_out?: {
+    candidates: Array<{
+      id: string;
+      harness: string;
+      model: string;
+      status: string;
+    }>;
+    selection?: { candidate: string; by: string; reason: string } | null;
+  } | null;
+}
+
+export interface RunDto {
+  id: string;
+  project: string;
+  workspace: string;
+  task: string;
+  status: string;
+  cursor: number;
+  created_at: string;
+  updated_at: string;
+  workflow: WorkflowConfig;
+  stages: StageStateDto[];
+  error?: string | null;
+  [key: string]: unknown;
+}
+
+export type RunOutcomeDto =
+  | { kind: "complete" }
+  | { kind: "interactive" }
+  | { kind: "confirm" }
+  | { kind: "stopped" }
+  | { kind: "error"; message: string };
+
+export interface CostSummaryDto {
+  tokens: number;
+  usd?: number | null;
+  text: string;
+  short: string;
+}
+
+/** `ship::Outcome`. */
+export interface ShipOutcomeDto {
+  run: string;
+  branch: string;
+  commit?: string | null;
+  author?: string | null;
+  /** "remote/branch" once pushed. */
+  pushed?: string | null;
+  pr_url?: string | null;
+  files: string[];
+  error?: string | null;
+}
+
+export interface RunDetailDto {
+  run: RunDto;
+  active: boolean;
+  interactive_live: boolean;
+  has_detached_terminal: boolean;
+  ready_handoff?: HandoffDto | null;
+  logs: string[];
+  last_outcome?: RunOutcomeDto | null;
+  cost_summary: CostSummaryDto;
+  ship_outcomes: ShipOutcomeDto[];
+  repair_blocked: boolean;
+  has_session: boolean;
+}
+
+export interface DiffFileDto {
+  status: string;
+  path: string;
+}
+
+export interface RunDiffDto {
+  run_id: string;
+  from_tree?: string | null;
+  to_tree?: string | null;
+  files: DiffFileDto[];
+  patch: string;
+  note?: string | null;
+}
+
+export interface StageHandoffDto {
+  stage_id: string;
+  stage_name: string;
+  role: string;
+  handoff?: HandoffDto | null;
+}
+
+export interface ApplyPlanDto {
+  run_id: string;
+  digest: string;
+  preview: string;
+  files: string[];
+}
+
+export interface ApplyResultDto {
+  run_id: string;
+  applied_files: number;
+  check_only: boolean;
+  summary: string;
+}
+
+export interface ShipPlanDto {
+  run_id: string;
+  digest: string;
+  preview: string;
+  branch: string;
+  base: string;
+  commit_message: string;
+  files: string[];
+  push: boolean;
+  push_remote?: string | null;
+  warnings: string[];
+  pull_request: boolean;
+  flagged_git_config: string[];
+  plan_dir: string;
+  patch: string;
+  /** A ship stage's plan: confirm with `shipConfirmStage`, not `shipApply`. */
+  stage_confirmation: boolean;
+}
+
+export interface DoctorReportDto {
+  harness: string;
+  builtin: boolean;
+  program: string;
+  path?: string | null;
+  version?: string | null;
+  tested_versions: string[];
+  version_tested?: boolean | null;
+  version_pin?: string | null;
+  version_pin_ok?: boolean | null;
+  /** `doctor::AuthHint`: env var names or config paths, never values. */
+  auth_hint?: {
+    status: "ready" | "missing";
+    signals: string[];
+    detail: string;
+  } | null;
+}
+
+export interface DoctorBundleDto {
+  reports: DoctorReportDto[];
+  sandbox_line: string;
+  tools_line: string;
+  providers_line?: string | null;
+  pins_line?: string | null;
+  auth_hints_line?: string | null;
+}
+
+export interface CatalogModelDto {
+  id: string;
+  provider: string;
+  label: string;
+  source: string;
+  availability: string;
+  efforts: string[];
+  default_effort: string;
+}
+
+export interface CatalogDto {
+  harness: string;
+  models: CatalogModelDto[];
+  note: string;
+  efforts: string[];
+  effort_source: string;
+}
+
+export interface StatsRowDto {
+  role: string;
+  harness: string;
+  model: string;
+  runs: number;
+  success_rate: number;
+  mean_retries: number;
+  repair_rate: number;
+  median_ms?: number | null;
+  mean_usd?: number | null;
+}
+
+export interface StatsDto {
+  project: string;
+  table: string;
+  rows: StatsRowDto[];
+}
+
+export interface ScheduleDto {
+  id: string;
+  workflow: string;
+  task: string;
+  trigger: string;
+  enabled: boolean;
+  approved: boolean;
+  digest?: string | null;
+  next_due?: string | null;
+  last_run?: string | null;
+}
+
+export interface ShellEnvStatus {
+  state: string;
+  shell?: string | null;
+  path_entries: string[];
+  from_cache: boolean;
+  updated_at?: string | null;
+  note?: string | null;
+}
+
+export interface QuitStatusDto {
+  active_runs: number;
+  live_terminals: number;
+  attention_count: number;
+}
+
+export type RunStreamFrame =
+  | { type: "state"; run_id: string; status: string; attention_count: number; run: RunDto }
+  | { type: "output"; run_id: string; lines: string[] }
+  | { type: "interactive_handoff"; run_id: string; handoff: HandoffDto; attention_count: number }
+  | { type: "terminal_ready"; run_id: string }
+  | { type: "done"; run_id: string; outcome: RunOutcomeDto; attention_count: number };
+
+export type TerminalFrame =
+  | { type: "snapshot"; seq: number; cols: number; rows: number; data_b64: string; history_b64?: string }
+  | { type: "data"; seq: number; data_b64: string }
+  | { type: "exit"; run_id: string }
+  | { type: "error"; message: string };

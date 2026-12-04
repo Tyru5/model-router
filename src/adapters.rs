@@ -104,6 +104,9 @@ impl Invocation {
         for (name, value) in &self.env {
             let text = match value {
                 EnvValue::Literal(v) => v.clone(),
+                EnvValue::Var(var) if is_control_plane_var(var) => {
+                    anyhow::bail!("{var} holds a model-router credential; no stage receives it")
+                }
                 EnvValue::Var(var) => env::var(var)
                     .ok()
                     .filter(|v| !v.is_empty())
@@ -126,6 +129,7 @@ impl Invocation {
         Ok(resolved)
     }
     /// Inherited variables to remove at launch (see `EnvValue::UnsetPrefix`).
+    /// Always includes the router's control-plane credentials.
     pub fn removed(&self) -> Vec<OsString> {
         self.removed_from(env::vars_os().map(|(name, _)| name))
     }
@@ -136,12 +140,7 @@ impl Invocation {
             .filter(|(_, v)| *v == EnvValue::UnsetPrefix)
             .map(|(name, _)| name.as_str())
             .collect();
-        // Only a delegating turn reaches a broker: every other launch drops
-        // a socket and token an outer `mr` may have passed down.
-        prefixes.extend([
-            crate::delegation::broker::SOCK_VAR,
-            crate::delegation::broker::TOKEN_VAR,
-        ]);
+        prefixes.extend(CONTROL_PLANE_VARS);
         inherited
             .filter(|name| {
                 let text = name.to_string_lossy();
@@ -391,6 +390,27 @@ pub fn output_schema_supported(harness: &str, version: Option<&str>) -> bool {
 
 /// The Codex attempt file holding the strict handoff schema.
 pub const OUTPUT_SCHEMA_FILE: &str = "output-schema.json";
+
+/// The desktop dev server's bearer token; never passed to a harness.
+pub const DESKTOP_TOKEN_VAR: &str = "MODEL_ROUTER_DESKTOP_TOKEN";
+
+/// Names (matched as prefixes) no child of the router inherits unless a
+/// stage sets them: only a delegating turn reaches a broker, so every other
+/// launch drops a socket and token an outer `mr` may have passed down; and
+/// none reaches a control-plane credential the router holds (the desktop dev
+/// server's and `serve --http`'s bearer tokens, or the notification webhook).
+pub(crate) const CONTROL_PLANE_VARS: [&str; 5] = [
+    crate::delegation::broker::SOCK_VAR,
+    crate::delegation::broker::TOKEN_VAR,
+    DESKTOP_TOKEN_VAR,
+    crate::serve::TOKEN_ENV,
+    crate::notify::URL_ENV,
+];
+
+/// Whether `name` is one of `CONTROL_PLANE_VARS`.
+pub(crate) fn is_control_plane_var(name: &str) -> bool {
+    CONTROL_PLANE_VARS.iter().any(|p| name.starts_with(p))
+}
 
 /// Whether the invocation asks its harness for schema-constrained output.
 pub fn uses_output_schema(invocation: &Invocation) -> bool {
@@ -1732,9 +1752,19 @@ mod tests {
                 "K".into(),
                 EnvValue::Var("MODEL_ROUTER_TEST_UNSET_KEY".into()),
             )],
-            ..goose
+            ..goose.clone()
         };
         assert!(missing.environment().is_err());
+        // A provider key never copies the router's own credential, set or not.
+        let control = Invocation {
+            env: vec![("K".into(), EnvValue::Var(crate::serve::TOKEN_ENV.into()))],
+            ..goose
+        };
+        let error = control.environment().unwrap_err();
+        assert!(
+            format!("{error}").contains("model-router credential"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -1926,6 +1956,9 @@ mod tests {
                 "OPENAI_API_KEY",
                 "AIDER_OPENAI_API_KEY",
                 "PATH",
+                DESKTOP_TOKEN_VAR,
+                crate::serve::TOKEN_ENV,
+                crate::notify::URL_ENV,
             ]
             .into_iter()
             .map(OsString::from)
@@ -1964,9 +1997,16 @@ mod tests {
                 .windows(2)
                 .any(|a| a == ["--openai-api-base", "http://localhost:4000/v1"])
         );
-        // Unrouted invocations remove nothing.
+        // Unrouted invocations remove only the control-plane credentials.
         let plain = routed("aider", "", Mode::Unattended).unwrap();
-        assert!(plain.removed_from(inherited()).is_empty());
+        assert_eq!(
+            plain.removed_from(inherited()),
+            [
+                DESKTOP_TOKEN_VAR,
+                crate::serve::TOKEN_ENV,
+                crate::notify::URL_ENV
+            ]
+        );
     }
 
     #[test]

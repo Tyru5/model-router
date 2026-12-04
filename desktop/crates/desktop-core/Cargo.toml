@@ -1,0 +1,25 @@
+[package]
+name = "desktop-core"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.89"
+description = "UI-agnostic desktop backend for model-router (session orchestration, PTY bridge, login-shell env, dev HTTP/WS server)"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { package = "sad-chrono", version = "0.5.2", default-features = false, features = ["clock", "serde", "std"] }
+libc = "0.2"
+model-router = { path = "../../.." }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "desktop-dev-server"
+path = "src/bin/desktop_dev_server.rs"

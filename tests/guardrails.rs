@@ -620,16 +620,105 @@ fn apply_worktree_brings_changes_back_uncommitted() {
     assert_eq!(drive(&mut run), Action::Complete);
     assert!(!dir.path().join("added_from_worktree.txt").exists());
 
-    let (plan, check) = engine::apply_worktree(&run, true).unwrap();
+    let (plan, check) = engine::apply_worktree(&run, true, None).unwrap();
     assert_eq!(check, fanout::Applied::Clean);
     assert_eq!(plan.files.len(), 1);
     assert!(!dir.path().join("added_from_worktree.txt").exists());
 
-    let (_, applied) = engine::apply_worktree(&run, false).unwrap();
+    let (_, applied) = engine::apply_worktree(&run, false, None).unwrap();
     assert_eq!(applied, fanout::Applied::Clean);
     assert!(dir.path().join("added_from_worktree.txt").exists());
     // Must remain uncommitted (HEAD unchanged, file untracked in checkout).
     assert_eq!(git(dir.path(), &["rev-list", "--count", "HEAD"]), "1");
+}
+
+#[test]
+fn apply_worktree_refuses_a_plan_that_changed_since_its_preview() {
+    let dir = common::tempdir();
+    init_git(dir.path());
+    let mut impl_stage = stage("implement", Role::Implementation);
+    impl_stage.extra_args = vec!["--write-file".into(), "previewed.txt".into()];
+    let wf = Workflow::new("Worktree", vec![impl_stage]);
+    let settings = common::settings(&wf);
+    let mut run = Run::create(dir.path(), &settings, &wf, "add file".into(), true).unwrap();
+    assert_eq!(drive(&mut run), Action::Complete);
+    // As for an interrupted run: no final snapshot, so the plan reads the
+    // live worktree, where a process left behind can still write.
+    run.stages[0].attempts.last_mut().unwrap().tree_after = None;
+    let previewed = engine::apply_worktree_plan(&run).unwrap();
+    fs::write(
+        run.workspace.join("unlisted.txt"),
+        "added after the preview\n",
+    )
+    .unwrap();
+
+    // The preview shows stage-created paths escaped.
+    // A line break in a path cannot fake another file line.
+    let mut shown = previewed.clone();
+    shown.files[0].path = "a\u{202e}txt.exe\n    A fake.txt".into();
+    let text = shown.preview();
+    assert!(
+        text.contains("a\\u{202e}txt.exe\\n    A fake.txt"),
+        "{text}"
+    );
+    assert!(
+        !text
+            .lines()
+            .any(|l| l.trim_start().starts_with("A fake.txt")),
+        "{text}"
+    );
+
+    let err = engine::apply_worktree(&run, false, Some(&previewed.digest())).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("differ from the apply preview"),
+        "{err:#}"
+    );
+    assert!(!dir.path().join("previewed.txt").exists());
+    assert!(!dir.path().join("unlisted.txt").exists());
+
+    let current = engine::apply_worktree_plan(&run).unwrap();
+    engine::apply_worktree(&run, false, Some(&current.digest())).unwrap();
+    assert!(dir.path().join("unlisted.txt").exists());
+}
+
+#[test]
+fn apply_worktree_refuses_router_state_from_the_worktree() {
+    let dir = common::tempdir();
+    init_git(dir.path());
+    let mut impl_stage = stage("implement", Role::Implementation);
+    // The top-level `.model-router` ignores itself; a nested one doesn't.
+    // Its name carries a terminal control sequence.
+    impl_stage.extra_args = vec![
+        "--write-file".into(),
+        "sub/.model-router/planted\u{1b}[2J.json".into(),
+    ];
+    let wf = Workflow::new("Worktree", vec![impl_stage]);
+    let settings = common::settings(&wf);
+    let mut run = Run::create(dir.path(), &settings, &wf, "plant".into(), true).unwrap();
+    assert_eq!(drive(&mut run), Action::Complete);
+
+    let err = engine::apply_worktree(&run, false, None).unwrap_err();
+    assert!(format!("{err:#}").contains("never applied"), "{err:#}");
+    assert!(!dir.path().join("sub/.model-router").exists());
+
+    // The CLI's error reaches the terminal escaped.
+    let config = common::tempdir();
+    let config = config.path().join("config.toml");
+    settings.save(&config).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_model-router"))
+        .arg("-C")
+        .arg(dir.path())
+        .arg("--config")
+        .arg(&config)
+        .args(["apply", &run.id, "--yes"])
+        .env("MODEL_ROUTER_CONFIG_DIR", common::isolate_config_dir())
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("planted\\u{1b}[2J.json"), "{stderr}");
+    assert!(!stderr.contains('\u{1b}'), "{stderr:?}");
 }
 
 #[test]
@@ -1112,7 +1201,7 @@ sys.exit(3 if os.path.exists(sys.argv[1] + ".fail") else 0)
             .collect()
     };
     let expected = serde_json::json!({
-        "staged": ["added.txt"], "args": ["added.txt"], "env": ["added.txt"],
+        "staged": ["added.txt"], "args": ["./added.txt"], "env": ["added.txt"],
     });
 
     let plan = ship::plan(&run, &options).unwrap();
@@ -1200,7 +1289,7 @@ open("shared.txt", "w").write(text)
     let user_edit = lines(&[(6, "line 6 from the user")]);
     fs::write(&shared, &user_edit).unwrap();
     let before = status();
-    let (_, check) = engine::apply_worktree(&run, true).unwrap();
+    let (_, check) = engine::apply_worktree(&run, true, None).unwrap();
     assert_eq!(check, fanout::Applied::Merged);
     assert_eq!(fs::read_to_string(&shared).unwrap(), user_edit);
     assert_eq!(status(), before);
@@ -1209,10 +1298,10 @@ open("shared.txt", "w").write(text)
     // apply leaves the checkout as it was.
     let clash = lines(&[(3, "line 3 from the user")]);
     fs::write(&shared, &clash).unwrap();
-    let (_, check) = engine::apply_worktree(&run, true).unwrap();
+    let (_, check) = engine::apply_worktree(&run, true, None).unwrap();
     assert!(matches!(check, fanout::Applied::Conflict(_)), "{check:?}");
     assert_eq!(fs::read_to_string(&shared).unwrap(), clash);
-    let (_, applied) = engine::apply_worktree(&run, false).unwrap();
+    let (_, applied) = engine::apply_worktree(&run, false, None).unwrap();
     assert!(
         matches!(applied, fanout::Applied::Conflict(_)),
         "{applied:?}"
@@ -1221,7 +1310,7 @@ open("shared.txt", "w").write(text)
 
     // The real apply does what the check predicted.
     fs::write(&shared, &user_edit).unwrap();
-    let (_, applied) = engine::apply_worktree(&run, false).unwrap();
+    let (_, applied) = engine::apply_worktree(&run, false, None).unwrap();
     assert_eq!(applied, fanout::Applied::Merged);
     assert_eq!(
         fs::read_to_string(&shared).unwrap(),

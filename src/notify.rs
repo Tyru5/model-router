@@ -98,8 +98,7 @@ impl Backends {
     /// The webhook URL to post to, if the webhook is on. A URL in the
     /// environment turns it on by itself.
     pub fn webhook_target(&self) -> Option<String> {
-        if let Some(url) = std::env::var(URL_ENV)
-            .ok()
+        if let Some(url) = crate::process::env_secret(URL_ENV)
             .map(|u| u.trim().to_owned())
             .filter(|u| !u.is_empty())
         {
@@ -383,7 +382,14 @@ impl Notifier {
                 record("terminal", write_terminal(event));
             }
             if backends.desktop {
-                record("desktop", desktop(event));
+                // Cloned out first: the sink must not run under the slot's lock.
+                let sink = relock(desktop_sink_slot()).clone();
+                if let Some(sink) = sink {
+                    sink(event);
+                    delivery.sent.push("desktop");
+                } else {
+                    record("desktop", desktop(event));
+                }
             }
             if let Some(url) = backends.webhook_target() {
                 webhook(url, event);
@@ -398,6 +404,21 @@ fn relock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Optional custom sink overriding OS desktop notifications (used by the
+/// desktop shell to route notifications through native APIs instead of
+/// shelling out to `notify-send` / `osascript`).
+type DesktopSink = Arc<dyn Fn(&NotifyEvent) + Send + Sync>;
+
+fn desktop_sink_slot() -> &'static Mutex<Option<DesktopSink>> {
+    static SINK: OnceLock<Mutex<Option<DesktopSink>>> = OnceLock::new();
+    SINK.get_or_init(|| Mutex::new(None))
+}
+
+/// Registers (or clears) a custom handler for desktop notifications.
+pub fn set_desktop_sink(sink: Option<DesktopSink>) {
+    *relock(desktop_sink_slot()) = sink;
 }
 
 /// The process-wide notifier, starting from the saved preferences.

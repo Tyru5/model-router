@@ -415,6 +415,8 @@ enum Commands {
 }
 
 fn main() {
+    // SAFETY: first thing in `main`, before any thread starts.
+    unsafe { process::capture_env_secrets() };
     // An interactive harness's terminal host (see `process::host`), never
     // typed by people, so it bypasses argument parsing and project setup.
     if std::env::args_os()
@@ -433,7 +435,10 @@ fn main() {
     }
     if let Err(error) = main_result() {
         // Terminal loss can close stderr too; reporting it must not panic.
-        let _ = writeln!(io::stderr(), "Error: {error:#}");
+        // Errors can carry text a stage wrote, such as a path: escape
+        // terminal controls and invisible characters.
+        let error = model_router::trust::escape_lines(&format!("{error:#}"));
+        let _ = writeln!(io::stderr(), "Error: {error}");
         std::process::exit(1);
     }
 }

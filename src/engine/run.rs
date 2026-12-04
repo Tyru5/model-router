@@ -449,6 +449,23 @@ impl Run {
     /// Applies `cmd` here and saves it, under the run lock; see `command`.
     /// On error this run is left as it was.
     pub fn command(&mut self, cmd: Cmd) -> Result<()> {
+        // A ship confirmation names the plan whose preview this copy shows.
+        let cmd =
+            match cmd {
+                Cmd::Confirm
+                    if self.status == Status::AwaitingConfirmation
+                        && self
+                            .workflow
+                            .stages
+                            .get(self.cursor)
+                            .is_some_and(|s| s.role == Role::Ship) =>
+                {
+                    Cmd::ConfirmShip(crate::ship::previewed_digest(self).context(
+                        "This ship plan has no preview to confirm; retry to plan it again",
+                    )?)
+                }
+                cmd => cmd,
+            };
         *self = command(&self.project, &self.id, Some(self.revision), cmd)?;
         Ok(())
     }
@@ -884,6 +901,22 @@ impl Run {
         self.set(Target::Run, Status::Pending, Actor::User, reason)
     }
 
+    /// Confirms the ship plan awaiting confirmation, only if it is the plan
+    /// with digest `digest`. In memory only; `command` applies it under the lock.
+    pub fn confirm_ship(&mut self, digest: &str) -> Result<()> {
+        ensure!(
+            self.status == Status::AwaitingConfirmation
+                && self
+                    .workflow
+                    .stages
+                    .get(self.cursor)
+                    .is_some_and(|s| s.role == Role::Ship),
+            "No ship plan awaits confirmation"
+        );
+        crate::trust::authorize_run(self)?;
+        crate::ship::confirm(self, Some(digest))
+    }
+
     /// Confirming a checkpoint also accepts its pending waiver; it never needs
     /// a second step. In memory only; `command` applies it under the lock.
     pub fn confirm(&mut self) -> Result<()> {
@@ -893,7 +926,7 @@ impl Run {
         );
         if self.workflow.stages[self.cursor].role == Role::Ship {
             crate::trust::authorize_run(self)?;
-            return crate::ship::confirm(self);
+            return crate::ship::confirm(self, None);
         }
         if let Some(reason) = self.pending_waiver().map(str::to_owned) {
             self.stages[self.cursor].waiver = Some(Waiver {
@@ -1928,10 +1961,28 @@ impl Run {
             .handoff
             .clone()
             .context("The candidate has no handoff")?;
+        let Some(tree) = candidate
+            .attempts
+            .last()
+            .and_then(|a| a.tree_after.as_deref())
+        else {
+            return Ok(Err(format!(
+                "Candidate {id}'s worktree snapshot was not recorded; refusing to apply; the workspace is unchanged"
+            )));
+        };
         // The last gate before a candidate's patch reaches the workspace,
-        // whoever chose it and whatever its recorded status.
+        // whoever chose it and whatever its recorded status. It checks the
+        // files of the tree whose patch is applied, not the recorded list.
+        // As for Apply: a candidate may not plant router or Git state.
+        let (files, _, _) = fanout::stat(&self.workspace, &state.base, tree)?;
+        if let Some(bad) = files.iter().find(|f| !fanout::is_plain_repo_path(f)) {
+            return Ok(Err(format!(
+                "Candidate {id} changed {}: `.git` and `.model-router` paths are never applied. The workspace is unchanged. Choose another candidate or retry this stage",
+                crate::trust::escape_line(bad)
+            )));
+        }
         if let Some(detail) =
-            crate::policy::protected_detail(&self.workflow.protected_paths, &changes.files)
+            crate::policy::protected_detail(&self.workflow.protected_paths, &files)
         {
             return Ok(Err(format!(
                 "Candidate {id} modified protected path(s): {detail}. The workspace is unchanged. Choose another candidate, or update workflow protected_paths and retry this stage"
@@ -1939,15 +1990,6 @@ impl Run {
         }
         if crate::policy::has_block_policies(&self.workflow.policies) {
             let refusing = "refusing to apply; the workspace is unchanged";
-            let Some(tree) = candidate
-                .attempts
-                .last()
-                .and_then(|a| a.tree_after.as_deref())
-            else {
-                return Ok(Err(format!(
-                    "Candidate {id}'s worktree snapshot was not recorded, so workflow policies cannot be verified; {refusing}"
-                )));
-            };
             // Its patch was made from the base to this tree, whose objects
             // the workspace's repository shares.
             if let Err(error) = crate::policy::scan_tree_policies(
@@ -1966,12 +2008,17 @@ impl Run {
             .attempts
             .last()
             .map_or_else(|| self.directory.clone(), |a| a.directory.clone());
+        // Apply the patch of the tree checked above, made again where no
+        // candidate can write; changes.diff is in its attempt directory.
+        let patch_dir = tempfile::tempdir().context("Create a directory for the patch")?;
+        let patch = patch_dir.path().join("changes.diff");
+        fanout::write_patch(&self.workspace, &state.base, tree, &patch)?;
         let applied = fanout::apply(
             &self.workspace,
             &self.directory.join("snapshot.index"),
             &current,
-            &changes.files,
-            &changes.patch,
+            &files,
+            &patch,
             &scratch,
         )?;
         let outcome = match &applied {

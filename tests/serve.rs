@@ -609,6 +609,7 @@ fn http_api_requires_its_token_and_streams_events() {
         }
     }
     let stderr = child.stderr.take().unwrap();
+    let pid = child.id();
     let _child = Kill(child);
     let mut lines = BufReader::new(stderr).lines();
     let addr = loop {
@@ -618,6 +619,18 @@ fn http_api_requires_its_token_and_streams_events() {
             break rest.split_whitespace().next().unwrap().to_owned();
         }
     };
+    // Harnesses run as the same user and can read the server's environment
+    // block; the token is no longer in it.
+    #[cfg(target_os = "linux")]
+    {
+        let environ = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
+        assert!(
+            !environ.windows(token.len()).any(|w| w == token.as_bytes()),
+            "token still in /proc/<pid>/environ"
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = pid;
 
     let (code, _) = http(&addr, "GET", "/tools", None, "");
     assert_eq!(code, 401);
@@ -1090,8 +1103,23 @@ fn mcp_fork_and_apply_worktree_run() {
         "initial\n"
     );
 
-    // Explicit check_only: false applies uncommitted changes to the checkout.
-    let applied = mcp.call("apply_run", json!({"run_id": id, "check_only": false}));
+    // Applying needs the checked changes' digest.
+    let missing = mcp.error("apply_run", json!({"run_id": id, "check_only": false}));
+    assert!(missing.contains("digest"), "{missing}");
+    let stale = mcp.error(
+        "apply_run",
+        json!({"run_id": id, "check_only": false, "digest": "0".repeat(64)}),
+    );
+    assert!(stale.contains("differ from the apply preview"), "{stale}");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("app.txt")).unwrap(),
+        "initial\n"
+    );
+    // Explicit check_only: false with that digest applies uncommitted changes.
+    let applied = mcp.call(
+        "apply_run",
+        json!({"run_id": id, "check_only": false, "digest": checked["digest"]}),
+    );
     assert_eq!(applied["check_only"], false, "{applied}");
     assert_eq!(applied["applied"], true, "{applied}");
     assert_eq!(applied["outcome"], "clean", "{applied}");
@@ -1108,7 +1136,10 @@ fn mcp_fork_and_apply_worktree_run() {
     assert_eq!(conflict_check["outcome"], "conflict", "{conflict_check}");
     assert_eq!(conflict_check["applied"], false);
     assert_eq!(conflict_check["conflicts"], json!(["app.txt"]));
-    let conflict_err = mcp.error("apply_run", json!({"run_id": id, "check_only": false}));
+    let conflict_err = mcp.error(
+        "apply_run",
+        json!({"run_id": id, "check_only": false, "digest": conflict_check["digest"]}),
+    );
     assert!(conflict_err.contains("conflicts"), "{conflict_err}");
     assert_eq!(
         std::fs::read_to_string(dir.path().join("app.txt")).unwrap(),
@@ -1155,7 +1186,8 @@ fn mcp_fork_and_apply_worktree_run() {
     assert_eq!(fork_done["stages"][0]["attempts"], 0);
     assert_eq!(fork_done["stages"][1]["model"], "fork-live");
 
-    // Protected paths on the run block apply_run.
+    // A run.json edited since approval (here, to add protected paths) is
+    // refused by apply_run before planning.
     let run_json_path = dir
         .path()
         .join(".model-router/runs")
@@ -1167,10 +1199,7 @@ fn mcp_fork_and_apply_worktree_run() {
     std::fs::write(&run_json_path, serde_json::to_vec(&edited).unwrap()).unwrap();
 
     let protected_err = mcp.error("apply_run", json!({"run_id": id}));
-    assert!(
-        protected_err.contains("Refusing to apply protected path"),
-        "{protected_err}"
-    );
+    assert!(protected_err.contains("untrusted"), "{protected_err}");
 
     // Interactive stages on fork_run require force_unattended unless no_run is true.
     let mut interactive_run: Value = serde_json::from_slice(&original_run).unwrap();

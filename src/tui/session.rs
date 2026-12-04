@@ -412,9 +412,7 @@ pub(super) fn draw_notifications(
     let inner = block.inner(rect);
     frame.render_widget(block, rect);
     let check = |on: bool| if on { "[x]" } else { "[ ]" };
-    let env_url = std::env::var(notify::URL_ENV)
-        .ok()
-        .filter(|u| !u.trim().is_empty());
+    let env_url = crate::process::env_secret(notify::URL_ENV).filter(|u| !u.trim().is_empty());
     let url = match (&env_url, backends.webhook_url.trim()) {
         (Some(url), _) => format!("{url} (from {})", notify::URL_ENV),
         (None, "") => "not set".into(),

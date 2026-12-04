@@ -652,6 +652,8 @@ handoff_path.write_text(json.dumps({
         message: "ALTER TABLE is blocked".into(),
     };
     run_wt.workflow.policies = vec![block_alter.clone()];
+    // The record changed, so it needs approval again before apply reads it.
+    model_router::trust::approve_run(&run_wt, &settings, None).unwrap();
     let apply_err = engine::apply_worktree_plan(&run_wt).unwrap_err();
     assert!(
         format!("{apply_err:#}").contains("no-alter"),
@@ -659,6 +661,14 @@ handoff_path.write_text(json.dumps({
     );
     let ship_err = ship::plan(&run_wt, &ship::Options::default()).unwrap_err();
     assert!(format!("{ship_err:#}").contains("no-alter"), "{ship_err:#}");
+    // A record edited to drop the approved policy is refused, not applied.
+    let mut edited = run_wt.clone();
+    edited.workflow.policies.clear();
+    let apply_err = engine::apply_worktree_plan(&edited).unwrap_err();
+    assert!(
+        format!("{apply_err:#}").contains("untrusted"),
+        "{apply_err:#}"
+    );
     wf_wt.policies.push(block_alter);
 }
 

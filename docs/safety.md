@@ -36,6 +36,15 @@ model-router trust --revoke
 Trust is a SHA-256 digest of those sections per project in
 `<config dir>/trust.json`; any change asks again.
 
+The review (CLI, TUI, and desktop dialog) escapes control characters and
+invisible characters that reorder or hide text, such as bidi overrides and
+isolates, zero-width characters, and line separators, as `\u{...}`, so an item
+reads in the order it runs. Ship previews (CLI, TUI, and desktop dialog)
+escape the commit message, PR text, and paths the same way; the confirmation
+digest covers the raw plan. Paths and other one-line fields escape line breaks
+too. The CLI escapes its error messages, protected-path refusals, and the ship
+report before printing them.
+
 | Entry point | Untrusted config |
 | --- | --- |
 | `run` | Refused; lists what it would run. |
@@ -51,14 +60,23 @@ stage's harness is never launched in their place.
 Your global config and a `--config` file are always trusted.
 
 Saved runs are checked against the commands and permission policies they will
-actually execute before retry, rerun, or interactive recovery; a harness that
+actually execute before retry, rerun, interactive recovery, apply (including
+its preview), or ship; a harness that
 outlived its `mr` can still be reattached, stopped, or left to end, but its
 stage's checks run only while the run is approved. New runs keep
 an approval digest outside the workspace in `<config dir>/run-approvals/`,
 including runs created from global or explicit configs. Changing saved commands,
 a checks-only stage's `execution`,
-or effective sandbox, network, or native permission settings invalidates that
-approval, and a config cannot reapprove a run whose digest no longer matches;
+effective sandbox, network, or native permission settings, or anything else in
+the saved workflow (stage order, `when_changed`, roles, `enabled`, checks and
+`required`, `require_router_checks`, budgets, `review_quorum`, `protected_paths`,
+policies, ship options) invalidates that approval. A stage's `mode` and models
+are left out: retry, take-over, and `--unattended` change them, and they grant
+no permission. Raising a budget (`resume --budget-usd`/`--budget-tokens`, `[B]`)
+moves the approval to the raised caps. A receipt written by v0.4.0 or earlier
+covered only commands and permissions; it is accepted while those still match
+and is rewritten on first use to cover the whole workflow (new receipts start
+with `v2 `). A config cannot reapprove a run whose digest no longer matches;
 to replay such a run anyway, review its run.json, run `trust --revoke`, and
 trust the matching config again. An update to model-router that changes how
 settings are assessed (for example, which harness settings escalate) can
@@ -183,6 +201,9 @@ or subsection. Read the values with `git config --show-scope --list`.
 The plan's `tree` is the Git tree to commit. If an editor or a `before_ship`
 hook changes that tree after preview, ship stops before committing. Generate
 a new preview to approve the changed contents.
+Confirming (`resume --advance`, `[a]` in the CLI or TUI, or the desktop app)
+names the plan whose preview you saw, by the digest on its `Plan <digest>.`
+line; a `plan.json` replaced since the preview is refused.
 `plan.json` also keeps a digest of every repo-local entry (PBKDF2-HMAC-SHA256,
 100,000 rounds, salted with the workspace path). The ship stops if that
 digest differs before staging, before the commit, or before the push, so
@@ -428,6 +449,17 @@ cannot drive it through DNS rebinding.
   It is enforced for ordinary stages (the stage stops **blocked**), for fan-out
   candidates (the candidate stops **blocked** with its worktree retained), and
   again at candidate selection; `ship` and `apply` also refuse matching files.
+- Applying a worktree run, choosing a fan-out candidate, and `ship` refuse any
+  path with a `.git` or `.model-router` component, so a stage can't plant Git
+  or router state in the checkout or a commit. Selection checks the files of
+  the candidate's recorded tree, the one its applied patch is made from.
+- Selection applies a patch the router makes again, in a temporary directory,
+  from the candidate's recorded tree to the fan-out base, not the candidate's
+  `changes.diff`, which sits in a directory the candidate could write. That
+  file stays for review.
+- `ship` commits the plan's message (`git commit-tree -F -`) and passes the
+  PR body on stdin (`gh pr create --body-file -`). The saved
+  `commit-message.txt` and `pr-body.md` are for review only.
 - `ship` runs a built-in diff secret scanner (`secret_scan = true` by default)
   at plan time and again right before `git commit-tree`. It reads the full diff
   of the planned files only (no size cutoff; files Git treats as binary are
@@ -436,13 +468,37 @@ cannot drive it through DNS rebinding.
   followed by `and N more`, and never prints secret values.
 - Set `secret_scanner` (argument vector, no shell, e.g.
   `["gitleaks", "protect", "--staged"]`) to also run an external scanner in
-  both phases. It runs with `cwd` = workspace, `{files}` and
-  `MODEL_ROUTER_SHIP_FILES` = planned paths, and `GIT_INDEX_FILE` = a private
+  both phases. It runs with `cwd` = workspace, `{files}` = planned paths
+  each prefixed with `./` (so none reads as an option),
+  `MODEL_ROUTER_SHIP_FILES` = planned paths one per line (a name with a line
+  break fails closed), none of the router's control-plane credentials, and `GIT_INDEX_FILE` = a private
   index containing `HEAD` plus the planned files as they are now, so `--staged`
   scanners see exactly what will be committed, in its own process group with
   `GIT_CONFIG_PARAMETERS` disabling hooks and fsmonitor. Your own index is
   never read or written; planning writes blob objects to Git's object database.
   Requires project trust and fails closed if missing or non-zero.
+
+## Desktop login-shell probe
+
+An app opened from the Dock or a launcher doesn't inherit your shell's `PATH`
+or keys. The desktop app reads them by running your login shell once at
+startup, as `$SHELL -ilc <script>` (else `/bin/zsh` or `/bin/bash`), and
+again, without keys, when you click the sidebar's shell PATH line. This is
+the one place a shell evaluates a command:
+
+- The script is fixed: one `printf` per variable name. The names come from
+  built-in lists (`PATH` and similar, harness auth variables, and built-in
+  providers' `api_key_env`), and each must match `[A-Za-z_][A-Za-z0-9_]*`.
+  Nothing from a repository, config file, task, or custom provider reaches it.
+- Its output is parsed between sentinel markers and never run.
+- It runs in its own session with stdin closed. After 5 s at startup (up to
+  20 s on a sidebar click) its process group is killed, and the app falls
+  back to the cached or inherited environment.
+- Only non-secret variables (`PATH`, `HOMEBREW_*`, `XDG_*`, `DISPLAY`,
+  locale, CA bundles) are cached, in `<config dir>/desktop-env-cache.json`
+  (mode 0600). Keys stay in the app's memory.
+
+Your login profile runs as it does when you open a terminal.
 
 ## Not enforced
 

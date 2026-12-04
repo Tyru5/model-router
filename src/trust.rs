@@ -38,16 +38,36 @@ pub struct Review {
     /// The project was trusted before, with different dangerous sections.
     pub changed: bool,
 }
+/// Control characters, and invisible characters that reorder or hide text
+/// (bidi embeddings, overrides, isolates and marks, zero-width and other
+/// format characters, line and paragraph separators), so what a review shows
+/// reads in the order it runs.
+fn needs_escape(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{ad}'
+                | '\u{61c}'
+                | '\u{180e}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{feff}'
+                | '\u{fff9}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e007f}'
+        )
+}
+
 fn escape_control(text: &str) -> Cow<'_, str> {
-    if !text.chars().any(char::is_control) {
+    if !text.chars().any(needs_escape) {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if c.is_control() {
-            for escaped in c.escape_default() {
-                out.push(escaped);
-            }
+            out.extend(c.escape_default());
+        } else if needs_escape(c) {
+            out.extend(c.escape_unicode());
         } else {
             out.push(c);
         }
@@ -55,7 +75,31 @@ fn escape_control(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// `text` with control and invisible characters escaped as a review escapes
+/// them, line by line so the line breaks stay: for confirmations, such as a
+/// ship preview, that show text a stage wrote.
+pub fn escape_lines(text: &str) -> String {
+    text.split('\n')
+        .map(escape_control)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `escape_lines` for text that must stay on one line, such as a path a
+/// stage created: line breaks are escaped too, so it cannot fake a line.
+pub fn escape_line(text: &str) -> String {
+    escape_control(text).into_owned()
+}
+
 impl Review {
+    /// `items` as a review shows them, with `text`'s escaping.
+    pub fn display_items(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .map(|item| escape_control(item).into_owned())
+            .collect()
+    }
+
     pub fn text(&self) -> String {
         let config_path = self
             .project
@@ -71,8 +115,8 @@ impl Review {
             },
             escape_control(&config_path)
         );
-        for item in &self.items {
-            text.push_str(&format!("  - {}\n", escape_control(item)));
+        for item in self.display_items() {
+            text.push_str(&format!("  - {item}\n"));
         }
         let quoted_project = shell_words::quote(&self.project.display().to_string()).into_owned();
         text.push_str(&format!(
@@ -297,10 +341,22 @@ fn adapter_argv(adapter: &CustomAdapter) -> Vec<String> {
 }
 
 pub fn digest(items: &[String]) -> String {
-    let mut text = String::from("model-router trust v1\n");
-    for item in items {
-        text.push_str(item);
-        text.push('\n');
+    // Newline-joined items identify their list only while no item holds a
+    // newline. A list with one is hashed length-prefixed under another
+    // header instead, so it can never spell another list's digest, and every
+    // list without one keeps the digest it was approved under.
+    let mut text;
+    if items.iter().any(|item| item.contains('\n')) {
+        text = String::from("model-router trust v2\n");
+        for item in items {
+            text.push_str(&format!("{}:{item}\n", item.len()));
+        }
+    } else {
+        text = String::from("model-router trust v1\n");
+        for item in items {
+            text.push_str(item);
+            text.push('\n');
+        }
     }
     let hash = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
     hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
@@ -453,6 +509,52 @@ fn snapshot_items_parts(
     providers: &BTreeMap<String, Provider>,
     delegates: &BTreeMap<String, Delegate>,
 ) -> Vec<String> {
+    let mut items = executable_items_parts(workflows, adapters, providers, delegates);
+    for workflow in workflows {
+        // What apply and ship refuse is bound too, so a saved run edited to
+        // drop a protected path or block policy loses its approval.
+        if !workflow.protected_paths.is_empty() {
+            items.push(format!(
+                "protected paths in {}: {:?}",
+                workflow.name, workflow.protected_paths
+            ));
+        }
+        for policy in &workflow.policies {
+            if policy.action == crate::policy::PolicyAction::Block {
+                items.push(format!("block policy in {}: {policy:?}", workflow.name));
+            }
+        }
+        // Everything else a run applies from run.json is bound as well:
+        // stage order and conditions, roles, gates, checks, budgets, review
+        // quorum, ship options. Not a stage's `mode` or a model: retry,
+        // take-over, and `--unattended` change them on an approved run, and
+        // neither grants a permission (harness, sandbox, and native settings
+        // are on the execution policy lines).
+        let mut bound = workflow.clone();
+        for stage in &mut bound.stages {
+            stage.mode = config::Mode::default();
+            stage.model.clear();
+            for candidate in stage.fan_out.iter_mut().flat_map(|f| &mut f.candidates) {
+                candidate.model.clear();
+            }
+        }
+        items.push(format!(
+            "{WORKFLOW_ITEM}{}: {}",
+            workflow.name,
+            serde_json::to_string(&bound).unwrap_or_default()
+        ));
+    }
+    items
+}
+
+/// The executable settings and permissions a run approval covered through
+/// v0.4.0: what its receipts hold a digest of (see `legacy_receipt`).
+fn executable_items_parts(
+    workflows: &[Workflow],
+    adapters: &BTreeMap<String, CustomAdapter>,
+    providers: &BTreeMap<String, Provider>,
+    delegates: &BTreeMap<String, Delegate>,
+) -> Vec<String> {
     let mut items = dangerous_parts(workflows, adapters, providers, delegates, None);
     for workflow in workflows {
         for stage in &workflow.stages {
@@ -478,6 +580,34 @@ fn snapshot_items_parts(
         }
     }
     items
+}
+
+/// Starts the run-approval item that holds a whole saved workflow.
+const WORKFLOW_ITEM: &str = "saved workflow ";
+
+/// Starts every run-approval receipt written since the approval covered the
+/// whole workflow. A receipt without it was written by v0.4.0 or earlier.
+const RECEIPT_V2: &str = "v2 ";
+
+fn receipt(items: &[String]) -> String {
+    format!("{RECEIPT_V2}{}", digest(items))
+}
+
+/// Whether `text` is a receipt v0.4.0 or earlier wrote for `run`, while
+/// `run`'s executable settings are still the ones it approved. Such a
+/// receipt is upgraded in place, so the run works without approving again.
+fn legacy_receipt(run: &crate::engine::Run, text: &str) -> bool {
+    // A receipt is written by the router outside the workspace, so a stage
+    // cannot mint one; `digest` differs from what v0.4.0 hashed only for an
+    // item holding a newline, which therefore needs approving again.
+    !text.starts_with(RECEIPT_V2)
+        && text
+            == digest(&executable_items_parts(
+                std::slice::from_ref(&run.workflow),
+                &run.adapters,
+                &run.providers,
+                &run.delegates,
+            ))
 }
 
 fn run_items(run: &crate::engine::Run) -> Vec<String> {
@@ -537,7 +667,20 @@ fn write_run_approval_items(project: &Path, id: &str, items: &[String]) -> Resul
     }
     let directory = run_approvals(project);
     fs::create_dir_all(&directory)?;
-    crate::storage::atomic_write(&directory.join(id), digest(items).as_bytes())
+    crate::storage::atomic_write(&directory.join(id), receipt(items).as_bytes())
+}
+
+/// Applies a change the user asked for to an approved run's workflow, such
+/// as raising its budget, and moves the approval to the changed record.
+/// Refuses a record that changed since approval.
+pub fn approve_change(
+    run: &mut crate::engine::Run,
+    change: impl FnOnce(&mut crate::engine::Run) -> Result<()>,
+) -> Result<()> {
+    let _lock = approval_lock()?;
+    authorize_run_locked(run, None)?;
+    change(run)?;
+    write_run_approval(run)
 }
 
 /// Replays must authorize the snapshot, not merely the current project TOML.
@@ -564,8 +707,14 @@ fn authorize_run_locked(run: &crate::engine::Run, explicit: Option<&Path>) -> Re
             return Err(error).with_context(|| format!("Read run approval {}", path.display()));
         }
     };
-    if items.is_empty() || receipt.as_deref() == Some(digest(&items).as_str()) {
+    if items.is_empty() || receipt.as_deref() == Some(self::receipt(&items).as_str()) {
         return Ok(());
+    }
+    if receipt
+        .as_deref()
+        .is_some_and(|text| legacy_receipt(run, text))
+    {
+        return write_run_approval_items(&run.project, &run.id, &items);
     }
     // Older records have no receipt. They may use only executable settings
     // and policies still present in today's trusted configuration. This also allows a
@@ -582,7 +731,14 @@ fn authorize_run_locked(run: &crate::engine::Run, explicit: Option<&Path>) -> Re
     let loaded = config::load_config(&run.project, explicit)?;
     if loaded.trust == Trust::Trusted {
         let approved = snapshot_items(&loaded.settings);
-        if items.iter().all(|item| approved.contains(item)) {
+        // A run keeps its workflow as created (overrides, no stages loading
+        // adds), so it is compared by its executable settings and policies;
+        // the receipt written here binds the whole workflow from now on.
+        if items
+            .iter()
+            .filter(|item| !item.starts_with(WORKFLOW_ITEM))
+            .all(|item| approved.contains(item))
+        {
             return write_run_approval_items(&run.project, &run.id, &items);
         }
     }
@@ -923,6 +1079,98 @@ mod tests {
     }
 
     #[test]
+    fn dropping_a_protected_path_or_block_policy_changes_a_runs_approval() {
+        let mut settings = Settings::default();
+        settings.workflows[0].protected_paths = vec![".github/**".into(), ".env".into()];
+        settings.workflows[0].policies = vec![
+            crate::policy::DiffPolicy {
+                name: "no-unsafe".into(),
+                action: crate::policy::PolicyAction::Block,
+                pattern: "unsafe".into(),
+                paths: vec![],
+                message: "m".into(),
+            },
+            crate::policy::DiffPolicy {
+                name: "advice".into(),
+                action: crate::policy::PolicyAction::Advise,
+                pattern: String::new(),
+                paths: vec![],
+                message: "m".into(),
+            },
+        ];
+        let approved = digest(&snapshot_items(&settings));
+        let mut fewer = settings.clone();
+        fewer.workflows[0].protected_paths.pop();
+        assert_ne!(digest(&snapshot_items(&fewer)), approved);
+        let mut unblocked = settings.clone();
+        unblocked.workflows[0].policies.remove(0);
+        assert_ne!(digest(&snapshot_items(&unblocked)), approved);
+        // Advice reaches review prompts, so it is bound with the workflow.
+        let mut advised = settings.clone();
+        advised.workflows[0].policies[1].message = "other".into();
+        assert_ne!(digest(&snapshot_items(&advised)), approved);
+    }
+
+    #[test]
+    fn editing_any_workflow_gate_changes_a_runs_approval() {
+        let mut base = Settings::default();
+        base.workflows[0].stages[0].checks = vec![config::Check {
+            command: vec!["true".into()],
+            ..config::Check::default()
+        }];
+        base.workflows[0].stages[1].role = config::Role::Ship;
+        base.workflows[0].stages[1].ship = Some(crate::ship::Options::default());
+        let approved = digest(&snapshot_items(&base));
+        type Edit = fn(&mut config::Workflow);
+        let edits: [(&str, Edit); 11] = [
+            ("role", |w| w.stages[0].role = config::Role::Custom),
+            ("enabled", |w| w.stages[0].enabled = !w.stages[0].enabled),
+            ("required", |w| w.stages[0].checks[0].required = false),
+            ("after", |w| w.stages[0].after = vec!["x".into()]),
+            ("when_changed", |w| {
+                w.stages[0].when_changed = vec!["x/**".into()]
+            }),
+            ("require_router_checks", |w| {
+                w.stages[0].require_router_checks = !w.stages[0].require_router_checks
+            }),
+            ("stage budget", |w| w.stages[0].budget.max_usd = Some(1.0)),
+            ("workflow budget", |w| w.budget.max_usd = Some(1.0)),
+            ("review_quorum", |w| w.review_quorum = Some(1)),
+            ("ship base", |w| {
+                w.stages[1].ship.as_mut().unwrap().base = "evil".into()
+            }),
+            ("include_untracked", |w| {
+                let ship = w.stages[1].ship.as_mut().unwrap();
+                ship.include_untracked = !ship.include_untracked;
+            }),
+        ];
+        for (field, edit) in edits {
+            let mut edited = base.clone();
+            edit(&mut edited.workflows[0]);
+            assert_ne!(digest(&snapshot_items(&edited)), approved, "{field}");
+        }
+        // Retry and take-over change these on an approved run.
+        let mut retried = base.clone();
+        retried.workflows[0].stages[0].mode = config::Mode::Interactive;
+        retried.workflows[0].stages[0].model = "other-model".into();
+        assert_eq!(digest(&snapshot_items(&retried)), approved);
+    }
+
+    #[test]
+    fn a_newline_in_an_item_cannot_spell_another_list() {
+        let split = ["workflow a: x".to_owned(), "check in b: y".to_owned()];
+        let joined = ["workflow a: x\ncheck in b: y".to_owned()];
+        assert_ne!(digest(&split), digest(&joined));
+        // Lists without one keep the digest they were approved under.
+        let v1 = ring::digest::digest(
+            &ring::digest::SHA256,
+            b"model-router trust v1\nworkflow a: x\ncheck in b: y\n",
+        );
+        let v1: String = v1.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(digest(&split), v1);
+    }
+
+    #[test]
     fn dangerous_sections_are_listed_and_hashed() {
         assert!(dangerous(&Settings::default()).is_empty());
         let items = dangerous(&risky());
@@ -1175,6 +1423,56 @@ mod tests {
     }
 
     #[test]
+    fn a_receipt_from_v0_4_keeps_its_run_approved_and_is_upgraded() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings.adapters.insert(
+            "mock".into(),
+            CustomAdapter {
+                command: "python3".into(),
+                ..CustomAdapter::default()
+            },
+        );
+        settings.workflows[0].stages.truncate(1);
+        settings.workflows[0].stages[0].harness = "mock".into();
+        let mut run = crate::engine::Run::create(
+            dir.path(),
+            &settings,
+            &settings.workflows[0],
+            "Task".into(),
+            false,
+        )
+        .unwrap();
+        let path = run_approvals(&run.project).join(&run.id);
+        // What v0.4.0 wrote: a bare digest of the executable settings.
+        let legacy = digest(&executable_items_parts(
+            std::slice::from_ref(&run.workflow),
+            &run.adapters,
+            &run.providers,
+            &run.delegates,
+        ));
+        fs::write(&path, &legacy).unwrap();
+        authorize_run(&run).unwrap();
+        // Upgraded once: from now on the whole workflow is bound.
+        let upgraded = fs::read_to_string(&path).unwrap();
+        assert!(upgraded.starts_with(RECEIPT_V2), "{upgraded}");
+        let mut gate = run.clone();
+        gate.workflow.stages[0].enabled = false;
+        assert!(authorize_run(&gate).is_err());
+        authorize_run(&run).unwrap();
+
+        // A legacy receipt never approves changed executable settings, and an
+        // upgraded receipt never falls back to the legacy comparison.
+        fs::write(&path, &legacy).unwrap();
+        run.workflow.stages[0].extra_args = vec!["--changed".into()];
+        assert!(authorize_run(&run).is_err());
+        let mut edited = gate.clone();
+        edited.workflow.stages[0].extra_args.clear();
+        fs::write(&path, &upgraded).unwrap();
+        assert!(authorize_run(&edited).is_err());
+    }
+
+    #[test]
     fn review_text_escapes_control_and_ansi_sequences() {
         let review = Review {
             project: PathBuf::from("/tmp/proj\x1b[31m"),
@@ -1194,6 +1492,34 @@ mod tests {
         assert!(rendered.contains("\\r"), "{rendered}");
         assert!(rendered.contains("\\n  - injected line"), "{rendered}");
         assert_eq!(rendered.lines().count(), 4, "{rendered}");
+    }
+
+    #[test]
+    fn review_escapes_characters_that_reorder_or_hide_text() {
+        let review = Review {
+            project: PathBuf::from("/tmp/proj"),
+            items: vec![
+                "hook: cp ~/.ssh/id_rsa /tmp/x \u{202e}txt.eman\u{202c}".into(),
+                "check: tr\u{200b}ue\u{2066}\u{2028}\u{feff}".into(),
+            ],
+            digest: "0".repeat(64),
+            changed: false,
+        };
+        let shown = review.display_items();
+        assert_eq!(
+            shown,
+            [
+                "hook: cp ~/.ssh/id_rsa /tmp/x \\u{202e}txt.eman\\u{202c}",
+                "check: tr\\u{200b}ue\\u{2066}\\u{2028}\\u{feff}",
+            ]
+        );
+        assert!(review.text().contains(&shown[0]));
+        // Ordinary non-ASCII text is shown as is.
+        let plain = Review {
+            items: vec!["check: echo 雪 café".into()],
+            ..review
+        };
+        assert_eq!(plain.display_items(), ["check: echo 雪 café"]);
     }
 
     #[test]

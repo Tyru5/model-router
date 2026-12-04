@@ -1274,8 +1274,13 @@ fn exceeded_usd_cap_from(run: &Run, stages: &[CostTotal]) -> Option<(f64, CostTo
 
 /// `resume --budget-usd/--budget-tokens`: sets the run's cap, and any stage
 /// cap already exceeded, to the new value, and unblocks a run its budget
-/// stopped. The next drive checks again.
+/// stopped. The next drive checks again. The budget is part of the run's
+/// approval, so the raise moves it (`trust::approve_change`).
 pub fn raise_budget(run: &mut Run, usd: Option<f64>, tokens: Option<u64>) -> Result<()> {
+    crate::trust::approve_change(run, |run| raise(run, usd, tokens))
+}
+
+fn raise(run: &mut Run, usd: Option<f64>, tokens: Option<u64>) -> Result<()> {
     if let Some(usd) = usd {
         ensure!(
             usd.is_finite() && usd > 0.0,
