@@ -1137,8 +1137,8 @@ pub fn save_plan(plan: &Plan, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Commits, pushes, and opens the PR as planned, using the files `save_plan`
-/// wrote in `dir`. Saves ship.json there. Stops at the first failure with its
+/// Commits, pushes, and opens the PR as planned, with the plan's own commit
+/// message and PR body. Saves ship.json in `dir`. Stops at the first failure with its
 /// exact stderr; never forces, amends, or touches another branch.
 pub fn apply(plan: &Plan, dir: &Path, mut log: impl FnMut(String)) -> Outcome {
     let mut outcome = Outcome {
@@ -1384,17 +1384,17 @@ fn apply_steps(
         "The planned files changed after the ship preview; plan again and confirm the new content"
     );
     drop(index);
-    let message = std::path::absolute(dir.join("commit-message.txt"))?;
-    let message = message.to_str().context("Attempt path must be UTF-8")?;
     // The scans above took time; signing runs what the config names now.
     ensure!(git_config_is_planned(plan, work)?, "{CONFIG_CHANGED}");
     // `commit-tree` ignores commit.gpgSign; honor it as `git commit` would.
     let sign = git(work, &["config", "--bool", "commit.gpgsign"]).is_ok_and(|v| v == "true");
-    let mut args = vec!["commit-tree", &tree, "-p", &head, "-F", message];
+    // The message comes from the confirmed plan, not commit-message.txt: a
+    // stage can write the attempt directory.
+    let mut args = vec!["commit-tree", &tree, "-p", &head, "-F", "-"];
     if sign {
         args.push("-S");
     }
-    let commit = git(work, &args)?;
+    let commit = exec_with("git", &args, work, &[], Some(plan.message.as_bytes()))?;
     log(format!("Committed {}\n", short(&commit)));
     // Create the branch at the commit, then finish everything local before
     // waiting on the network: update the index and point the checkout at
@@ -1418,7 +1418,7 @@ fn apply_steps(
         ],
     )?;
     log(format!("Switched to new branch {}\n", plan.branch));
-    publish(plan, dir, &commit, outcome, log)
+    publish(plan, &commit, outcome, log)
 }
 
 /// Makes the checkout's index match `commit` for exactly the shipped
@@ -1486,7 +1486,6 @@ fn sync_index(work: &Path, top: &Path, commit: &str, files: &[FileChange]) -> Re
 /// is still exactly what the plan recorded.
 fn publish(
     plan: &Plan,
-    dir: &Path,
     commit: &str,
     outcome: &mut Outcome,
     log: &mut impl FnMut(String),
@@ -1540,9 +1539,8 @@ fn publish(
         }
     }
     if let Some(pr) = &plan.pr {
-        let body = std::path::absolute(dir.join("pr-body.md"))?;
-        let body = body.to_str().context("Attempt path must be UTF-8")?;
-        let output = exec(
+        // The body comes from the confirmed plan, not pr-body.md.
+        let output = exec_with(
             "gh",
             &[
                 "pr",
@@ -1551,7 +1549,7 @@ fn publish(
                 "--title",
                 &pr.title,
                 "--body-file",
-                body,
+                "-",
                 "--head",
                 &plan.branch,
                 "--base",
@@ -1559,6 +1557,7 @@ fn publish(
             ],
             work,
             &[],
+            Some(pr.body.as_bytes()),
         )?;
         let url = output
             .lines()

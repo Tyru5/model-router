@@ -132,7 +132,9 @@ if os.environ.get("FAKE_GH_FAIL"):
 if args[:2] == ["repo", "view"]:
     print("trunk")
 elif args[:2] == ["pr", "create"]:
-    shutil.copy(args[args.index("--body-file") + 1], log + ".body")
+    body = args[args.index("--body-file") + 1]
+    with open(log + ".body", "w") as f:
+        f.write(sys.stdin.read() if body == "-" else open(body).read())
     print("https://github.com/example/repo/pull/7")
 "#;
 
@@ -464,6 +466,28 @@ fn apply_refuses_different_content_at_the_same_planned_path() {
     );
     assert_eq!(git(fx.dir(), &["rev-parse", "HEAD"]), plan.head);
     assert_ne!(ship::plan(&run, &options).unwrap().digest(), plan.digest());
+}
+
+#[test]
+fn apply_commits_the_planned_message_not_the_saved_file() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let options = ship::Options {
+        secret_scan: false,
+        ..Default::default()
+    };
+    let (plan, dir) = ship::plan_completed(&run, &options).unwrap();
+    // The attempt directory is one a stage can write.
+    fs::write(dir.join("commit-message.txt"), "Unconfirmed message\n").unwrap();
+    let outcome = ship::apply(&plan, &dir, |_| {});
+    assert_eq!(outcome.error, None);
+    assert_eq!(
+        git(fx.dir(), &["log", "-1", "--format=%B"]),
+        plan.message.trim()
+    );
 }
 
 #[test]
@@ -1001,7 +1025,6 @@ fn cli_run_waits_then_resume_advance_pushes_and_opens_a_draft_pr() {
     let calls = fx.gh_calls();
     assert_eq!(calls.len(), 1, "{calls:?}");
     let call = &calls[0];
-    let body_file = call[call.iter().position(|a| a == "--body-file").unwrap() + 1].clone();
     assert_eq!(
         call,
         &[
@@ -1010,15 +1033,15 @@ fn cli_run_waits_then_resume_advance_pushes_and_opens_a_draft_pr() {
             "--draft",
             "--title",
             "docs evidence from model test-model, attempt 1",
+            // The plan's body on stdin, not pr-body.md, which a stage can write.
             "--body-file",
-            &body_file,
+            "-",
             "--head",
             &branch,
             "--base",
             "main",
         ]
     );
-    assert!(body_file.ends_with("pr-body.md"), "{body_file}");
     let body = fs::read_to_string(fx.gh_log().with_extension("jsonl.body")).unwrap();
     for expected in [
         "## Changed files",

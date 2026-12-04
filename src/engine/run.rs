@@ -1953,17 +1953,17 @@ impl Run {
                 "Candidate {id} modified protected path(s): {detail}. The workspace is unchanged. Choose another candidate, or update workflow protected_paths and retry this stage"
             )));
         }
+        let Some(tree) = candidate
+            .attempts
+            .last()
+            .and_then(|a| a.tree_after.as_deref())
+        else {
+            return Ok(Err(format!(
+                "Candidate {id}'s worktree snapshot was not recorded; refusing to apply; the workspace is unchanged"
+            )));
+        };
         if crate::policy::has_block_policies(&self.workflow.policies) {
             let refusing = "refusing to apply; the workspace is unchanged";
-            let Some(tree) = candidate
-                .attempts
-                .last()
-                .and_then(|a| a.tree_after.as_deref())
-            else {
-                return Ok(Err(format!(
-                    "Candidate {id}'s worktree snapshot was not recorded, so workflow policies cannot be verified; {refusing}"
-                )));
-            };
             // Its patch was made from the base to this tree, whose objects
             // the workspace's repository shares.
             if let Err(error) = crate::policy::scan_tree_policies(
@@ -1982,12 +1982,17 @@ impl Run {
             .attempts
             .last()
             .map_or_else(|| self.directory.clone(), |a| a.directory.clone());
+        // Apply the patch of the tree checked above, made again where no
+        // candidate can write; changes.diff is in its attempt directory.
+        let patch_dir = tempfile::tempdir().context("Create a directory for the patch")?;
+        let patch = patch_dir.path().join("changes.diff");
+        fanout::write_patch(&self.workspace, &state.base, tree, &patch)?;
         let applied = fanout::apply(
             &self.workspace,
             &self.directory.join("snapshot.index"),
             &current,
             &changes.files,
-            &changes.patch,
+            &patch,
             &scratch,
         )?;
         let outcome = match &applied {

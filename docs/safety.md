@@ -430,6 +430,13 @@ cannot drive it through DNS rebinding.
   again at candidate selection; `ship` and `apply` also refuse matching files.
 - Applying a worktree run refuses any path with a `.git` or `.model-router`
   component, so a stage can't plant Git or router state in the checkout.
+- Selection applies a patch the router makes again, in a temporary directory,
+  from the candidate's recorded tree to the fan-out base, not the candidate's
+  `changes.diff`, which sits in a directory the candidate could write. That
+  file stays for review.
+- `ship` commits the plan's message (`git commit-tree -F -`) and passes the
+  PR body on stdin (`gh pr create --body-file -`). The saved
+  `commit-message.txt` and `pr-body.md` are for review only.
 - `ship` runs a built-in diff secret scanner (`secret_scan = true` by default)
   at plan time and again right before `git commit-tree`. It reads the full diff
   of the planned files only (no size cutoff; files Git treats as binary are

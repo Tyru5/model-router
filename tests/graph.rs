@@ -724,6 +724,49 @@ fn retrying_fan_out_stage_scopes_second_round_and_reloads_cleanly() {
 }
 
 #[test]
+fn a_chosen_candidate_applies_its_tree_not_its_saved_patch_file() {
+    let implement = fan_out(
+        &[("implement", "lines-1"), ("implement", "lines-3")],
+        "auto",
+    );
+    let Some((dir, mut run)) = git_run(vec![implement]) else {
+        return;
+    };
+    // changes.diff is in the candidate's attempt directory, which it could
+    // write: rewrite the winner's once it is recorded.
+    let forged = "diff --git a/out.txt b/out.txt\nnew file mode 100644\n--- /dev/null\n+++ b/out.txt\n@@ -0,0 +1 @@\n+forged\n";
+    let mut forged_at = None;
+    let action = engine::drive(&mut run, &AtomicBool::new(false), |event| {
+        if let Event::State(state) = event
+            && forged_at.is_none()
+            && let Some(changes) = state.stages[0]
+                .fan_out
+                .as_ref()
+                .and_then(|f| f.candidates[0].changes.as_ref())
+        {
+            fs::write(&changes.patch, forged).unwrap();
+            forged_at = Some(
+                state.stages[0]
+                    .fan_out
+                    .as_ref()
+                    .unwrap()
+                    .selection
+                    .is_none(),
+            );
+        }
+    })
+    .unwrap();
+    assert_eq!(forged_at, Some(true), "forged before the choice");
+    assert_eq!(action, Action::Complete, "{:?}", run.error);
+    let state = run.stages[0].fan_out.as_ref().unwrap();
+    assert_eq!(state.selection.as_ref().unwrap().candidate, "c1");
+    assert_eq!(
+        lines(&dir.path().join("out.txt")),
+        ["written by implement attempt 1 line 1"]
+    );
+}
+
+#[test]
 fn auto_judge_conflict_blocks_and_retry_candidate_applies_on_next_round() {
     let implement = fan_out(&[("implement", "lines-1"), ("implement", "fail")], "auto");
     let Some((dir, mut run)) = git_run(vec![implement]) else {
