@@ -60,7 +60,10 @@ and fixtures. Keep them offline.
 These are product decisions (`docs/safety.md`).
 Don't weaken them without the user's say-so.
 
-- No shell evaluates any command. Build argument vectors.
+- No shell evaluates any command. Build argument vectors. The one exception
+  is the desktop app's fixed login-shell environment probe
+  (`docs/safety.md#desktop-login-shell-probe`); keep anything from a repo,
+  config, or task out of it.
 - Only an enabled ship stage commits, on a new branch, after a confirmed
   preview.
 - Harness permissions stay native unless a stage overrides them.

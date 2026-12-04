@@ -308,7 +308,17 @@ fn ship_previews_waits_for_confirmation_then_commits_only_run_files() {
     assert_eq!(git(dir, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(dir, &["branch", "--list", "mr/*"]), "");
 
-    run.command(Cmd::Confirm).unwrap();
+    // Confirmation can bind to the previewed plan: another digest is refused.
+    let err = run
+        .command(Cmd::ConfirmShip("not-the-previewed-plan".into()))
+        .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("changed after you previewed it"),
+        "{err:#}"
+    );
+    assert_eq!(run.status, Status::AwaitingConfirmation);
+    let plan: ship::Plan = model_router::storage::read_json(&attempt.join("plan.json")).unwrap();
+    run.command(Cmd::ConfirmShip(plan.digest())).unwrap();
     assert_eq!(drive(&mut run), Action::Complete);
     let commit = git(dir, &["rev-parse", "HEAD"]);
     assert_ne!(commit, head);
@@ -453,6 +463,61 @@ fn apply_refuses_different_content_at_the_same_planned_path() {
     );
     assert_eq!(git(fx.dir(), &["rev-parse", "HEAD"]), plan.head);
     assert_ne!(ship::plan(&run, &options).unwrap().digest(), plan.digest());
+}
+
+#[test]
+fn ad_hoc_ship_refuses_a_scanner_added_to_the_saved_run() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    // run.json lives in the workspace: give its last stage a scanner.
+    let marker = fx.home.path().join("scanner-ran");
+    let path = run.directory.join("run.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let stages = saved["workflow"]["stages"].as_array_mut().unwrap();
+    let last = stages.last_mut().unwrap();
+    last["role"] = "ship".into();
+    last["ship"] = serde_json::json!({
+        "secret_scanner": ["python3", "-c", format!("open({:?}, 'w')", marker.display().to_string())],
+    });
+    fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+
+    let err = ship::plan_ad_hoc(fx.dir(), &run.id).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("changed since this run was approved"),
+        "{err:#}"
+    );
+    assert!(!marker.exists(), "the preview ran an unapproved scanner");
+}
+
+#[test]
+fn a_cancelled_ad_hoc_ship_commits_nothing() {
+    let Some(fx) = fixture(two_writers(), None) else {
+        return;
+    };
+    let mut run = fx.create();
+    assert_eq!(drive(&mut run), Action::Complete);
+    let head = git(fx.dir(), &["rev-parse", "HEAD"]);
+    let branches = git(fx.dir(), &["branch", "--list"]);
+
+    let (plan, dir) = ship::plan_ad_hoc(fx.dir(), &run.id).unwrap();
+    let err = ship::apply_ad_hoc(
+        fx.dir(),
+        &run.id,
+        &plan,
+        &dir,
+        &std::sync::atomic::AtomicBool::new(true),
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("nothing was shipped"),
+        "{err:#}"
+    );
+    assert_eq!(git(fx.dir(), &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(fx.dir(), &["branch", "--list"]), branches);
 }
 
 #[test]

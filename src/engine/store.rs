@@ -367,6 +367,7 @@ pub fn command(project: &Path, id: &str, revision: Option<u64>, cmd: Cmd) -> Res
         Cmd::Retry { interactive, model } => run.retry(interactive, model)?,
         Cmd::TakeOver => run.take_over()?,
         Cmd::Confirm => run.confirm()?,
+        Cmd::ConfirmShip(digest) => run.confirm_ship(&digest)?,
         Cmd::AllowRepair => run.allow_repair()?,
         Cmd::EditSummary(summary) => run.edit_summary(summary)?,
         Cmd::RetryCandidate { stage, candidate } => run.retry_candidate(&stage, &candidate)?,

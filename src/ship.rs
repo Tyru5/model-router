@@ -1884,7 +1884,9 @@ pub fn execute(run: &mut Run, cancel: &AtomicBool, emit: &mut impl FnMut(Event))
 /// `Cmd::Confirm` at a ship checkpoint: records the confirmed plan on the
 /// stage and returns it to pending, so the next drive ships exactly that
 /// plan. In memory only; `engine::command` applies it under the run lock.
-pub fn confirm(run: &mut Run) -> Result<()> {
+/// With `expected`, refuses unless the saved plan has that digest: the one
+/// the user previewed. `Cmd::ConfirmShip` checks it under the run lock.
+pub fn confirm(run: &mut Run, expected: Option<&str>) -> Result<()> {
     let index = run.cursor;
     ensure!(
         run.status == Status::AwaitingConfirmation
@@ -1899,7 +1901,14 @@ pub fn confirm(run: &mut Run) -> Result<()> {
         .last()
         .context("This ship stage has no plan")?;
     let plan: Plan = storage::read_json(&attempt.directory.join("plan.json"))?;
-    let reason = approval(&plan.digest());
+    let digest = plan.digest();
+    if let Some(expected) = expected {
+        ensure!(
+            expected == digest,
+            "The ship plan changed after you previewed it; preview it again"
+        );
+    }
+    let reason = approval(&digest);
     run.stages[index].waiver = Some(Waiver {
         reason: reason.clone(),
         accepted_at: Utc::now(),
@@ -1946,6 +1955,69 @@ fn next_completed_number(base: &Path) -> usize {
 pub fn completed_dir(run: &Run) -> PathBuf {
     let base = run.directory.join("ship");
     base.join(format!("ship-{:03}", next_completed_number(&base)))
+}
+
+/// Holds `run.lock` and, when the workspace exists, `workspace.lock`.
+fn lock_for_ad_hoc(run: &Run) -> Result<(storage::FileLock, Option<storage::FileLock>)> {
+    let wait = std::time::Duration::from_secs(2);
+    let run_lock = storage::lock_wait(&run.directory.join("run.lock"), wait)?;
+    let workspace_lock = if run.workspace.is_dir() {
+        Some(storage::lock_wait(
+            &storage::workspace_lock_path(&run.workspace)?,
+            wait,
+        )?)
+    } else {
+        None
+    };
+    Ok((run_lock, workspace_lock))
+}
+
+/// Plans an ad-hoc ship of a completed run under its run and workspace locks,
+/// as `model-router ship` does.
+pub fn plan_ad_hoc(project: &Path, id: &str) -> Result<(Plan, PathBuf)> {
+    let _locks = lock_for_ad_hoc(&crate::engine::load(project, id)?)?;
+    let run = crate::engine::load(project, id)?;
+    // Planning runs the saved `secret_scanner`: only an approved run may.
+    crate::trust::authorize_run(&run)?;
+    plan_completed(&run, &run_options(&run))
+}
+
+/// Applies a confirmed ad-hoc ship plan under the run and workspace locks,
+/// after the last ship stage's `before_ship` hooks. Setting `cancel` stops
+/// the hooks; once they finish, nothing is committed if it is set.
+pub fn apply_ad_hoc(
+    project: &Path,
+    id: &str,
+    plan: &Plan,
+    dir: &Path,
+    cancel: &AtomicBool,
+    mut log: impl FnMut(String),
+) -> Result<Outcome> {
+    let _locks = lock_for_ad_hoc(&crate::engine::load(project, id)?)?;
+    let run = crate::engine::load(project, id)?;
+    // The scanner runs again right before the commit, hooks or not.
+    crate::trust::authorize_run(&run)?;
+    let ship_stage = run
+        .workflow
+        .stages
+        .iter()
+        .rev()
+        .find(|s| s.role == Role::Ship);
+    if !run
+        .workflow
+        .hooks_for(ship_stage, HookEvent::BeforeShip)
+        .is_empty()
+    {
+        let hook_run = run_before_ship_hooks(&run, ship_stage, dir, cancel, |_| Ok(()), &mut log)?;
+        if let Some(error) = hook_run.failed {
+            anyhow::bail!("Ship stopped: {error}");
+        }
+    }
+    ensure!(
+        !cancel.load(std::sync::atomic::Ordering::Relaxed),
+        "Ship stopped before committing; nothing was shipped"
+    );
+    Ok(apply(plan, dir, log))
 }
 
 /// `model-router ship`: plans a finished run's ship and saves the plan.

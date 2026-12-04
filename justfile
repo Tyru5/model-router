@@ -37,3 +37,14 @@ release-dry-run:
 
 _build:
     cargo build --locked
+
+# Lint and test desktop-core + typecheck/build desktop frontend.
+desktop-test:
+    cargo fmt --manifest-path desktop/Cargo.toml --all -- --check
+    cargo clippy --manifest-path desktop/Cargo.toml -p desktop-core --all-targets --locked -- -D warnings
+    cargo test --manifest-path desktop/Cargo.toml -p desktop-core --locked
+    cd desktop && pnpm build
+
+# Run the desktop backend (offline demo config); start Vite with `cd desktop && pnpm dev`.
+desktop-dev project="." config="examples/demo.toml":
+    cargo run --manifest-path desktop/Cargo.toml -p desktop-core --bin desktop-dev-server --locked -- --project "{{ project }}" --config "{{ config }}"

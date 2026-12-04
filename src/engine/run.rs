@@ -884,6 +884,22 @@ impl Run {
         self.set(Target::Run, Status::Pending, Actor::User, reason)
     }
 
+    /// Confirms the ship plan awaiting confirmation, only if it is the plan
+    /// with digest `digest`. In memory only; `command` applies it under the lock.
+    pub fn confirm_ship(&mut self, digest: &str) -> Result<()> {
+        ensure!(
+            self.status == Status::AwaitingConfirmation
+                && self
+                    .workflow
+                    .stages
+                    .get(self.cursor)
+                    .is_some_and(|s| s.role == Role::Ship),
+            "No ship plan awaits confirmation"
+        );
+        crate::trust::authorize_run(self)?;
+        crate::ship::confirm(self, Some(digest))
+    }
+
     /// Confirming a checkpoint also accepts its pending waiver; it never needs
     /// a second step. In memory only; `command` applies it under the lock.
     pub fn confirm(&mut self) -> Result<()> {
@@ -893,7 +909,7 @@ impl Run {
         );
         if self.workflow.stages[self.cursor].role == Role::Ship {
             crate::trust::authorize_run(self)?;
-            return crate::ship::confirm(self);
+            return crate::ship::confirm(self, None);
         }
         if let Some(reason) = self.pending_waiver().map(str::to_owned) {
             self.stages[self.cursor].waiver = Some(Waiver {

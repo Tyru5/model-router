@@ -1,0 +1,163 @@
+import { ArrowRight, Eye, FolderOpen, GitBranch, Play, ShieldAlert } from "lucide-react";
+import { transport } from "../api/transport";
+import { StageChannel } from "../components/StageChannel";
+import { stageCell } from "../runStatus";
+import { useAppStore } from "../store/useAppStore";
+
+export function NewRunView() {
+  const {
+    activeProject,
+    selectedWorkflowName,
+    setSelectedWorkflow,
+    taskDraft,
+    setTaskDraft,
+    worktreeMode,
+    setWorktreeMode,
+    requestPreview,
+    startRun,
+    openProject,
+    openTrustModal,
+    setView,
+    busy,
+  } = useAppStore();
+
+  if (!activeProject) {
+    return (
+      <div className="mr-empty">
+        <h2>Open a project to start</h2>
+        <p>Pick the repository you want the agents to work in.</p>
+        <button
+          type="button"
+          className="mr-btn is-teal"
+          onClick={async () => {
+            const path = await transport.pickFolder();
+            if (path) await openProject(path);
+          }}
+        >
+          <FolderOpen size={15} /> Open folder…
+        </button>
+      </div>
+    );
+  }
+
+  const { project, settings } = activeProject;
+  const workflows = settings.workflows;
+  const workflow = workflows.find((w) => w.name === selectedWorkflowName) ?? workflows[0];
+  const canStart = Boolean(taskDraft.trim()) && Boolean(workflow) && !busy;
+
+  return (
+    <div className="mr-form">
+      <header className="mr-head">
+        <div className="mr-crumb">
+          {project.name}
+          {project.repo && (
+            <>
+              <span className="sep">·</span>
+              <GitBranch size={12} /> {project.repo.head}
+            </>
+          )}
+        </div>
+        <h1>Start a run</h1>
+      </header>
+
+      {!project.trusted && project.trust_review && (
+        <div className="mr-callout">
+          <ShieldAlert size={16} />
+          <p>
+            This repo's <code>.model-router.toml</code> has sections that run commands or loosen permissions. They're
+            ignored until you review them.
+          </p>
+          <button type="button" className="mr-btn is-ghost is-small" onClick={openTrustModal}>
+            Review
+          </button>
+        </div>
+      )}
+
+      <label className="mr-field">
+        <span className="mr-field-label">What should the agents do?</span>
+        <textarea
+          className="mr-textarea mr-task"
+          rows={4}
+          value={taskDraft}
+          onChange={(e) => setTaskDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canStart) {
+              e.preventDefault();
+              void startRun();
+            }
+          }}
+          placeholder="Describe the change. For example: keep unit tests out of the user's config directory, and use MODEL_ROUTER_CONFIG_DIR as the override."
+          autoFocus
+        />
+      </label>
+
+      <div className="mr-field">
+        <span className="mr-field-label">Workflow</span>
+        {workflows.length === 0 ? (
+          <p className="mr-field-hint">
+            This project has no workflows yet.{" "}
+            <button type="button" className="mr-link" onClick={() => setView("workflows")}>
+              Set one up
+            </button>
+          </p>
+        ) : (
+          <div className="mr-cards" role="radiogroup" aria-label="Workflow">
+            {workflows.map((w) => {
+              const on = w.stages.filter((s) => s.enabled !== false);
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  key={w.name}
+                  aria-checked={w.name === workflow?.name}
+                  className="mr-card-choice"
+                  onClick={() => setSelectedWorkflow(w.name)}
+                >
+                  <b>{w.name}</b>
+                  <small>
+                    {on.length} {on.length === 1 ? "stage" : "stages"}: {on.map((s) => s.name).join(", ")}
+                  </small>
+                </button>
+              );
+            })}
+            <button type="button" className="mr-link" style={{ padding: "0 8px" }} onClick={() => setView("workflows")}>
+              Edit workflows <ArrowRight size={13} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {workflow && (
+        <div className="mr-field">
+          <span className="mr-field-label">
+            Stages and models
+            <button type="button" className="mr-link" style={{ fontWeight: 500 }} onClick={() => setView("workflows")}>
+              Change models <ArrowRight size={13} />
+            </button>
+          </span>
+          <div className="mr-boxed">
+            <StageChannel stages={workflow.stages} cells={workflow.stages.map((s) => stageCell(s))} hideState />
+          </div>
+        </div>
+      )}
+
+      <label className="mr-option">
+        <input type="checkbox" checked={worktreeMode} onChange={(e) => setWorktreeMode(e.target.checked)} />
+        <span>
+          <b>Work in a separate worktree</b>
+          <small>Your checkout stays as it is. Apply the changes when you're happy with them.</small>
+        </span>
+      </label>
+
+      <footer className="mr-form-foot">
+        <span className="mr-faint">Preview shows the exact command each stage will run. It makes no model calls.</span>
+        <button type="button" className="mr-btn is-ghost" onClick={() => void requestPreview()} disabled={!workflow}>
+          <Eye size={15} /> Preview commands
+        </button>
+        <button type="button" className="mr-btn is-teal" onClick={() => void startRun()} disabled={!canStart}>
+          <Play size={15} /> Start run <kbd>Ctrl ↵</kbd>
+        </button>
+      </footer>
+    </div>
+  );
+}

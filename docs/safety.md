@@ -444,6 +444,28 @@ cannot drive it through DNS rebinding.
   never read or written; planning writes blob objects to Git's object database.
   Requires project trust and fails closed if missing or non-zero.
 
+## Desktop login-shell probe
+
+An app opened from the Dock or a launcher doesn't inherit your shell's `PATH`
+or keys. The desktop app reads them by running your login shell once at
+startup, as `$SHELL -ilc <script>` (else `/bin/zsh` or `/bin/bash`), and
+again, without keys, when you click the sidebar's shell PATH line. This is
+the one place a shell evaluates a command:
+
+- The script is fixed: one `printf` per variable name. The names come from
+  built-in lists (`PATH` and similar, harness auth variables, and built-in
+  providers' `api_key_env`), and each must match `[A-Za-z_][A-Za-z0-9_]*`.
+  Nothing from a repository, config file, task, or custom provider reaches it.
+- Its output is parsed between sentinel markers and never run.
+- It runs in its own session with stdin closed. After 5 s at startup (up to
+  20 s on a sidebar click) its process group is killed, and the app falls
+  back to the cached or inherited environment.
+- Only non-secret variables (`PATH`, `HOMEBREW_*`, `XDG_*`, `DISPLAY`,
+  locale, CA bundles) are cached, in `<config dir>/desktop-env-cache.json`
+  (mode 0600). Keys stay in the app's memory.
+
+Your login profile runs as it does when you open a terminal.
+
 ## Not enforced
 
 Some guarantees depend on the harness or OS rather than the router itself:

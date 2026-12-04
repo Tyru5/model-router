@@ -7,7 +7,7 @@ use super::{
     external,
     handoff_view::{HandoffAction, HandoffView},
     harness_editor::HarnessEditor,
-    history::{Compare, Confirm, ShipConfirm, apply_ad_hoc_ship},
+    history::{Compare, Confirm, ShipConfirm},
     monitor::{BudgetRaiseFloor, budget_raise_floor},
     path_picker::{PathPicker, PickerAction},
     run_slot::RunSlot,
@@ -1306,8 +1306,15 @@ impl App {
                         self.tasks.spawn(
                             "Shipping changes stopped unexpectedly",
                             move || {
-                                apply_ad_hoc_ship(&project, &run, &plan, &dir)
-                                    .map_err(|e| format!("{e:#}"))
+                                crate::ship::apply_ad_hoc(
+                                    &project,
+                                    &run,
+                                    &plan,
+                                    &dir,
+                                    &std::sync::atomic::AtomicBool::new(false),
+                                    |_| {},
+                                )
+                                .map_err(|e| format!("{e:#}"))
                             },
                             move |result| super::tasks::Msg::Shipped {
                                 ticket,

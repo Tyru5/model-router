@@ -7,6 +7,15 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Added
+
+- Transport-agnostic PTY streaming (`process::InteractiveSession::attach_stream`, `StreamAttachment`, `StreamState`, whose `queries_from` marks terminal queries held during a redraw), pluggable desktop notification sink (`notify::set_desktop_sink`), headless multi-run session hub (`session::SessionHub`, `HubRunHost`), digest-bound ship confirmation (`engine::Cmd::ConfirmShip`), and locked ad-hoc ship planning and applying with `before_ship` hooks (`ship::plan_ad_hoc`, `ship::apply_ad_hoc`, now also used by the TUI) in the core library.
+- Tauri v2 + Ghostty WASM desktop application in an isolated workspace under `desktop/` (`desktop-core`, `src-tauri`, React 19 + Tailwind v4 frontend, vendored `libghostty-vt` WASM terminal surface, coalesced/backpressured PTY bridge, login-shell `$PATH`/env resolver with non-secret `0600` caching, Project Trust and digest-bound Ship confirmation modals, a quit prompt for the window and macOS Cmd+Q while runs or terminals are live, and `.github/workflows/desktop.yml` bundling CI). The UI groups runs by whether they need you, shows one primary action per run state, and draws stages as a clickable channel; see `docs/desktop.md#screens`.
+
+### Fixed
+
+- The TUI's ship of a finished run (`S`) checks the run's approval before its preview runs a saved `secret_scanner`, and again before the commit whether or not the ship stage has `before_ship` hooks. Before, it checked only before running `before_ship` hooks.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

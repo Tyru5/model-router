@@ -135,6 +135,9 @@ pub enum Cmd {
     TakeOver,
     /// Accept the handoff at the checkpoint.
     Confirm,
+    /// Accept the ship plan awaiting confirmation, only if it has this
+    /// digest (the plan the user previewed).
+    ConfirmShip(String),
     /// One more review repair pass beyond the limit.
     AllowRepair,
     /// Replace the summary of the handoff awaiting confirmation.

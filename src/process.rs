@@ -11,7 +11,7 @@ pub use capture::{
     capture, capture_with, capture_with_controls, capture_with_stall, capture_with_stall_and_abort,
 };
 pub use group::{Group, Identity, Verdict};
-pub use interactive::{AttachOutcome, InteractiveSession};
+pub use interactive::{AttachOutcome, InteractiveSession, StreamAttachment, StreamState};
 use interactive::{INPUT_LIMIT, OutputDecoder, Parked, PtyChild, SessionState};
 #[cfg(test)]
 use interactive::{InputDecoder, NativeModes, OUTPUT_LIMIT, SEQUENCE_LIMIT};
@@ -901,5 +901,66 @@ mod tests {
         let mut chunks: Vec<Vec<u8>> = Vec::new();
         decoder.process(b"\x1b[1\x1b[31m", |chunk| chunks.push(chunk.to_vec()));
         assert_eq!(chunks, vec![b"\x1b[1".to_vec(), b"\x1b[31m".to_vec()]);
+    }
+
+    #[test]
+    fn stream_attachment_supports_redraw_input_resize_and_clean_reattach() {
+        let session = InteractiveSession::new(80, 24);
+        // Simulate output arriving before any stream viewer attaches.
+        {
+            let mut state = session.state();
+            state.started = true;
+            state.output(b"hello world");
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let first = session.attach_stream(cancel.clone()).unwrap();
+        // Exclusive attachment: a second viewer is rejected while the first lives.
+        assert!(session.attach_stream(cancel.clone()).is_err());
+
+        assert!(first.wait_readable(Duration::from_millis(50)).unwrap());
+        let mut buf = Vec::new();
+        let st = first.take_output(&mut buf);
+        assert!(st.was_redraw);
+        assert!(!st.finished);
+        assert!(buf.starts_with(interactive::TERMINAL_RESET));
+        assert!(String::from_utf8_lossy(&buf).contains("hello world"));
+
+        // Incremental live deltas stream without redraw.
+        session.state().output(b"\r\nnext");
+        let st2 = first.take_output(&mut buf);
+        assert!(!st2.was_redraw);
+        assert_eq!(buf, b"\r\nnext");
+
+        // Input queues into SessionState respecting INPUT_LIMIT.
+        assert_eq!(first.write_input(b"ls\r"), 3);
+        assert_eq!(session.state().input.len(), 3);
+
+        // Resize updates grid and triggers a clean redraw.
+        assert!(first.resize(120, 40));
+        assert_eq!(first.size(), (120, 40));
+        assert!(!first.resize(120, 40));
+        // A query sent before the redraw is drained comes after the screen,
+        // where a frontend replaying the redraw can still answer it.
+        session.state().output(b"\x1b[6n");
+        let st3 = first.take_output(&mut buf);
+        assert!(st3.was_redraw);
+        assert_eq!(&buf[st3.queries_from..], b"\x1b[6n");
+        assert!(!buf[..st3.queries_from].ends_with(b"\x1b[6n"));
+
+        // Explicit resync triggers redraw again.
+        first.request_redraw();
+        let st4 = first.take_output(&mut buf);
+        assert!(st4.was_redraw);
+
+        // Detaching releases attachment without cancelling the harness so another
+        // viewer (desktop or TUI) can reattach immediately.
+        first.detach();
+        assert!(!session.state().cancelled);
+        assert!(session.live());
+        let second = session.attach_stream(cancel).unwrap();
+        let st5 = second.take_output(&mut buf);
+        assert!(st5.was_redraw);
+        assert!(String::from_utf8_lossy(&buf).contains("next"));
+        second.detach();
     }
 }
