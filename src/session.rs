@@ -703,15 +703,42 @@ impl engine::RunHost for HubRunHost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Settings;
+    use crate::config::{CustomAdapter, Settings, Stage, Workflow};
+
+    /// A run whose only stage uses a `python3` adapter: CI has no real harness.
+    fn mock_run(dir: &Path) -> engine::Run {
+        let settings = Settings {
+            workflows: vec![Workflow::new(
+                "W",
+                vec![Stage {
+                    id: "implement".into(),
+                    harness: "mock".into(),
+                    ..Stage::default()
+                }],
+            )],
+            adapters: std::collections::BTreeMap::from([(
+                "mock".into(),
+                CustomAdapter {
+                    command: "python3".into(),
+                    ..CustomAdapter::default()
+                },
+            )]),
+            ..Settings::default()
+        };
+        engine::Run::create(
+            dir,
+            &settings,
+            &settings.workflows[0],
+            "test task".into(),
+            false,
+        )
+        .unwrap()
+    }
 
     #[test]
     fn hub_tracks_adopted_runs_and_attention_counts() {
         let dir = tempfile::tempdir().unwrap();
-        let settings = Settings::default();
-        let wf = settings.workflows[0].clone();
-        let mut run =
-            engine::Run::create(dir.path(), &settings, &wf, "test task".into(), false).unwrap();
+        let mut run = mock_run(dir.path());
         let id = run.id.clone();
         let hub = SessionHub::new();
         let rx = hub.subscribe();
@@ -736,10 +763,7 @@ mod tests {
     #[test]
     fn closed_hub_starts_no_worker() {
         let dir = tempfile::tempdir().unwrap();
-        let settings = Settings::default();
-        let wf = settings.workflows[0].clone();
-        let mut run =
-            engine::Run::create(dir.path(), &settings, &wf, "test task".into(), false).unwrap();
+        let mut run = mock_run(dir.path());
         // Complete: if the check regresses, the driver has nothing to launch.
         run.status = Status::Complete;
         let hub = SessionHub::new();
