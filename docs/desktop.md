@@ -104,3 +104,29 @@ On Debian/Ubuntu Linux, building `src-tauri` requires:
 sudo apt-get install -y libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
   libsoup-3.0-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 ```
+
+## Releases
+
+Each `vX.Y.Z` GitHub release carries
+`model-router-desktop-X.Y.Z-macos-universal.dmg` (Apple Silicon and Intel,
+macOS 13+) and its `.sha256`. `.github/workflows/desktop-release.yml` builds
+it after the dist `Release` workflow publishes the tag, so the CLI release
+never waits on notarization. It checks the tag's `Cargo.toml` version matches,
+builds with `pnpm tauri build --target universal-apple-darwin --bundles dmg`
+at that version, uploads with `gh release upload --clobber`, and rewrites the
+release notes' "Desktop app" section. To rebuild an existing release's assets,
+run the workflow by hand (`gh workflow run desktop-release.yml -f
+version=X.Y.Z`).
+
+Signing uses the same secret names as Agendex. With none set, the app is
+ad-hoc signed and the notes say how to open it. A partial set fails the run.
+
+| Secret | Value |
+| --- | --- |
+| `CSC_LINK`, `CSC_KEY_PASSWORD` | base64 Developer ID Application `.p12` and its password |
+| `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | base64 App Store Connect `.p8`, its key ID, issuer ID (notarization) |
+| or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Apple ID notarization instead of the API key |
+
+Tauri signs, notarizes, and staples the `.app`; the workflow then notarizes
+and staples the DMG and checks both slices with `lipo` and the signature with
+`codesign`/`spctl`. Windows is not built: the engine is Unix-only.

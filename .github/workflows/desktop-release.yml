@@ -1,0 +1,345 @@
+name: Release Desktop
+
+# Attaches the macOS desktop app to the GitHub release that release.yml (dist)
+# publishes for a `v*` tag. It runs after that workflow succeeds, like
+# homebrew.yml, so a slow or failed notarization never holds back the CLI
+# release. Run it by hand to rebuild the desktop assets of an existing release.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Existing release to attach to (for example 0.5.0 or v0.5.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.version || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight
+    # Release also runs (without publishing) on pull requests; skip those.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - id: meta
+        name: Resolve release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # Tag pushes report the tag as the run's head branch.
+          RAW_VERSION: ${{ inputs.version || github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          tag="v${RAW_VERSION#v}"
+          version="${tag#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'${tag}' is not a release tag like v1.2.3."
+            exit 1
+          fi
+          # Assets go onto the release dist published; never create one here.
+          if ! gh release view "$tag" --json tagName >/dev/null; then
+            echo "::error::No GitHub release for ${tag}. Push the tag and let release.yml publish it first."
+            exit 1
+          fi
+          {
+            echo "tag=${tag}"
+            echo "version=${version}"
+          } >>"$GITHUB_OUTPUT"
+          echo "Desktop release for ${tag}"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Check the tag contains the desktop app at this version
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f desktop/src-tauri/tauri.conf.json ]]; then
+            echo "::error::The tag has no desktop/ app."
+            exit 1
+          fi
+          # The app is built from the same engine as the CLI, so its version is
+          # the root crate's (the bundle gets it via --config at build time).
+          crate="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [[ "$crate" != "$VERSION" ]]; then
+            echo "::error::Cargo.toml is at ${crate}, but the tag is v${VERSION}."
+            exit 1
+          fi
+
+  build-macos:
+    name: Build macOS (universal)
+    needs: preflight
+    runs-on: macos-latest
+    # Generous limit: Apple notarization can stall for an hour+ during queue backlogs.
+    timeout-minutes: 120
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: pnpm install --frozen-lockfile
+
+      # Signing is optional. With the full set of secrets the app is signed with
+      # a Developer ID and notarized; with none it is ad-hoc signed (Gatekeeper
+      # asks users to allow it in System Settings > Privacy & Security). A
+      # partial set fails rather than silently shipping an unsigned build.
+      # Secret names match Agendex's, so the same values can be reused.
+      - id: signing
+        name: Prepare signing
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_B64: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          has_cert=false
+          [[ -n "${CSC_LINK:-}" && -n "${CSC_KEY_PASSWORD:-}" ]] && has_cert=true
+          has_api_key=false
+          [[ -n "${APPLE_API_KEY_B64:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPLE_API_ISSUER:-}" ]] && has_api_key=true
+          has_apple_id=false
+          [[ -n "${APPLE_ID:-}" && -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" && -n "${APPLE_TEAM_ID:-}" ]] && has_apple_id=true
+          any=false
+          for value in "${CSC_LINK:-}" "${CSC_KEY_PASSWORD:-}" "${APPLE_API_KEY_B64:-}" "${APPLE_API_KEY_ID:-}" \
+            "${APPLE_API_ISSUER:-}" "${APPLE_ID:-}" "${APPLE_APP_SPECIFIC_PASSWORD:-}" "${APPLE_TEAM_ID:-}"; do
+            [[ -n "$value" ]] && any=true
+          done
+
+          if [[ "$any" != "true" ]]; then
+            echo "::warning::No macOS signing secrets; packaging an ad-hoc signed app (Gatekeeper will ask users to allow it)."
+            echo "APPLE_SIGNING_IDENTITY=-" >>"$GITHUB_ENV"
+            echo "signed=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$has_cert" != "true" || ( "$has_api_key" != "true" && "$has_apple_id" != "true" ) ]]; then
+            echo "::error::Partial macOS signing secrets. Set CSC_LINK and CSC_KEY_PASSWORD, plus APPLE_API_KEY/APPLE_API_KEY_ID/APPLE_API_ISSUER or APPLE_ID/APPLE_APP_SPECIFIC_PASSWORD/APPLE_TEAM_ID (docs/desktop.md#releases)."
+            exit 1
+          fi
+
+          decode() { base64 --decode 2>/dev/null || base64 -D; }
+          work="$(mktemp -d)"
+          keychain="$work/validate.keychain"
+          trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          # Import into a throwaway keychain so a password mismatch fails here
+          # with a clear message, and read the identity Tauri should sign with.
+          # Deliberately `security`, not `openssl pkcs12`: Keychain Access
+          # exports use RC2-40-CBC, which OpenSSL 3 rejects.
+          printf '%s' "$CSC_LINK" | decode >"$work/cert.p12"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          if ! security import "$work/cert.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" \
+            -T /usr/bin/codesign >"$work/import.log" 2>&1; then
+            echo "::error::CSC_LINK cannot be imported with CSC_KEY_PASSWORD. Re-export the Developer ID .p12 and update both secrets together."
+            cat "$work/import.log"
+            exit 1
+          fi
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
+          if [[ -z "$identity" ]]; then
+            echo "::error::CSC_LINK contains no 'Developer ID Application' identity."
+            security find-identity -v -p codesigning "$keychain"
+            exit 1
+          fi
+          echo "Signing as: ${identity}"
+          echo "APPLE_SIGNING_IDENTITY=${identity}" >>"$GITHUB_ENV"
+
+          if [[ "$has_api_key" == "true" ]]; then
+            key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+            printf '%s' "$APPLE_API_KEY_B64" | decode >"$key_path"
+            echo "APPLE_API_KEY_PATH=${key_path}" >>"$GITHUB_ENV"
+            echo "notarize=api-key" >>"$GITHUB_OUTPUT"
+          else
+            echo "notarize=apple-id" >>"$GITHUB_OUTPUT"
+          fi
+          echo "signed=true" >>"$GITHUB_OUTPUT"
+
+      # Tauri signs, notarizes and staples the .app when these are set. Only
+      # export them in signed mode: an empty APPLE_CERTIFICATE makes Tauri try
+      # to import an empty certificate. Tauri's APPLE_API_KEY is the key ID,
+      # not the .p8 contents stored in the APPLE_API_KEY secret.
+      - name: Build universal app and DMG
+        working-directory: desktop
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_SECRET: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID_SECRET: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID_SECRET: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          if [[ "$SIGNED" == "true" ]]; then
+            export APPLE_CERTIFICATE="$CSC_LINK"
+            export APPLE_CERTIFICATE_PASSWORD="$CSC_KEY_PASSWORD"
+            KEYCHAIN_PASSWORD="$(uuidgen)"
+            export KEYCHAIN_PASSWORD
+            if [[ "$NOTARIZE" == "api-key" ]]; then
+              export APPLE_API_KEY="$APPLE_API_KEY_ID"
+              export APPLE_API_ISSUER="$APPLE_API_ISSUER_SECRET"
+            else
+              export APPLE_ID="$APPLE_ID_SECRET"
+              export APPLE_PASSWORD="$APPLE_APP_SPECIFIC_PASSWORD"
+              export APPLE_TEAM_ID="$APPLE_TEAM_ID_SECRET"
+            fi
+          fi
+          pnpm tauri build --target universal-apple-darwin --bundles dmg \
+            --config "{\"version\":\"${VERSION}\"}"
+
+      # Tauri notarizes the .app before it creates the DMG, so Apple has no
+      # ticket for the disk image itself. Submit the finished DMG and staple it
+      # so Gatekeeper accepts it offline.
+      - name: Notarize and staple DMG
+        if: steps.signing.outputs.signed == 'true'
+        shell: bash
+        env:
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for dmg in desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg; do
+            echo "Notarizing $dmg"
+            if [[ "$NOTARIZE" == "api-key" ]]; then
+              xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" \
+                --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
+            else
+              xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" \
+                --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            fi
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
+          done
+
+      - name: Verify app
+        shell: bash
+        env:
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          app="$(find desktop/target/universal-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' | head -n1)"
+          [[ -n "$app" ]] || { echo "::error::No .app was bundled."; exit 1; }
+          for binary in "$app"/Contents/MacOS/*; do
+            archs="$(lipo -archs "$binary")"
+            echo "$(basename "$binary"): $archs"
+            [[ "$archs" == *x86_64* && "$archs" == *arm64* ]] || { echo "::error::$binary is not universal."; exit 1; }
+          done
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [[ "$SIGNED" == "true" ]]; then
+            spctl --assess --type execute -vv "$app"
+          fi
+
+      - name: Collect release assets
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-publish
+          dmgs=(desktop/target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          if (( ${#dmgs[@]} != 1 )) || [[ ! -f "${dmgs[0]}" ]]; then
+            echo "::error::Expected one DMG, found: ${dmgs[*]}"
+            exit 1
+          fi
+          # Tauri's name has spaces ("Model Router_<v>_universal.dmg").
+          name="model-router-desktop-${VERSION}-macos-universal.dmg"
+          cp "${dmgs[0]}" "release-publish/$name"
+          (cd release-publish && shasum -a 256 "$name" >"$name.sha256")
+          ls -lah release-publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: release-publish/*
+          if-no-files-found: error
+
+  release:
+    name: Attach to GitHub release
+    needs: [preflight, build-macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release-publish
+
+      - name: Upload assets and describe them in the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+          SIGNED: ${{ needs.build-macos.outputs.signed }}
+        run: |
+          set -euo pipefail
+          ls -lah release-publish
+          gh release upload "$TAG" release-publish/* --clobber
+
+          # Replace this workflow's section (from the marker to the end) so a
+          # rerun updates it instead of appending another copy.
+          marker='<!-- model-router-desktop -->'
+          gh release view "$TAG" --json body --jq '.body' >body.md
+          awk -v m="$marker" '$0 == m { exit } { print }' body.md >notes.md
+          {
+            echo "$marker"
+            echo "## Desktop app"
+            echo
+            echo "\`model-router-desktop-${VERSION}-macos-universal.dmg\` runs on Apple Silicon and Intel Macs (macOS 13+). Open it and drag **Model Router** into Applications."
+            echo
+            if [[ "$SIGNED" == "true" ]]; then
+              echo "Signed with a Developer ID and notarized by Apple."
+            else
+              echo "**This build is not notarized.** On first launch macOS refuses to open it; choose **System Settings → Privacy & Security → Open Anyway**, or run \`xattr -dr com.apple.quarantine \"/Applications/Model Router.app\"\`."
+            fi
+            echo
+            echo "See [docs/desktop.md](https://github.com/${GH_REPO}/blob/${TAG}/docs/desktop.md) for what the app needs on PATH."
+          } >>notes.md
+          gh release edit "$TAG" --notes-file notes.md
