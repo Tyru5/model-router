@@ -1390,6 +1390,81 @@ mod tests {
     }
 
     #[test]
+    fn saving_a_global_workflow_keeps_global_definitions_out_of_the_project() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let cfg_dir = tempfile::tempdir().unwrap();
+        // SAFETY: serialized via ENV_LOCK across tests.
+        unsafe {
+            std::env::set_var("MODEL_ROUTER_CONFIG_DIR", cfg_dir.path());
+        }
+        std::fs::write(
+            cfg_dir.path().join("config.toml"),
+            r#"
+version = 2
+
+[adapters.custom]
+command = "python3"
+args = ["-c", "print('hi')"]
+
+[providers.gw]
+base_url = "https://gw.example/v1"
+api_key_env = "GW_KEY"
+
+[[workflows]]
+name = "Global flow"
+[[workflows.stages]]
+id = "build"
+name = "Build"
+harness = "custom"
+model = "mock-1"
+
+[[workflows]]
+name = "Other"
+[[workflows.stages]]
+id = "only"
+name = "Only"
+harness = "custom"
+model = "mock-1"
+"#,
+        )
+        .unwrap();
+        let project = dir.path().display().to_string();
+        let project_file = dir.path().join(".model-router.toml");
+        let svc = DesktopService::new(None);
+        let save = |model: &str| {
+            let opened = svc.open_project(&project).unwrap();
+            let mut workflow = opened.settings.workflows[0].clone();
+            workflow.stages[0].model = model.into();
+            svc.save_workflow(SaveWorkflowRequest {
+                project: project.clone(),
+                workflow,
+            })
+            .unwrap()
+        };
+
+        // The first save creates the project file; the second merges into it.
+        for model in ["mock-2", "mock-3"] {
+            let saved = save(model);
+            let text = std::fs::read_to_string(&project_file).unwrap();
+            assert!(
+                !text.contains("[adapters.") && !text.contains("[providers"),
+                "{text}"
+            );
+            assert!(
+                saved.project.trusted && !saved.project.needs_trust,
+                "{text}"
+            );
+            let names: Vec<_> = saved.settings.workflows.iter().map(|w| &w.name).collect();
+            assert_eq!(names, ["Global flow", "Other"]);
+            assert_eq!(saved.settings.workflows[0].stages[0].model, model);
+            // The global definitions still apply underneath the project file.
+            assert_eq!(saved.settings.adapters["custom"].command, "python3");
+            assert!(saved.settings.providers.contains_key("gw"));
+        }
+    }
+
+    #[test]
     fn untrusted_project_exposes_review_until_approved() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();

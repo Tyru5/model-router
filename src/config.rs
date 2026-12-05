@@ -1949,6 +1949,19 @@ pub fn load_config(project: &Path, explicit: Option<&Path>) -> Result<Loaded> {
         let global_settings =
             parse(&global_text).with_context(|| format!("Parse {}", global.display()))?;
         layer_global(&mut settings, global_settings);
+    } else if origin == Origin::Global && explicit.is_none() {
+        // Saving writes the project's first `.model-router.toml`. Mark the
+        // global entries as layered so it holds only what the user changed,
+        // not copies that would then need trust.
+        let layer = GlobalLayer {
+            adapters: settings.adapters.clone(),
+            providers: settings.providers.clone(),
+            delegates: settings.delegates.clone(),
+            pricing: settings.pricing.clone(),
+        };
+        if !layer.is_empty() {
+            settings.global_layer = Some(Box::new(layer));
+        }
     }
     settings.explicit_config = explicit.map(Path::to_path_buf);
     settings.validate()?;

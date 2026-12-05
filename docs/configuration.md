@@ -9,7 +9,7 @@ files live. For what stages, graphs, and fan-out do, see
 | File | Purpose |
 | --- | --- |
 | `--config FILE` | Explicit config. Always trusted. Wins over everything below. |
-| `<project>/.model-router.toml` | Project config. Replaces global workflows, while global `[providers.*]`, `[adapters.*]`, `[delegates.*]`, and `[pricing.*]` layer underneath (project keys win on collision). Global entries stay trusted; project entries need [trust](safety.md#project-trust). Saving a project config omits unmodified global entries. |
+| `<project>/.model-router.toml` | Project config. Replaces global workflows, while global `[providers.*]`, `[adapters.*]`, `[delegates.*]`, and `[pricing.*]` layer underneath (project keys win on collision). Global entries stay trusted; project entries need [trust](safety.md#project-trust). Saving a project config omits unmodified global entries, including the first save that creates it from global templates, and merges into an existing file. |
 | `<config dir>/config.toml` | Global templates. Always trusted. |
 | (none) | Built-in starter workflow. |
 
