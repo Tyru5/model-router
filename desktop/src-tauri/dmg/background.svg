@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="408" viewBox="0 0 660 408">
+  <!--
+    DMG install window background (Finder content area, 660x408 pt).
+    Render with desktop/scripts/dmg-background.sh -> background.png (1320x816, 144 dpi).
+    Finder places 128 pt icons centred at (170,200) app and (490,200) Applications
+    (tauri.conf.json bundle.macOS.dmg) with black labels below: keep x 106-234 and
+    426-554, y 136-290 clean. The route between them redraws the app icon's glyph:
+    two curves and a straight green line leaving one node and meeting at the green end.
+    Text uses Geist; the script makes it available to rsvg-convert.
+  -->
+  <defs>
+    <radialGradient id="glow" cx="330" cy="206" r="300" gradientTransform="matrix(1 0 0 0.62 0 78.3)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#54B879" stop-opacity="0.15"/>
+      <stop offset="0.55" stop-color="#54B879" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#54B879" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8FAF7"/>
+      <stop offset="1" stop-color="#F1F4F0"/>
+    </linearGradient>
+    <linearGradient id="go" x1="262" y1="0" x2="390" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3E9E63" stop-opacity="0.2"/>
+      <stop offset="0.6" stop-color="#3E9E63" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#3E9E63"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7"/>
+      <feColorMatrix values="0 0 0 0 0.075  0 0 0 0 0.086  0 0 0 0 0.075  0 0 0 4 -1.8"/>
+    </filter>
+    <filter id="lift" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#131613" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="660" height="408" fill="url(#field)"/>
+  <rect width="660" height="408" fill="url(#glow)"/>
+  <!-- Grain dithers the glow so it does not band in 8-bit. -->
+  <rect width="660" height="408" filter="url(#grain)" opacity="0.035"/>
+
+  <g font-family="Geist" text-anchor="middle">
+    <text x="330" y="66" font-size="20" font-weight="600" letter-spacing="-0.3" fill="#131613">Drag Model Router to Applications</text>
+    <text x="330" y="90" font-size="13" font-weight="400" fill="#687068">Then open it from Applications or Spotlight.</text>
+  </g>
+
+  <!-- Destination tile behind the Applications slot. -->
+  <rect x="414" y="122" width="152" height="176" rx="26" fill="#FFFFFF" fill-opacity="0.6" stroke="#131613" stroke-opacity="0.07" filter="url(#lift)"/>
+
+  <!-- Route: the icon glyph, stretched between the two slots. -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M262 200C280 200 287 158 315 158C347 158 362 200 390 200" stroke="#B9C1B8" stroke-width="2.25"/>
+    <path d="M262 200C290 200 308 242 337 242C365 242 372 200 390 200" stroke="#8D968D" stroke-width="2.25"/>
+    <path d="M262 200H390" stroke="url(#go)" stroke-width="3"/>
+  </g>
+  <circle cx="262" cy="200" r="6.5" fill="#FFFFFF" stroke="#131613" stroke-width="2"/>
+  <circle cx="390" cy="200" r="11" fill="#54B879" fill-opacity="0.16"/>
+  <circle cx="390" cy="200" r="7" fill="#3E9E63"/>
+</svg>

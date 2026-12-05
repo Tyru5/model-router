@@ -7,11 +7,14 @@ interface QuitModalProps {
   onLeaveRunning: () => void;
   onStopAll: () => void;
   onCancel: () => void;
+  /** Restarting into an installed update rather than quitting. */
+  restart?: boolean;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function QuitModal({ status, onLeaveRunning, onStopAll, onCancel }: QuitModalProps) {
+export function QuitModal({ status, onLeaveRunning, onStopAll, onCancel, restart }: QuitModalProps) {
+  const verb = restart ? "restart" : "quit";
   // Shutdown takes a few seconds; a second click must not exit halfway.
   const [quitting, setQuitting] = useState(false);
   const quit = (action: () => void) => () => {
@@ -20,7 +23,7 @@ export function QuitModal({ status, onLeaveRunning, onStopAll, onCancel }: QuitM
   };
   return (
     <Dialog
-      title="Quit Model Router?"
+      title={restart ? "Restart to update?" : "Quit Model Router?"}
       onClose={onCancel}
       dismissable={!quitting}
       footer={
@@ -30,11 +33,11 @@ export function QuitModal({ status, onLeaveRunning, onStopAll, onCancel }: QuitM
           </button>
           {status.live_terminals > 0 && (
             <button type="button" className="mr-btn is-teal" onClick={quit(onLeaveRunning)} disabled={quitting}>
-              Quit, keep terminals running
+              {restart ? "Restart" : "Quit"}, keep terminals running
             </button>
           )}
           <button type="button" className="mr-btn is-danger" onClick={quit(onStopAll)} disabled={quitting}>
-            Stop everything and quit
+            Stop everything and {verb}
           </button>
         </>
       }

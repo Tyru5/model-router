@@ -43,6 +43,8 @@ pub struct ProjectInfo {
     pub name: String,
     pub repo: Option<RepoInfoDto>,
     pub trusted: bool,
+    /// The project's config has parts that apply only once trusted.
+    pub needs_trust: bool,
     pub trust_review: Option<TrustReviewDto>,
     pub config_source: Option<String>,
     pub save_path: String,

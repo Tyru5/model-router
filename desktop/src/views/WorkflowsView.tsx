@@ -1,19 +1,39 @@
-import { useEffect, useRef, useState } from "react";
-import { Save } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Save, Split } from "lucide-react";
 import type { StageConfig, WorkflowConfig } from "../api/types";
+import { AgentPicker } from "../components/AgentPicker";
+import { Picker, type PickerOption } from "../components/Picker";
 import { StageChannel } from "../components/StageChannel";
 import { stageCell } from "../runStatus";
 import { useAppStore } from "../store/useAppStore";
 
-const SANDBOX: [string, string][] = [
-  ["by-role", "By role: read-only for research, planning, review, and summary"],
-  ["off", "Off: the harness's own permissions apply"],
-  ["read-only", "Read-only: no file writes"],
-  ["workspace-write", "Workspace write: writes only inside the project"],
-];
+const SANDBOX: PickerOption[] = [
+  { value: "by-role", label: "By role", description: "Read-only for research, planning, review, and summary" },
+  { value: "off", label: "Off", description: "The harness's own permissions apply" },
+  { value: "read-only", label: "Read-only", description: "No file writes" },
+  { value: "workspace-write", label: "Workspace write", description: "Writes only inside the project" },
+].map((o) => ({ ...o, sub: o.value }));
+
+const MODES: PickerOption[] = [
+  { value: "unattended", label: "On its own", description: "Runs unattended and hands off when done" },
+  { value: "interactive", label: "With you, in a terminal", description: "Opens an interactive terminal you work in" },
+].map((o) => ({ ...o, sub: o.value }));
+
+/** Label and description on the left, the control on the right. */
+function SettingRow({ label, description, children }: { label: string; description: string; children: ReactNode }) {
+  return (
+    <div className="mr-row">
+      <div className="mr-row-text">
+        <span className="mr-row-label">{label}</span>
+        <span className="mr-row-desc">{description}</span>
+      </div>
+      <div className="mr-row-control">{children}</div>
+    </div>
+  );
+}
 
 export function WorkflowsView() {
-  const { activeProject, selectedWorkflowName, setSelectedWorkflow, saveWorkflow, catalogs, busy, notify } = useAppStore();
+  const { activeProject, selectedWorkflowName, setSelectedWorkflow, saveWorkflow, busy, notify } = useAppStore();
   const workflows = activeProject?.settings.workflows ?? [];
   const current = workflows.find((w) => w.name === selectedWorkflowName) ?? workflows[0] ?? null;
 
@@ -64,7 +84,6 @@ export function WorkflowsView() {
     setDirty(true);
   };
   const enabled = stage?.enabled !== false;
-  const models = catalogs[stage?.harness ?? ""]?.models ?? [];
 
   return (
     <div className="mr-form" style={{ maxWidth: "none" }}>
@@ -130,65 +149,41 @@ export function WorkflowsView() {
               />
             </label>
           </div>
-          <div className="mr-inspector">
-            <label className="mr-field">
-              <span className="mr-field-label">Harness</span>
-              <input
-                className="mr-input is-mono"
-                value={stage.harness}
-                onChange={(e) => update({ harness: e.target.value })}
-              />
-            </label>
-            <label className="mr-field">
-              <span className="mr-field-label">Model</span>
-              <input
-                className="mr-input is-mono"
-                value={stage.model}
-                list={models.length ? "mr-model-options" : undefined}
-                onChange={(e) => update({ model: e.target.value })}
-              />
-              {models.length > 0 && (
-                <datalist id="mr-model-options">
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </datalist>
-              )}
-            </label>
-            <label className="mr-field">
-              <span className="mr-field-label">How it runs</span>
-              <select
-                className="mr-select"
-                value={stage.mode ?? "unattended"}
-                onChange={(e) => update({ mode: e.target.value })}
-              >
-                <option value="unattended">On its own</option>
-                <option value="interactive">With you, in a terminal</option>
-              </select>
-            </label>
-            <label className="mr-field">
-              <span className="mr-field-label">Sandbox</span>
-              <select
-                className="mr-select"
+          <div className="mr-rows">
+            <SettingRow label="Harness and model" description="Which agent runs this stage, and which of its models.">
+              <AgentPicker stage={stage} onChange={update} />
+            </SettingRow>
+            <SettingRow label="How it runs" description="Whether the stage runs alone or in a terminal with you.">
+              <Picker label="How it runs" value={stage.mode ?? "unattended"} options={MODES} onChange={(mode) => update({ mode })} />
+            </SettingRow>
+            <SettingRow label="Sandbox" description="What the harness may write while this stage runs.">
+              <Picker
+                label="Sandbox"
                 value={stage.sandbox ?? ""}
-                onChange={(e) => update({ sandbox: e.target.value || undefined })}
-              >
-                <option value="">Workflow default ({draft.sandbox_default ?? "off"})</option>
-                {SANDBOX.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="mr-field is-wide">
-              <span className="mr-field-label">
-                Instructions
-                <span className="mr-field-hint" style={{ fontWeight: 400 }}>
-                  Added to the prompt for this stage
-                </span>
+                options={[
+                  {
+                    value: "",
+                    label: `Workflow default (${draft.sandbox_default ?? "off"})`,
+                    description: "Uses the workflow's sandbox setting",
+                  },
+                  ...SANDBOX,
+                ]}
+                onChange={(sandbox) => update({ sandbox: sandbox || undefined })}
+              />
+            </SettingRow>
+            {stage.fan_out && (
+              <div className="mr-row is-note">
+                <Split size={15} aria-hidden />
+                <p>
+                  {stage.fan_out.candidates.length} candidates run this stage and the best result continues. Edit them in{" "}
+                  <code>.model-router.toml</code>.
+                </p>
+              </div>
+            )}
+            <label className="mr-row is-wide">
+              <span className="mr-row-text">
+                <span className="mr-row-label">Instructions</span>
+                <span className="mr-row-desc">Added to the prompt for this stage.</span>
               </span>
               <textarea
                 className="mr-textarea"

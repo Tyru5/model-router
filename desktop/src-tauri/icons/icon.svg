@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!--
+    Model Router app icon, Daydream palette. Source of every bundle icon:
+    regenerate with desktop/scripts/icons.sh. The tile sits on Apple's macOS
+    icon grid (824 px tile, 100 px margin on a 1024 px canvas) with its shadow.
+  -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232823"/>
+      <stop offset="1" stop-color="#111411"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#54B879" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#54B879" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E1E7E0" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#E1E7E0" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#E1E7E0" stop-opacity="0.08"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#000" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <ellipse cx="512" cy="512" rx="330" ry="250" fill="url(#glow)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="183.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+  <g fill="none" stroke-width="59" stroke-linecap="round">
+    <path d="M280 512C345 512 370 325 473 325C589 325 641 512 744 512" stroke="#9CA49C"/>
+    <path d="M280 512C383 512 448 699 551 699C654 699 680 512 744 512" stroke="#E1E7E0"/>
+    <path d="M280 512H744" stroke="#54B879"/>
+  </g>
+  <circle cx="280" cy="512" r="72" fill="#F6FFF5"/>
+  <circle cx="744" cy="512" r="72" fill="#54B879"/>
+</svg>

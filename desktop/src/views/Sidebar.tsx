@@ -1,11 +1,86 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Cpu, FolderOpen, Plus, RefreshCw, ShieldAlert, Waypoints } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  ChevronDown,
+  Cpu,
+  FolderOpen,
+  PanelLeftClose,
+  Plus,
+  RefreshCw,
+  Settings,
+  ShieldAlert,
+  Waypoints,
+} from "lucide-react";
 import { transport } from "../api/transport";
 import { Mark } from "../components/Mark";
 import { prefetchRun, RunHoverCard } from "../components/RunHoverCard";
 import type { RunListItem } from "../api/types";
 import { relativeTime, runGroup, runRowStatus, type RunGroup } from "../runStatus";
-import { useAppStore } from "../store/useAppStore";
+import { SIDEBAR_WIDTH, useAppStore } from "../store/useAppStore";
+
+const MAC = navigator.platform.startsWith("Mac");
+
+/**
+ * The sidebar's right edge: drag to resize, double-click to reset. The width
+ * follows the pointer through a CSS variable and is saved on release;
+ * dragging well past the minimum hides the sidebar.
+ */
+function ResizeHandle() {
+  const { sidebarWidth, setSidebarWidth, toggleSidebar } = useAppStore();
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const root = handle.closest<HTMLElement>(".mr");
+    if (!root) return;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    let width = sidebarWidth;
+    root.classList.add("is-resizing");
+    const move = (ev: PointerEvent) => {
+      width = sidebarWidth + ev.clientX - startX;
+      const shown = Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width));
+      root.style.setProperty("--side-w", `${shown}px`);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      root.classList.remove("is-resizing");
+      if (width < SIDEBAR_WIDTH.min * 0.6) {
+        root.style.setProperty("--side-w", `${sidebarWidth}px`);
+        toggleSidebar();
+      } else {
+        setSidebarWidth(width);
+      }
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const step = e.shiftKey ? 48 : 16;
+    if (e.key === "ArrowLeft") setSidebarWidth(sidebarWidth - step);
+    else if (e.key === "ArrowRight") setSidebarWidth(sidebarWidth + step);
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <div
+      className="mr-side-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      aria-valuemin={SIDEBAR_WIDTH.min}
+      aria-valuemax={SIDEBAR_WIDTH.max}
+      aria-valuenow={sidebarWidth}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset"
+      onPointerDown={onPointerDown}
+      onDoubleClick={() => setSidebarWidth(SIDEBAR_WIDTH.default)}
+      onKeyDown={onKeyDown}
+    />
+  );
+}
 
 const GROUPS: [RunGroup, string][] = [
   ["needs", "Needs you"],
@@ -96,6 +171,9 @@ export function Sidebar() {
     selectRun,
     openTrustModal,
     refreshShellEnv,
+    openSettings,
+    toggleSidebar,
+    sidebarOpen,
   } = useAppStore();
 
   // ⌘N on macOS, Ctrl+N elsewhere, starts a new run from anywhere. Ctrl+N on
@@ -162,11 +240,20 @@ export function Sidebar() {
   const needsTrust = activeProject && !activeProject.project.trusted && activeProject.project.trust_review;
 
   return (
-    <aside className="mr-side" ref={asideRef}>
+    <aside className="mr-side" ref={asideRef} aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
       <div className="mr-titlebar-drag" data-tauri-drag-region />
       <div className="mr-brand" data-tauri-drag-region="deep">
         <Mark size={24} />
         <span>Model Router</span>
+        <button
+          type="button"
+          className="mr-icon-btn mr-side-toggle"
+          onClick={toggleSidebar}
+          aria-label="Hide sidebar"
+          title={`Hide sidebar (${MAC ? "⌘B" : "Ctrl+B"})`}
+        >
+          <PanelLeftClose size={16} />
+        </button>
       </div>
 
       <ProjectSwitcher />
@@ -186,7 +273,7 @@ export function Sidebar() {
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
           <Plus size={15} /> New run
         </span>
-        <kbd>{navigator.platform.startsWith("Mac") ? "⌘N" : "Ctrl N"}</kbd>
+        <kbd>{MAC ? "⌘N" : "Ctrl N"}</kbd>
       </button>
 
       <div className="mr-runs" onScroll={() => hideCard(true)}>
@@ -236,6 +323,10 @@ export function Sidebar() {
         <button type="button" className={view === "harnesses" ? "is-on" : ""} onClick={() => setView("harnesses")}>
           <Cpu size={16} /> Harnesses
         </button>
+        <button type="button" onClick={() => openSettings()}>
+          <Settings size={16} /> Settings
+          <kbd className="mr-side-kbd">{MAC ? "⌘," : "Ctrl ,"}</kbd>
+        </button>
         <button
           type="button"
           onClick={() => void refreshShellEnv()}
@@ -253,6 +344,7 @@ export function Sidebar() {
           </span>
         </button>
       </nav>
+      <ResizeHandle />
       {card && cardItem && activeProject && (
         <RunHoverCard
           project={activeProject.project.path}

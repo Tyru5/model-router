@@ -16,19 +16,8 @@ interface DialogProps {
   dismissable?: boolean;
 }
 
-export function Dialog({
-  title,
-  subtitle,
-  onClose,
-  footer,
-  children,
-  variant = "default",
-  flush,
-  dismissable = true,
-}: DialogProps) {
-  const close = () => {
-    if (dismissable) onClose();
-  };
+/** Joins the dialog stack: Escape calls `onClose` only while this layer is on top. */
+export function useDialogLayer(onClose: () => void, dismissable = true) {
   const id = useRef({}).current;
   useEffect(() => {
     openDialogs.push(id);
@@ -43,6 +32,22 @@ export function Dialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, dismissable, id]);
+}
+
+export function Dialog({
+  title,
+  subtitle,
+  onClose,
+  footer,
+  children,
+  variant = "default",
+  flush,
+  dismissable = true,
+}: DialogProps) {
+  const close = () => {
+    if (dismissable) onClose();
+  };
+  useDialogLayer(onClose, dismissable);
 
   return (
     <div

@@ -19,11 +19,35 @@ import type {
   StageHandoffDto,
   StatsDto,
   TrustReviewDto,
+  UpdateStatus,
   WorkflowConfig,
 } from "../api/types";
 
 export type MainView = "new" | "runs" | "workflows" | "harnesses";
 export type RunTab = "feed" | "terminal" | "changes" | "handoffs";
+export type SettingsSection = "general" | "project" | "environment" | "shortcuts" | "about";
+
+export const SIDEBAR_WIDTH = { default: 264, min: 220, max: 480 };
+const SIDEBAR_KEY = "mr.sidebar";
+
+function loadSidebar(): { open: boolean; width: number } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? "{}") as { open?: unknown; width?: unknown };
+    const width = typeof saved.width === "number" ? saved.width : SIDEBAR_WIDTH.default;
+    return {
+      open: saved.open !== false,
+      width: Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)),
+    };
+  } catch {
+    return { open: true, width: SIDEBAR_WIDTH.default };
+  }
+}
+
+function saveSidebar(open: boolean, width: number) {
+  try {
+    localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ open, width }));
+  } catch {}
+}
 
 interface AppStore {
   view: MainView;
@@ -45,10 +69,19 @@ interface AppStore {
   shipModal: ShipPlanDto | null;
   applyModal: ApplyPlanDto | null;
   quitModal: QuitStatusDto | null;
+  /** What the quit dialog ends in: quitting, or restarting into an update. */
+  quitIntent: "quit" | "restart";
+
+  settings: SettingsSection | null;
+  sidebarOpen: boolean;
+  sidebarWidth: number;
+  update: UpdateStatus | null;
 
   doctor: DoctorBundleDto | null;
   loadingHarnesses: boolean;
   catalogs: Record<string, CatalogDto>;
+  /** Harnesses whose model list is being read, or why it failed. */
+  catalogState: Record<string, "loading" | { error: string }>;
   stats: StatsDto | null;
   schedules: ScheduleDto[];
   shellEnv: ShellEnvStatus | null;
@@ -58,6 +91,15 @@ interface AppStore {
   toast: { kind: "info" | "error" | "success"; text: string } | null;
 
   setView: (view: MainView) => void;
+  openSettings: (section?: SettingsSection) => void;
+  closeSettings: () => void;
+  toggleSidebar: () => void;
+  setSidebarWidth: (width: number) => void;
+  receiveUpdate: (status: UpdateStatus) => void;
+  checkForUpdates: () => Promise<void>;
+  restartToUpdate: () => Promise<void>;
+  ensureDoctor: () => Promise<void>;
+  ensureCatalog: (harness: string) => Promise<void>;
   setRunTab: (tab: RunTab) => void;
   setSelectedWorkflow: (name: string) => void;
   setTaskDraft: (text: string) => void;
@@ -113,6 +155,13 @@ interface AppStore {
 let openTicket = 0;
 /** Bumped by each `loadHarnessesData`, for the same reason. */
 let harnessesTicket = 0;
+// Model lists and harness reports depend on the project and its trust. Each
+// reset bumps the epoch so a read started before it can't write back.
+let catalogEpoch = 0;
+function freshCatalogs() {
+  catalogEpoch += 1;
+  return { doctor: null, catalogs: {}, catalogState: {} };
+}
 
 /** Whether `project` is still the open project. */
 function isProject(get: () => AppStore, project: string): boolean {
@@ -165,10 +214,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
   shipModal: null,
   applyModal: null,
   quitModal: null,
+  quitIntent: "quit",
+
+  settings: null,
+  sidebarOpen: loadSidebar().open,
+  sidebarWidth: loadSidebar().width,
+  update: null,
 
   doctor: null,
   loadingHarnesses: false,
   catalogs: {},
+  catalogState: {},
   stats: null,
   schedules: [],
   shellEnv: null,
@@ -185,6 +241,87 @@ export const useAppStore = create<AppStore>((set, get) => ({
       void get().refreshRuns();
     }
   },
+  openSettings: (section) => set((s) => ({ settings: section ?? s.settings ?? "general" })),
+  closeSettings: () => set({ settings: null }),
+  toggleSidebar: () =>
+    set((s) => {
+      saveSidebar(!s.sidebarOpen, s.sidebarWidth);
+      return { sidebarOpen: !s.sidebarOpen };
+    }),
+  setSidebarWidth: (width) => {
+    const w = Math.round(Math.min(SIDEBAR_WIDTH.max, Math.max(SIDEBAR_WIDTH.min, width)));
+    saveSidebar(true, w);
+    set({ sidebarWidth: w, sidebarOpen: true });
+  },
+
+  receiveUpdate(next) {
+    const prev = get().update;
+    set({ update: next });
+    const v = next.current_version;
+    if (next.phase === "up_to_date" && next.manual) {
+      get().notify("success", `Model Router ${v} is the latest version.`);
+    } else if (next.phase === "error" && (next.manual || next.version)) {
+      // An automatic check that can't reach the feed stays quiet (Settings
+      // shows it); a release that was found but failed to install is news.
+      get().notify("error", next.message);
+    } else if (next.phase === "ready" && prev?.phase !== "ready") {
+      get().notify("info", `Model Router ${next.version} is installed. Restart to start using it.`);
+    }
+  },
+
+  async checkForUpdates() {
+    try {
+      await transport.checkForUpdates();
+    } catch (err) {
+      get().notify("error", err instanceof Error ? err.message : String(err));
+    }
+  },
+
+  async restartToUpdate() {
+    const status = await transport.quitStatus().catch(() => ({
+      active_runs: 0,
+      live_terminals: 0,
+      attention_count: 0,
+    }));
+    if (status.active_runs > 0 || status.live_terminals > 0) {
+      set({ quitModal: status, quitIntent: "restart" });
+      return;
+    }
+    try {
+      await transport.restartToUpdate(true);
+    } catch (err) {
+      get().notify("error", err instanceof Error ? err.message : String(err));
+    }
+  },
+
+  async ensureDoctor() {
+    const project = get().activeProject?.project.path;
+    if (!project || get().doctor) return;
+    const epoch = catalogEpoch;
+    const doctor = await transport.doctor(project).catch(() => null);
+    if (doctor && epoch === catalogEpoch && isProject(get, project) && !get().doctor) set({ doctor });
+  },
+
+  async ensureCatalog(harness) {
+    const project = get().activeProject?.project.path;
+    if (!project || !harness || get().catalogs[harness] || get().catalogState[harness] === "loading") return;
+    set((s) => ({ catalogState: { ...s.catalogState, [harness]: "loading" } }));
+    const epoch = catalogEpoch;
+    const current = () => epoch === catalogEpoch && isProject(get, project);
+    try {
+      const cat = await transport.refreshCatalog(project, harness);
+      if (!current()) return;
+      set((s) => {
+        const { [harness]: _, ...rest } = s.catalogState;
+        return { catalogs: { ...s.catalogs, [harness]: cat }, catalogState: rest };
+      });
+    } catch (err) {
+      if (!current()) return;
+      const error = err instanceof Error ? err.message : String(err);
+      set((s) => ({ catalogState: { ...s.catalogState, [harness]: { error } } }));
+    }
+  },
+
   setRunTab: (runTab) => set({ runTab }),
   setSelectedWorkflow: (selectedWorkflowName) => set({ selectedWorkflowName }),
   setTaskDraft: (taskDraft) => set({ taskDraft }),
@@ -238,11 +375,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
         preview: null,
         shipModal: null,
         applyModal: null,
-        doctor: null,
         loadingHarnesses: false,
         stats: null,
         schedules: [],
-        catalogs: {},
+        ...freshCatalogs(),
         busy: null,
       });
       await transport.adoptDetached(opened.project.path, 100, 30).catch(() => []);
@@ -421,7 +557,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       // Bound to the config shown in the dialog; refused if it changed since.
       const updated = await transport.trustApprove(review.project, review.digest);
-      set(isProject(get, project) ? { activeProject: updated, trustModal: null, busy: null } : { busy: null });
+      // Model lists read before trust left out the project's providers and adapters.
+      set(
+        isProject(get, project)
+          ? { activeProject: updated, trustModal: null, busy: null, ...freshCatalogs() }
+          : { busy: null },
+      );
       get().notify("success", "Project config trusted.");
       // Schedules become approvable once the config is trusted.
       if (isProject(get, project) && get().view === "harnesses") void get().loadHarnessesData();
@@ -436,8 +577,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!project) return;
     try {
       const updated = await transport.trustRevoke(project);
-      if (isProject(get, project)) set({ activeProject: updated, trustModal: null });
+      if (isProject(get, project)) set({ activeProject: updated, trustModal: null, ...freshCatalogs() });
       get().notify("info", "Project trust revoked.");
+      if (isProject(get, project) && get().view === "harnesses") void get().loadHarnessesData();
     } catch (err) {
       get().notify("error", err instanceof Error ? err.message : String(err));
     }
@@ -677,6 +819,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const project = get().activeProject?.project.path;
     if (!project) return;
     const ticket = ++harnessesTicket;
+    const epoch = catalogEpoch;
     set({ loadingHarnesses: true });
     try {
       const [doctor, stats, schedules, shellEnv] = await Promise.all([
@@ -685,8 +828,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
         transport.listSchedules(project).catch(() => [] as ScheduleDto[]),
         transport.shellEnvStatus().catch(() => null),
       ]);
-      // A later load (after trusting the config, say) wins.
-      if (ticket !== harnessesTicket || !isProject(get, project)) return;
+      // A later load wins, and a trust change since the start discards this
+      // one (opening Harnesses again reloads).
+      if (ticket !== harnessesTicket || epoch !== catalogEpoch || !isProject(get, project)) {
+        if (ticket === harnessesTicket) set({ loadingHarnesses: false });
+        return;
+      }
       set({ doctor, stats, schedules, shellEnv, loadingHarnesses: false });
     } catch {
       if (ticket === harnessesTicket) set({ loadingHarnesses: false });
@@ -697,10 +844,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const project = get().activeProject?.project.path;
     if (!project) return;
     set({ busy: `Refreshing ${harness} catalog…` });
+    const epoch = catalogEpoch;
     try {
       const cat = await transport.refreshCatalog(project, harness);
-      if (isProject(get, project)) {
-        set((s) => ({ catalogs: { ...s.catalogs, [harness]: cat }, busy: null }));
+      if (epoch === catalogEpoch && isProject(get, project)) {
+        set((s) => {
+          const { [harness]: _, ...rest } = s.catalogState;
+          return { catalogs: { ...s.catalogs, [harness]: cat }, catalogState: rest, busy: null };
+        });
       } else {
         set({ busy: null });
       }
@@ -757,14 +908,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
       live_terminals: 0,
       attention_count: 0,
     }));
-    set({ quitModal: status });
+    set({ quitModal: status, quitIntent: "quit" });
   },
 
   closeQuitModal: () => set({ quitModal: null }),
 
   async confirmQuit(leaveInteractive) {
     try {
-      await transport.confirmShutdown(leaveInteractive);
+      if (get().quitIntent === "restart") await transport.restartToUpdate(leaveInteractive);
+      else await transport.confirmShutdown(leaveInteractive);
     } catch (err) {
       get().notify("error", err instanceof Error ? err.message : String(err));
     }

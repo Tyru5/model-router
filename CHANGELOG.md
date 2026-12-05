@@ -7,6 +7,23 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Added
+
+- Desktop: in-app updates (`tauri-plugin-updater`). Release builds (compiled with `MODEL_ROUTER_DESKTOP_UPDATES=1` by the release workflow) check the release feed 10 s after launch and every 4 hours, download and install a newer release in the background, and offer **Restart to update**; **Check for Updates…** in the app menu and Settings checks now. Releases publish a signed `latest.json` feed when `TAURI_SIGNING_PRIVATE_KEY` is set and the build is Developer ID signed; `scripts/setup-macos-signing.sh` creates the key. See `docs/desktop.md#updates`.
+- Desktop: a Settings view (`Cmd+,` on macOS, `Ctrl+,` elsewhere, or **Settings…** in the app menu) with General (sidebar, updates), Project (folder, Git, config source, trust), Shell environment, Keyboard shortcuts, and About pages.
+- Desktop: the sidebar hides and shows with `Cmd+B` (`Ctrl+B`) or **View → Toggle Sidebar**, and resizes by dragging its right edge (double-click resets); both persist.
+- Desktop: the DMG opens onto a designed install window (`desktop/src-tauri/dmg/background.svg`, rendered by `desktop/scripts/dmg-background.sh`). Release builds set `TAURI_BUNDLER_DMG_IGNORE_CI`, without which Tauri skipped the window layout on CI, and check the layout landed in the image.
+
+### Changed
+
+- Desktop: the Workflows page picks each stage's harness, model, and effort from one picker that lists installed harnesses and reads each harness's models (custom model IDs still work), and **How it runs** and **Sandbox** use the same picker style, instead of a typed harness name, a model text field, and native selects.
+- New app icon in the Daydream palette (green-black tile, green route) across the app bundle, in-app logo, site favicons, and README; `desktop/scripts/icons.sh` regenerates every size from `desktop/src-tauri/icons/icon.svg` and `site/icon.svg`.
+
+### Fixed
+
+- Desktop: on macOS, `Cmd` shortcuts pressed in a terminal (`Cmd+Q`, `Cmd+N`, `Cmd+B`, `Cmd+,`) reach the app instead of typing the bare letter into the harness.
+- Desktop: the macOS app menu has **Show All** after **Hide Others**.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

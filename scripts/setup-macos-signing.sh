@@ -201,10 +201,11 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=4
+TOTAL_STAGES=5
 
 # Secrets go to this repo whatever directory the script runs from.
 export GH_REPO="Tyru5/model-router"
+DESKTOP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../desktop" && pwd)"
 
 # file_b64 PATH prints the file as one line of base64 (macOS and Linux).
 file_b64() { base64 <"$1" | tr -d '\n'; }
@@ -224,7 +225,8 @@ banner "macOS desktop signing secrets for $GH_REPO"
 
 stage "Check GitHub access"
 say "The release workflow (.github/workflows/desktop-release.yml) signs and"
-say "notarizes the DMG with 5 repo secrets. This sets them with gh."
+say "notarizes the DMG with 5 repo secrets, and signs in-app updates with 2 more."
+say "This sets them with gh."
 if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
   warn "gh is missing or not logged in. Run 'gh auth login', then re-run this."
   exit 1
@@ -292,10 +294,105 @@ set_secret APPLE_API_KEY_ID "$APPLE_API_KEY_ID"
 set_secret APPLE_API_ISSUER "$APPLE_API_ISSUER"
 pause
 
+stage "Updater signing key"
+say "Installed apps update themselves from each release's latest.json. Tauri signs"
+say "the update with this key, and the app only installs updates that verify"
+say "against the public key built into it."
+warn "Lose the key or its password and installed apps can't update until users"
+warn "reinstall from a new DMG. Keep a copy of both in your password manager."
+UPDATER_KEY="$HOME/.tauri/model-router-updater.key"
+if ! command -v pnpm >/dev/null 2>&1; then
+  warn "pnpm is missing. Install it (https://pnpm.io/installation), then re-run this."
+  exit 1
+fi
+if ! pnpm --dir "$DESKTOP_DIR" exec tauri --version >/dev/null 2>&1; then
+  confirm "The Tauri CLI isn't installed in desktop/. Run pnpm install there?" || exit 1
+  pnpm --dir "$DESKTOP_DIR" install --frozen-lockfile
+fi
+reuse=false
+force=()
+if [[ -f "$UPDATER_KEY" && -f "$UPDATER_KEY.pub" ]]; then
+  if confirm "Found $UPDATER_KEY. Reuse it?"; then
+    reuse=true
+  else
+    warn "A new key means apps built with the old public key reject every update."
+    confirm "Replace $UPDATER_KEY with a new key?" || exit 1
+    force=(--force)
+  fi
+elif [[ -f "$UPDATER_KEY" ]]; then
+  confirm "$UPDATER_KEY has no .pub next to it. Replace it with a new key?" || exit 1
+  force=(--force)
+fi
+while :; do
+  ask_secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD "Password for the updater key (hidden):"
+  if [[ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]; then warn "the key needs a password"; continue; fi
+  if [[ "$reuse" == "true" ]]; then
+    # Signing a scratch file is the only offline check of the password.
+    probe=$(mktemp)
+    if pnpm --dir "$DESKTOP_DIR" tauri signer sign -f "$UPDATER_KEY" \
+      -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$probe" >/dev/null 2>&1; then
+      rm -f "$probe" "$probe.sig"; say "Key OK: $UPDATER_KEY"; break
+    fi
+    rm -f "$probe" "$probe.sig"
+    warn "that password doesn't open $UPDATER_KEY"
+    confirm "Try another password?" || exit 1
+    continue
+  fi
+  ask_secret UPDATER_PASSWORD_AGAIN "Same password again (hidden):"
+  if [[ "$UPDATER_PASSWORD_AGAIN" != "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]; then
+    warn "the passwords don't match"; continue
+  fi
+  (umask 077 && mkdir -p "$(dirname "$UPDATER_KEY")")
+  log=$(mktemp)
+  if ! pnpm --dir "$DESKTOP_DIR" tauri signer generate --ci -w "$UPDATER_KEY" \
+    -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ${force[@]+"${force[@]}"} >"$log" 2>&1; then
+    cat "$log"; rm -f "$log"; warn "tauri signer generate failed"; exit 1
+  fi
+  rm -f "$log"
+  say "Generated $UPDATER_KEY and $UPDATER_KEY.pub"
+  break
+done
+set_secret TAURI_SIGNING_PRIVATE_KEY "$(cat "$UPDATER_KEY")"
+set_secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD"
+# Put the public key into tauri.conf.json, but only into an empty
+# plugins.updater.pubkey: never overwrite a key apps already trust. A text
+# replace keeps the file's formatting.
+conf="$DESKTOP_DIR/src-tauri/tauri.conf.json"
+read -r -d '' set_pubkey_js <<'JS' || true
+const fs = require("fs");
+const file = process.argv[1];
+const pubkey = process.env.PUBKEY;
+const text = fs.readFileSync(file, "utf8");
+const current = JSON.parse(text).plugins?.updater?.pubkey;
+if (typeof current !== "string") { console.log("missing"); process.exit(0); }
+if (current === pubkey) { console.log("same"); process.exit(0); }
+if (current !== "") { console.log("differs"); process.exit(0); }
+const pattern = /("pubkey"\s*:\s*)""/g;
+if ((text.match(pattern) || []).length !== 1) { console.log("ambiguous"); process.exit(0); }
+const next = text.replace(pattern, (_, key) => key + JSON.stringify(pubkey));
+if (JSON.parse(next).plugins?.updater?.pubkey !== pubkey) { console.log("ambiguous"); process.exit(0); }
+fs.writeFileSync(file, next);
+console.log("set");
+JS
+result=$(PUBKEY="$(tr -d '\n' <"$UPDATER_KEY.pub")" node -e "$set_pubkey_js" "$conf") || result="failed"
+case "$result" in
+  set)  say "Wrote the public key to desktop/src-tauri/tauri.conf.json (plugins.updater.pubkey)."
+        warn "Commit that change: releases built from it check updates against this key." ;;
+  same) note "tauri.conf.json already has this public key." ;;
+  differs)
+        warn "tauri.conf.json has a different updater public key; left it alone."
+        warn "Apps built with it reject updates signed by this key. Replace it by hand if intended." ;;
+  *)    warn "Couldn't write plugins.updater.pubkey in tauri.conf.json ($result)."
+        note "Paste this public key there by hand and commit it:"
+        note "  $(cat "$UPDATER_KEY.pub")" ;;
+esac
+pause
+
 stage "Check"
 note "Secrets now on $GH_REPO:"
 gh secret list | sed 's/^/    /' || true
-say "The next v* release signs and notarizes the DMG. To re-sign an existing"
+say "The next v* release signs and notarizes the DMG and publishes the update"
+say "feed (latest.json). To re-sign an existing"
 say "release: gh workflow run desktop-release.yml -R $GH_REPO -f version=X.Y.Z"
 pause
 

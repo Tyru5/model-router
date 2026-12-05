@@ -1271,6 +1271,10 @@ export class GhosttyTerminalSurface {
       }
       return;
     }
+    // Mac terminals keep Command for the app: the encoder would drop the
+    // modifier and type the bare key, so ⌘B, ⌘, and ⌘Q reached the harness
+    // as "b,q". Leave them unhandled for the page and the native menu.
+    if (mac && event.metaKey) return;
     this.clearPrimedCopy();
     const data = this.core.encodeKey(event);
     if (data.length === 0) return;

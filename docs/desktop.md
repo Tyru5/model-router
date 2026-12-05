@@ -64,10 +64,26 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   from its first attempt. Below the lanes, the selected attempt's inspector:
   Terminal, Output (that attempt's section, or all of it), Changes (that
   stage's latest attempt, or the whole run's), and Handoff.
-- **Workflows**: per-stage harness, model (catalog suggestions after
-  **List models** on Harnesses), mode, sandbox, instructions, and on/off,
-  saved with **Save workflow**.
+- **Workflows**: per stage, one picker for harness, model, and effort (a
+  harness rail with each harness's installed version, that harness's models
+  read with the same catalog as **List models**, searchable, with
+  `Use "<id>"` for a custom model ID, and the model's effort levels), plus
+  **How it runs**, **Sandbox**, instructions, and on/off, saved with **Save
+  workflow**. Picking a model on another harness clears the stage's effort and
+  `harness_settings`, as the TUI does.
 - **Harnesses**: `doctor` results, routing stats, and schedule approval.
+- **Settings** (`Cmd+,` / `Ctrl+,`, **Settings…** in the app menu, or the
+  sidebar): General (show sidebar, width, updates), Project (folder, Git
+  state, where workflows come from and are saved, trust review and revoke),
+  Shell environment (login shell, `PATH` entries, check again), Keyboard
+  shortcuts, and About. `Esc` closes it.
+
+The sidebar hides with `Cmd+B` (`Ctrl+B` elsewhere; also **View → Toggle
+Sidebar** on macOS) and resizes by dragging its right edge, 220–480 px
+(double-click resets to 264 px, dragging far past the minimum hides it).
+Both persist in the webview's `localStorage` (`mr.sidebar`). Inside a
+terminal `Ctrl` keys go to the harness; on macOS `Cmd` shortcuts (`Cmd+B`,
+`Cmd+,`, `Cmd+N`, `Cmd+Q`) still reach the app, as in other Mac terminals.
 
 On launch the app opens the first run that needs you, if any. Colours are the
 Daydream dark palette (`desktop/src/styles/index.css`), with one clip colour
@@ -122,6 +138,32 @@ sudo apt-get install -y libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev \
   libsoup-3.0-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
+## Updates
+
+Installed release builds update themselves with `tauri-plugin-updater`,
+reading `plugins.updater.endpoints` in `desktop/src-tauri/tauri.conf.json`
+(`https://github.com/Tyru5/model-router/releases/latest/download/latest.json`)
+and verifying each download against `plugins.updater.pubkey`.
+
+- Checks 10 s after launch, then every 4 hours; **Check for Updates…** (app
+  menu) and **Check for updates** (Settings → General) check now.
+- A newer release downloads and installs in the background (Settings shows
+  progress). The app then offers **Restart to update**; restarting stops runs
+  as quitting does (asking first while runs or terminals are live). Without a
+  restart the new version starts next launch.
+- Only a manual check reports "up to date" or a failed check as a toast;
+  automatic checks that can't read the feed log to stderr, show the error in
+  Settings, and retry on the next cycle. A release that is found but fails to
+  download, verify (a bad signature), or install shows an error toast either
+  way, and nothing is installed.
+- Only builds compiled with `MODEL_ROUTER_DESKTOP_UPDATES=1` check; the
+  release workflow sets it when it has the signing key and the build is
+  Developer ID signed. Debug builds, CI
+  artifacts, local `pnpm tauri build`s, and builds with an empty `pubkey`
+  don't check and say why in Settings. To test the updater locally, build
+  with `MODEL_ROUTER_DESKTOP_UPDATES=1` and a `--config` that points
+  `plugins.updater` at a local feed.
+
 ## Releases
 
 Each `vX.Y.Z` GitHub release carries
@@ -160,13 +202,47 @@ Signing uses the same secret names as Agendex. With none set, the app is
 ad-hoc signed and the notes say how to open it. A partial set fails the run.
 `scripts/setup-macos-signing.sh` walks through setting them (with `gh`) from
 the `.p12` and `.p8` files, and checks the certificate's password on macOS.
+It also generates the updater key (below) at
+`~/.tauri/model-router-updater.key` with `tauri signer generate`, or reuses
+that file after checking its password, sets both updater secrets, and writes
+the `.pub` contents into an empty `plugins.updater.pubkey` in
+`desktop/src-tauri/tauri.conf.json` for you to commit.
 
 | Secret | Value |
 | --- | --- |
 | `CSC_LINK`, `CSC_KEY_PASSWORD` | base64 Developer ID Application `.p12` and its password |
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | base64 App Store Connect `.p8`, its key ID, issuer ID (notarization) |
 | or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | Apple ID notarization instead of the API key |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | updater key file contents (as `tauri signer generate` writes it) and its password |
+
+The app updates itself (`tauri-plugin-updater`) from
+`https://github.com/Tyru5/model-router/releases/latest/download/latest.json`
+(`plugins.updater.endpoints`) and installs only updates whose signature
+verifies against `plugins.updater.pubkey`; with an empty pubkey it doesn't
+check and says why in Settings. With `TAURI_SIGNING_PRIVATE_KEY` set and a
+Developer ID signed build, the workflow builds with
+`bundle.createUpdaterArtifacts` and `MODEL_ROUTER_DESKTOP_UPDATES=1` and adds
+`model-router-desktop-X.Y.Z-macos-universal.app.tar.gz`, its `.sig` and
+`.sha256`, and `latest.json` (Tauri's static feed: `version`, `notes`,
+`pub_date`, and `darwin-aarch64`/`darwin-x86_64` entries that both point at
+the universal archive). `latest.json` is uploaded after the archive and
+signature, so the feed never names a missing file. The CLI release is
+already the latest release while this workflow runs, so until it uploads
+`latest.json` (or if it fails) the feed URL returns 404 and installed apps
+find no update; manual checks report the error. GitHub's
+`/releases/latest/` alias skips prereleases, so `vX.Y.Z-rc.N` feeds never
+reach installed apps. With no key the run warns and ships no updater assets,
+and an ad-hoc signed run (no Apple signing secrets) ships none either, so
+installed Developer ID apps never update to an ad-hoc build;
+a key with an empty pubkey at the tag fails the run; a pubkey with no key
+warns that installed apps won't see the release; a tag whose
+`tauri.conf.json` has no `plugins.updater` warns and ships none. Losing the
+key or its password means installed apps can't update until users reinstall
+from a DMG built with a new public key.
 
 Tauri signs, notarizes, and staples the `.app`; the workflow then notarizes
 and staples the DMG and checks both slices with `lipo` and the signature with
-`codesign`/`spctl`. Windows is not built: the engine is Unix-only.
+`codesign`/`spctl`. Builds set `TAURI_BUNDLER_DMG_IGNORE_CI=true` (with
+`CI=true` Tauri skips the Finder DMG layout), and the release job mounts the
+DMG to check it has `.DS_Store` and `.background/`. Windows is not built: the
+engine is Unix-only.

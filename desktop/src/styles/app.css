@@ -1,6 +1,9 @@
 /* Components. Tokens live in index.css. */
 
-.mr { display: grid; grid-template-columns: 288px 1fr; height: 100vh; }
+.mr { position: relative; display: grid; grid-template-columns: var(--side-w, 264px) minmax(0, 1fr); height: 100vh; transition: grid-template-columns 0.18s ease-out; }
+.mr.is-resizing { transition: none; cursor: col-resize; user-select: none; }
+.mr.is-side-hidden { grid-template-columns: 0 minmax(0, 1fr); }
+.mr.is-side-hidden .mr-side { visibility: hidden; overflow: hidden; padding-inline: 0; border-right-width: 0; }
 .mr-faint { color: var(--faint); font-weight: 400; }
 .mr-slate { color: var(--slate); }
 .mr-mono { font-family: var(--mono); font-size: 12px; }
@@ -38,6 +41,7 @@
 
 /* ── sidebar ─────────────────────────────────────────── */
 .mr-side {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -46,7 +50,17 @@
   background: var(--side);
   border-right: 1px solid var(--rule);
 }
-.mr-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.mr-brand { display: flex; align-items: center; gap: 10px; padding: 0 0 0 6px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+.mr-side-toggle { margin-left: auto; }
+/* The sidebar's right edge: a wide invisible grip with a hairline on hover. */
+.mr-side-resize { position: absolute; z-index: 5; top: 0; right: -4px; bottom: 0; width: 9px; cursor: col-resize; touch-action: none; }
+.mr-side-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 1px; background: transparent; transition: background 0.12s; }
+.mr-side-resize:hover::after, .mr-side-resize:focus-visible::after, .mr.is-resizing .mr-side-resize::after { width: 2px; left: 3.5px; background: var(--slate); }
+.mr-side-resize:focus-visible { outline: none; }
+.mr-side-reopen { position: absolute; z-index: 20; top: 14px; left: 14px; border: 1px solid var(--rule); background: var(--surface); }
+.is-mac-overlay .mr-side-reopen { top: 8px; left: 84px; }
+.mr.is-side-hidden .mr-main { padding-top: 52px; }
+.mr-side-kbd { margin-left: auto; padding: 0 5px; border-radius: 4px; background: var(--surface); color: var(--faint); font-size: 11px; }
 /* Clear the overlaid traffic lights; the inset drags the window. */
 .is-mac-overlay .mr-side { position: relative; padding-top: 40px; }
 .mr-titlebar-drag { display: none; }
@@ -426,7 +440,6 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 @keyframes mr-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1100px) {
-  .mr { grid-template-columns: 240px 1fr; }
   .mr-main { padding: 20px; }
   .mr-banner { flex-direction: column; align-items: flex-start; }
   .mr-banner-actions { justify-content: flex-start; }
@@ -459,7 +472,6 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 .mr-swatch { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 2px; }
 
 /* sidebar: words, not pictures */
-.mr { grid-template-columns: 264px 1fr; }
 .mr-side { gap: 10px; padding: 16px 10px 10px; }
 .mr-brand { font-size: 14px; }
 .mr-project { padding: 7px 9px; border-radius: 7px; }

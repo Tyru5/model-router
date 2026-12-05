@@ -256,6 +256,8 @@ impl DesktopService {
             name,
             repo: storage::repo_info(path).map(RepoInfoDto::from),
             trusted: trust_review.is_none(),
+            needs_trust: loaded.origin == config::Origin::Project
+                && !trust::dangerous(&loaded.settings).is_empty(),
             trust_review,
             config_source: loaded.source.as_ref().map(|p| p.display().to_string()),
             save_path: loaded.save_path.display().to_string(),
@@ -1434,7 +1436,7 @@ model = "mock-1"
         assert!(!svc.open_project(&project).unwrap().project.trusted);
 
         let approved = svc.trust_approve(&project, &review.digest).unwrap();
-        assert!(approved.project.trusted);
+        assert!(approved.project.trusted && approved.project.needs_trust);
         assert!(approved.project.trust_review.is_none());
 
         let revoked = svc.trust_revoke(&dir.path().display().to_string()).unwrap();

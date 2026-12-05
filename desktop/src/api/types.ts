@@ -21,6 +21,8 @@ export interface ProjectInfo {
   name: string;
   repo?: RepoInfoDto | null;
   trusted: boolean;
+  /** The project's config has parts that apply only once trusted. */
+  needs_trust: boolean;
   trust_review?: TrustReviewDto | null;
   config_source?: string | null;
   save_path: string;
@@ -362,3 +364,19 @@ export type TerminalFrame =
   | { type: "data"; seq: number; data_b64: string }
   | { type: "exit"; run_id: string }
   | { type: "error"; message: string };
+
+/** `updater::UpdateStatus` (src-tauri/src/updater.rs). */
+export type UpdatePhase =
+  | { phase: "unsupported"; reason: string }
+  | { phase: "idle" }
+  | { phase: "checking"; manual: boolean }
+  | { phase: "up_to_date"; manual: boolean }
+  | { phase: "downloading"; version: string; percent: number | null }
+  | { phase: "ready"; version: string }
+  /** `version`: the release that failed to download, verify, or install; null when the feed couldn't be read. */
+  | { phase: "error"; manual: boolean; version: string | null; message: string };
+
+export type UpdateStatus = UpdatePhase & { current_version: string };
+
+/** Native menu items the frontend handles (src-tauri `with_app_menu`). */
+export type MenuAction = "settings" | "toggle-sidebar" | "updates";

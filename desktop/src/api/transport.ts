@@ -24,6 +24,8 @@ import type {
   StatsDto,
   TerminalFrame,
   TrustReviewDto,
+  UpdateStatus,
+  MenuAction,
   WorkflowConfig,
 } from "./types";
 
@@ -173,6 +175,14 @@ export interface DesktopTransport {
   subscribeEvents(onFrame: (frame: RunStreamFrame) => void): () => void;
   /** The native window's close button, with runs or terminals live. */
   onQuitRequested(handler: () => void): () => void;
+  updateStatus(): Promise<UpdateStatus>;
+  /** A manual check; the result arrives through `onUpdateStatus`. */
+  checkForUpdates(): Promise<void>;
+  /** Stops runs as quitting does, then relaunches into the installed update. */
+  restartToUpdate(leaveInteractiveRunning: boolean): Promise<void>;
+  onUpdateStatus(handler: (status: UpdateStatus) => void): () => void;
+  /** Native menu items (macOS app and View menus). */
+  onMenu(handler: (action: MenuAction) => void): () => void;
   attachPty(
     project: string,
     runId: string,
@@ -180,6 +190,22 @@ export interface DesktopTransport {
     rows: number,
     onFrame: (frame: TerminalFrame) => void,
   ): Promise<PtyConnection>;
+}
+
+/** Listens to a Tauri event until the returned function is called. */
+function listenTauri<T>(event: string, handler: (payload: T) => void): () => void {
+  let unlisten: (() => void) | null = null;
+  let disposed = false;
+  void import("@tauri-apps/api/event").then(({ listen }) =>
+    listen<T>(event, (e) => handler(e.payload)).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    }),
+  );
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
 }
 
 function createTauriTransport(): DesktopTransport {
@@ -251,20 +277,12 @@ function createTauriTransport(): DesktopTransport {
         active = false;
       };
     },
-    onQuitRequested(handler) {
-      let unlisten: (() => void) | null = null;
-      let disposed = false;
-      void import("@tauri-apps/api/event").then(({ listen }) =>
-        listen("quit-requested", handler).then((fn) => {
-          if (disposed) fn();
-          else unlisten = fn;
-        }),
-      );
-      return () => {
-        disposed = true;
-        unlisten?.();
-      };
-    },
+    onQuitRequested: (handler) => listenTauri("quit-requested", handler),
+    updateStatus: () => invoke("update_status"),
+    checkForUpdates: () => invoke("check_for_updates"),
+    restartToUpdate: (leaveInteractiveRunning) => invoke("restart_to_update", { leaveInteractiveRunning }),
+    onUpdateStatus: (handler) => listenTauri("update-status", handler),
+    onMenu: (handler) => listenTauri("menu", handler),
     async attachPty(project, runId, cols, rows, onFrame) {
       // The first snapshot can arrive before `pty_attach` returns the attach
       // id; hold its ack until then, or the pump waits for credit forever.
@@ -402,6 +420,22 @@ function createHttpTransport(): DesktopTransport {
       return () => es.close();
     },
     onQuitRequested() {
+      return () => {};
+    },
+    async updateStatus() {
+      const { version } = await this.health();
+      return {
+        current_version: version ?? "dev",
+        phase: "unsupported",
+        reason: "The browser preview doesn't update itself; the installed app checks for updates.",
+      };
+    },
+    async checkForUpdates() {},
+    async restartToUpdate() {},
+    onUpdateStatus() {
+      return () => {};
+    },
+    onMenu() {
       return () => {};
     },
     async attachPty(project, runId, cols, rows, onFrame) {

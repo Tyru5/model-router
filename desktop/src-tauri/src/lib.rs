@@ -12,6 +12,8 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent, ipc::Channel};
 use tauri_plugin_notification::NotificationExt;
 
+mod updater;
+
 struct AppState {
     service: Arc<DesktopService>,
 }
@@ -489,6 +491,29 @@ fn open_external_url(url: String) -> CmdResult<()> {
         .map_err(|e| format!("Open {url}: {e}"))
 }
 
+#[tauri::command]
+fn update_status(app: AppHandle) -> updater::UpdateStatus {
+    updater::status(&app)
+}
+
+/// A manual check: reports "up to date" too. Progress arrives as events.
+#[tauri::command]
+fn check_for_updates(app: AppHandle) {
+    tauri::async_runtime::spawn(async move { updater::check(&app, true).await });
+}
+
+/// Restarts into the installed update, stopping runs as quitting does.
+#[tauri::command]
+async fn restart_to_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    leave_interactive_running: bool,
+) -> CmdResult<()> {
+    let service = Arc::clone(&state.service);
+    blocking(move || Ok(service.shutdown(leave_interactive_running))).await?;
+    app.restart();
+}
+
 #[tauri::command(async)]
 fn set_badge_count(app: AppHandle, count: Option<i64>) -> CmdResult<()> {
     if let Some(window) = app.get_webview_window("main") {
@@ -497,28 +522,45 @@ fn set_badge_count(app: AppHandle, count: Option<i64>) -> CmdResult<()> {
     Ok(())
 }
 
+/// The default macOS menu plus Check for Updates…, Settings… (Cmd+,), Show
+/// All, and View > Toggle Sidebar (Cmd+B); the frontend acts on the `menu` event.
 /// macOS's own Quit (Cmd+Q, the app menu) terminates without asking. Swap
 /// it for an item that asks first while runs or terminals are live, as
 /// closing the window does.
 #[cfg(target_os = "macos")]
-fn with_quit_prompt(
+fn with_app_menu(
     builder: tauri::Builder<tauri::Wry>,
     svc: Arc<DesktopService>,
 ) -> tauri::Builder<tauri::Wry> {
-    use tauri::menu::{Menu, MenuItem};
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     const QUIT: &str = "mr-quit";
+    const UPDATES: &str = "mr-check-updates";
+    const SETTINGS: &str = "mr-settings";
+    const SIDEBAR: &str = "mr-toggle-sidebar";
     builder
         .menu(|app| {
             let menu = Menu::default(app)?;
             let items = menu.items()?;
-            // The default menu's first submenu is the app menu; Quit is last.
+            // The default menu's first submenu is the app menu: About first, Quit last.
             if let Some(app_menu) = items.first().and_then(|item| item.as_submenu()) {
+                app_menu.insert_items(
+                    &[
+                        &MenuItem::with_id(app, UPDATES, "Check for Updates…", true, None::<&str>)?,
+                        &PredefinedMenuItem::separator(app)?,
+                        &MenuItem::with_id(app, SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?,
+                    ],
+                    1,
+                )?;
                 let entries = app_menu.items()?;
                 if entries
                     .last()
                     .is_some_and(|entry| entry.as_predefined_menuitem().is_some())
                 {
                     app_menu.remove_at(entries.len() - 1)?;
+                    // Tauri's default omits Show All; it goes after Hide Others,
+                    // before the separator above Quit.
+                    app_menu
+                        .insert(&PredefinedMenuItem::show_all(app, None)?, entries.len() - 2)?;
                     let label = format!("Quit {}", app.package_info().name);
                     app_menu.append(&MenuItem::with_id(
                         app,
@@ -529,9 +571,42 @@ fn with_quit_prompt(
                     )?)?;
                 }
             }
+            if let Some(view) = items
+                .iter()
+                .filter_map(|item| item.as_submenu())
+                .find(|sub| sub.text().is_ok_and(|t| t == "View"))
+            {
+                view.insert_items(
+                    &[
+                        &MenuItem::with_id(
+                            app,
+                            SIDEBAR,
+                            "Toggle Sidebar",
+                            true,
+                            Some("CmdOrCtrl+B"),
+                        )?,
+                        &PredefinedMenuItem::separator(app)?,
+                    ],
+                    0,
+                )?;
+            }
             Ok(menu)
         })
         .on_menu_event(move |app, event| {
+            let action = match event.id().as_ref() {
+                SETTINGS => Some("settings"),
+                SIDEBAR => Some("toggle-sidebar"),
+                UPDATES => {
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move { updater::check(&handle, true).await });
+                    Some("updates")
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                let _ = app.emit("menu", action);
+                return;
+            }
             if event.id() != QUIT {
                 return;
             }
@@ -551,7 +626,7 @@ fn with_quit_prompt(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn with_quit_prompt(
+fn with_app_menu(
     builder: tauri::Builder<tauri::Wry>,
     _svc: Arc<DesktopService>,
 ) -> tauri::Builder<tauri::Wry> {
@@ -564,11 +639,15 @@ pub fn run() {
     let svc_for_close = Arc::clone(&service);
     let svc_for_exit = Arc::clone(&service);
 
-    with_quit_prompt(tauri::Builder::default(), Arc::clone(&service))
+    with_app_menu(tauri::Builder::default(), Arc::clone(&service))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState { service })
         .setup(move |app| {
+            app.manage(updater::Updates::new(app.handle()));
+            updater::start(app.handle());
+
             // Route core `model-router` desktop notifications through native Tauri notifications.
             let handle = app.handle().clone();
             model_router::notify::set_desktop_sink(Some(Arc::new(move |event| {
@@ -677,6 +756,9 @@ pub fn run() {
             confirm_shutdown,
             set_badge_count,
             open_external_url,
+            update_status,
+            check_for_updates,
+            restart_to_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Model Router desktop")
