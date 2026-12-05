@@ -7,6 +7,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
 ### Added
 
 - Transport-agnostic PTY streaming (`process::InteractiveSession::attach_stream`, `StreamAttachment`, `StreamState`, whose `queries_from` marks terminal queries held during a redraw), pluggable desktop notification sink (`notify::set_desktop_sink`), headless multi-run session hub (`session::SessionHub`, `HubRunHost`), digest-bound ship confirmation (`engine::Cmd::ConfirmShip`), and locked ad-hoc ship planning and applying with `before_ship` hooks (`ship::plan_ad_hoc`, `ship::apply_ad_hoc`, now also used by the TUI) in the core library.
@@ -632,7 +634,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 - CI: format, clippy, tests on Linux and macOS, MSRV check, and terminal smoke
   tests.
 
-[Unreleased]: https://github.com/Tyru5/model-router/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Tyru5/model-router/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Tyru5/model-router/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Tyru5/model-router/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Tyru5/model-router/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Tyru5/model-router/compare/v0.2.1...v0.3.0
