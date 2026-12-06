@@ -4,10 +4,11 @@ import type { StageConfig } from "../api/types";
 import { harnessColor } from "../lanes";
 import { useAppStore } from "../store/useAppStore";
 import { closeOnFocusOut, PickerTrigger, usePopover } from "./Picker";
+import { harnessLogo, modelLogo, ProviderLogo } from "./ProviderLogo";
 
 /** Shown until `doctor` answers. */
 const BUILTINS = ["codex", "claude", "pi", "omp", "cursor", "antigravity", "opencode", "aider", "goose", "amp", "copilot"];
-const RAIL = 176;
+const RAIL = 192;
 const LIST = 340;
 const EFFORT = 164;
 const HEIGHT = 384;
@@ -90,6 +91,9 @@ export function AgentPicker({ stage, onChange }: AgentPickerProps) {
     return shown;
   }, [catalog, browsingOwn, stage.model, stage.provider, q]);
   const isSelected = (r: ModelRow) => browsingOwn && !r.typed && sameModel(r.id, r.provider);
+  // The model's lab; the harness default row shows the harness's maker.
+  const rowLogo = (r: ModelRow, harness: string) => (r.id === "" ? harnessLogo(harness) : modelLogo(r.id, r.provider));
+  const stageLogo = stage.model ? modelLogo(stage.model, stage.provider ?? "") : harnessLogo(stage.harness);
 
   const style = usePopover(open, () => setOpen(false), trigger, pop, {
     width: RAIL + LIST + (showEffort ? EFFORT : 0),
@@ -233,7 +237,7 @@ export function AgentPicker({ stage, onChange }: AgentPickerProps) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Harness and model: ${stage.harness}, ${stage.model || "harness default"}${stage.effort ? `, effort ${stage.effort}` : ""}`}
-        swatch={harnessColor({ harness: stage.harness })}
+        icon={<ProviderLogo logo={stageLogo} name={stage.model || stage.harness} />}
         label={
           <>
             {stage.harness}
@@ -288,6 +292,7 @@ export function AgentPicker({ stage, onChange }: AgentPickerProps) {
                     focusZone("list");
                   }}
                 >
+                  <ProviderLogo logo={harnessLogo(h)} name={h} size={18} />
                   <b>{h}</b>
                   <small>{!report ? (doctor ? "Not checked" : "\u00a0") : missing ? "Not installed" : report.version || "Installed"}</small>
                   {h === stage.harness && <Check size={13} className="mr-agent-here" aria-label="Current harness" />}
@@ -327,6 +332,7 @@ export function AgentPicker({ stage, onChange }: AgentPickerProps) {
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pickModel(r)}
                 >
+                  <ProviderLogo logo={rowLogo(r, browse)} name={r.id === "" ? browse : r.provider || r.label} />
                   <span className="mr-model-label">{r.label}</span>
                   {!r.typed && r.id && r.label !== r.id && <code>{r.id}</code>}
                   {isSelected(r) && <Check size={14} aria-hidden />}

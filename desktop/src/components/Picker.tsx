@@ -92,15 +92,17 @@ export function closeOnFocusOut(e: FocusEvent, trigger: RefObject<HTMLElement | 
 
 interface TriggerProps extends ComponentProps<"button"> {
   swatch?: string;
+  /** Shown before the label instead of the swatch, such as a provider logo. */
+  icon?: ReactNode;
   label: ReactNode;
   sub?: ReactNode;
 }
 
 /** The button every stage picker opens from. */
-export function PickerTrigger({ swatch, label, sub, className, ...rest }: TriggerProps) {
+export function PickerTrigger({ swatch, icon, label, sub, className, ...rest }: TriggerProps) {
   return (
     <button type="button" className={`mr-trigger ${className ?? ""}`} {...rest}>
-      {swatch && <span className="mr-swatch" style={{ background: swatch }} aria-hidden />}
+      {icon ?? (swatch && <span className="mr-swatch" style={{ background: swatch }} aria-hidden />)}
       <span className="mr-trigger-label">{label}</span>
       {sub && <span className="mr-trigger-sub">{sub}</span>}
       <ChevronsUpDown size={14} aria-hidden />

@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, FolderOpen, GitBranch, Play, ShieldAlert } from "lucide-react";
+import { ArrowRight, Eye, FolderOpen, Play, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { transport } from "../api/transport";
 import type { StatsDto } from "../api/types";
@@ -64,17 +64,8 @@ export function NewRunView() {
   const canStart = Boolean(taskDraft.trim()) && Boolean(workflow) && !busy;
 
   return (
-    <div className="mr-form">
+    <div className="mr-form is-fill">
       <header className="mr-head">
-        <div className="mr-crumb">
-          {project.name}
-          {project.repo && (
-            <>
-              <span className="sep">·</span>
-              <GitBranch size={12} /> {project.repo.head}
-            </>
-          )}
-        </div>
         <h1>Start a run</h1>
       </header>
 
@@ -91,7 +82,7 @@ export function NewRunView() {
         </div>
       )}
 
-      <label className="mr-field">
+      <label className="mr-field is-grow">
         <span className="mr-field-label">What should the agents do?</span>
         <textarea
           className="mr-textarea mr-task"
@@ -138,9 +129,6 @@ export function NewRunView() {
                 </button>
               );
             })}
-            <button type="button" className="mr-link" style={{ padding: "0 8px" }} onClick={() => setView("workflows")}>
-              Edit workflows <ArrowRight size={13} />
-            </button>
           </div>
         )}
       </div>
@@ -163,17 +151,21 @@ export function NewRunView() {
         </div>
       )}
 
-      <label className="mr-option">
-        <input type="checkbox" checked={worktreeMode} onChange={(e) => setWorktreeMode(e.target.checked)} />
-        <span>
-          <b>Work in a separate worktree</b>
-          <small>Your checkout stays as it is. Apply the changes when you're happy with them.</small>
-        </span>
-      </label>
-
       <footer className="mr-form-foot">
-        <span className="mr-faint">Preview shows the exact command each stage will run. It makes no model calls.</span>
-        <button type="button" className="mr-btn is-ghost" onClick={() => void requestPreview()} disabled={!workflow}>
+        <label className="mr-option">
+          <input type="checkbox" checked={worktreeMode} onChange={(e) => setWorktreeMode(e.target.checked)} />
+          <span>
+            <b>Work in a separate worktree</b>
+            <small>Your checkout stays as it is until you apply the changes.</small>
+          </span>
+        </label>
+        <button
+          type="button"
+          className="mr-btn is-ghost"
+          onClick={() => void requestPreview()}
+          disabled={!workflow}
+          title="The exact command each stage will run. No model calls."
+        >
           <Eye size={15} /> Preview commands
         </button>
         <button type="button" className="mr-btn is-teal" onClick={() => void startRun()} disabled={!canStart}>
