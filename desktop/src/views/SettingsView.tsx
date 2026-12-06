@@ -400,8 +400,8 @@ function AboutPage() {
         <div className="mr-about-creator">
           <div className="mr-set-row-text">
             <h3>Tyrus Malmström</h3>
-            <p>I’m a full-stack developer and the creator of Model Router.</p>
-            {link("GitHub profile", "https://github.com/Tyru5")}
+            <p>I’m a just some silly goofball and the creator of Model Router.</p>
+            {link("GitHub profile", "https://tiru5.me")}
           </div>
           <div className="mr-about-portrait">
             <img src={creatorPortrait} alt="Portrait of Tyrus Malmström" />
