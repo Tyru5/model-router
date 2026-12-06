@@ -86,11 +86,9 @@ export function WorkflowsView() {
   const enabled = stage?.enabled !== false;
 
   return (
-    <div className="mr-form" style={{ maxWidth: "none" }}>
+    <div className="mr-form is-fill">
       <header className="mr-head">
-        <div className="mr-crumb">{activeProject.project.name}</div>
         <h1>Workflows</h1>
-        <p>Pick which harness and model each stage uses. Changes apply to runs you start after saving.</p>
       </header>
 
       {workflows.length > 1 && (
@@ -124,7 +122,7 @@ export function WorkflowsView() {
       </div>
 
       {stage && (
-        <section className="mr-boxed" aria-label={`${stage.name} settings`}>
+        <section className="mr-boxed mr-stage-edit" aria-label={`${stage.name} settings`}>
           <div className="mr-pane-head" style={{ padding: "8px 18px" }}>
             <span>
               {stage.name} <span className="mr-faint">· {stage.role}</span>
@@ -149,38 +147,40 @@ export function WorkflowsView() {
               />
             </label>
           </div>
-          <div className="mr-rows">
-            <SettingRow label="Harness and model" description="Which agent runs this stage, and which of its models.">
-              <AgentPicker stage={stage} onChange={update} />
-            </SettingRow>
-            <SettingRow label="How it runs" description="Whether the stage runs alone or in a terminal with you.">
-              <Picker label="How it runs" value={stage.mode ?? "unattended"} options={MODES} onChange={(mode) => update({ mode })} />
-            </SettingRow>
-            <SettingRow label="Sandbox" description="What the harness may write while this stage runs.">
-              <Picker
-                label="Sandbox"
-                value={stage.sandbox ?? ""}
-                options={[
-                  {
-                    value: "",
-                    label: `Workflow default (${draft.sandbox_default ?? "off"})`,
-                    description: "Uses the workflow's sandbox setting",
-                  },
-                  ...SANDBOX,
-                ]}
-                onChange={(sandbox) => update({ sandbox: sandbox || undefined })}
-              />
-            </SettingRow>
-            {stage.fan_out && (
-              <div className="mr-row is-note">
-                <Split size={15} aria-hidden />
-                <p>
-                  {stage.fan_out.candidates.length} candidates run this stage and the best result continues. Edit them in{" "}
-                  <code>.model-router.toml</code>.
-                </p>
-              </div>
-            )}
-            <label className="mr-row is-wide">
+          <div className="mr-stage-body">
+            <div className="mr-rows">
+              <SettingRow label="Harness and model" description="Which agent runs this stage, and which of its models.">
+                <AgentPicker stage={stage} onChange={update} />
+              </SettingRow>
+              <SettingRow label="How it runs" description="Whether the stage runs alone or in a terminal with you.">
+                <Picker label="How it runs" value={stage.mode ?? "unattended"} options={MODES} onChange={(mode) => update({ mode })} />
+              </SettingRow>
+              <SettingRow label="Sandbox" description="What the harness may write while this stage runs.">
+                <Picker
+                  label="Sandbox"
+                  value={stage.sandbox ?? ""}
+                  options={[
+                    {
+                      value: "",
+                      label: `Workflow default (${draft.sandbox_default ?? "off"})`,
+                      description: "Uses the workflow's sandbox setting",
+                    },
+                    ...SANDBOX,
+                  ]}
+                  onChange={(sandbox) => update({ sandbox: sandbox || undefined })}
+                />
+              </SettingRow>
+              {stage.fan_out && (
+                <div className="mr-row is-note">
+                  <Split size={15} aria-hidden />
+                  <p>
+                    {stage.fan_out.candidates.length} candidates run this stage and the best result continues. Edit them in{" "}
+                    <code>.model-router.toml</code>.
+                  </p>
+                </div>
+              )}
+            </div>
+            <label className="mr-row is-wide mr-stage-instructions">
               <span className="mr-row-text">
                 <span className="mr-row-label">Instructions</span>
                 <span className="mr-row-desc">Added to the prompt for this stage.</span>
@@ -198,7 +198,7 @@ export function WorkflowsView() {
 
       {dirty && (
         <div className="mr-savebar">
-          <span>Unsaved changes to {draft.name}</span>
+          <span>Unsaved changes to {draft.name}. Runs you start after saving use them.</span>
           <button
             type="button"
             className="mr-btn is-ghost"

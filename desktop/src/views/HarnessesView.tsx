@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, CircleDashed, RefreshCw } from "lucide-react";
+import { harnessLogo, ProviderLogo } from "../components/ProviderLogo";
 import { useAppStore } from "../store/useAppStore";
 
 type Tab = "harnesses" | "stats" | "schedules";
@@ -13,36 +14,28 @@ export function HarnessesView() {
 
   return (
     <div className="mr-form" style={{ maxWidth: "none" }}>
-      <header className="mr-head" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
-        <div>
-          <h1>Harnesses</h1>
-          <p>
-            {doctor
-              ? `${installed} of ${reports.length} installed. Each stage runs one of these agent CLIs.`
-              : "The agent CLIs each stage can run."}
-          </p>
+      <header className="mr-head mr-head-bar">
+        <h1>Harnesses</h1>
+        <div className="mr-seg" role="tablist">
+          {(
+            [
+              ["harnesses", doctor ? `Installed (${installed}/${reports.length})` : "Installed"],
+              ["stats", "How models performed"],
+              ["schedules", `Schedules${schedules.length ? ` (${schedules.length})` : ""}`],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
         </div>
         <button type="button" className="mr-btn is-ghost" onClick={() => void loadHarnessesData()} disabled={loadingHarnesses}>
           <RefreshCw size={15} className={loadingHarnesses ? "mr-spin" : undefined} /> Check again
         </button>
       </header>
 
-      <div className="mr-seg" role="tablist">
-        {(
-          [
-            ["harnesses", "Installed"],
-            ["stats", "How models performed"],
-            ["schedules", `Schedules${schedules.length ? ` (${schedules.length})` : ""}`],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
       {tab === "harnesses" && (
-        <>
+        <div className="mr-harness-grid">
           <div className="mr-boxed">
             <table className="mr-table">
               <thead>
@@ -68,8 +61,11 @@ export function HarnessesView() {
                     return (
                       <tr key={r.harness}>
                         <td className="is-name">
-                          {r.harness}
-                          {!r.builtin && <span className="mr-tag">custom</span>}
+                          <span className="mr-harness-name">
+                            <ProviderLogo logo={harnessLogo(r.harness)} name={r.harness} size={16} />
+                            {r.harness}
+                            {!r.builtin && <span className="mr-tag">custom</span>}
+                          </span>
                         </td>
                         <td>
                           {ok ? (
@@ -142,7 +138,7 @@ export function HarnessesView() {
               )}
             </dl>
           )}
-        </>
+        </div>
       )}
 
       {tab === "stats" &&

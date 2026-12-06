@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RunDto, StageConfig } from "../api/types";
 import { FORECAST, harnessColor, layoutRun, timeTicks, type Axis, type Clip } from "../lanes";
 import { formatDuration, type Cell } from "../runStatus";
+import { harnessLogo, modelLogo, ProviderLogo } from "./ProviderLogo";
 
 const LANE_H = 50;
 const OFF_H = 30;
@@ -194,6 +195,7 @@ export function Lanes({ run, cells, axis, live, waiting, selected, onSelect, onH
                   </b>
                   {!off && (
                     <small>
+                      {stage.role !== "ship" && <StageLogo harness={stage.harness} model={stage.model} provider={stage.provider} />}
                       {stage.role === "ship" ? "router · new branch" : `${stage.harness} · ${stage.model}`}
                     </small>
                   )}
@@ -251,6 +253,7 @@ export function Lanes({ run, cells, axis, live, waiting, selected, onSelect, onH
                   <div key={cand.id} className="mr-lane is-sub" style={{ height: SUB_H }}>
                     <span className="mr-lane-label">
                       <small>
+                        <StageLogo harness={cand.harness} model={cand.model} />
                         {cand.harness} · {cand.model}
                       </small>
                     </span>
@@ -427,7 +430,10 @@ export function ForecastLanes({ stages, forecast }: { stages: StageConfig[]; for
                 <i className="mr-swatch" style={{ background: color }} />
                 {stage.name}
               </b>
-              <small>{stage.role === "ship" ? "router · new branch" : `${stage.harness} · ${stage.model}`}</small>
+              <small>
+                {stage.role !== "ship" && <StageLogo harness={stage.harness} model={stage.model} provider={stage.provider} />}
+                {stage.role === "ship" ? "router · new branch" : `${stage.harness} · ${stage.model}`}
+              </small>
             </span>
             <div className="mr-lane-track">
               <span
@@ -448,4 +454,10 @@ export function ForecastLanes({ stages, forecast }: { stages: StageConfig[]; for
       })}
     </div>
   );
+}
+
+/** The model's lab logo, or the harness maker's when the stage uses the harness default. */
+function StageLogo({ harness, model, provider }: { harness: string; model: string; provider?: string | null }) {
+  const logo = model ? modelLogo(model, provider ?? "") : harnessLogo(harness);
+  return <ProviderLogo logo={logo} name={model || harness} size={12} />;
 }

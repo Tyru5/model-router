@@ -45,16 +45,18 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   sidebar with its task (up to eight lines), workflow, checkout or worktree, start time,
   span, tokens and cost, each stage's harness, model, attempts, and result,
   and its error or latest handoff. `Esc` closes it.
-- **New run**: task, workflow, a forecast of the run as lanes (each enabled
+- **New run**: task (it takes the height the rest leaves), workflow, a
+  forecast of the run as lanes (each enabled
   stage's median duration from this project's past runs with the same role,
   harness, and model; *new* where there is none, *you confirm* for Ship,
-  *checks* for a checks-only stage),
-  worktree option, **Preview commands** (`preview_run`, no model calls), and
-  **Start run** (`Ctrl+Enter`).
+  *checks* for a checks-only stage), and a footer with the worktree option,
+  **Preview commands** (`preview_run`, no model calls), and **Start run**
+  (`Ctrl+Enter`).
 - **Run**: a header with the task, workflow, span, tokens, and cost; a banner
   that states what the run needs and offers one primary action (go to
   terminal, continue to the next stage, retry, apply worktree, preview ship);
-  then **lanes**: one row per stage, one clip per attempt on a time axis
+  then **lanes**: one row per stage (its label shows the model's provider
+  logo), one clip per attempt on a time axis
   (**Tokens** sizes clips by token spend when the harnesses report usage).
   Repair passes draw an edge from the stage that sent work back; a notch marks
   each handoff; a striped clip marks a handoff check or ship confirmation
@@ -69,9 +71,15 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   read with the same catalog as **List models**, searchable, with
   `Use "<id>"` for a custom model ID, and the model's effort levels), plus
   **How it runs**, **Sandbox**, instructions, and on/off, saved with **Save
-  workflow**. Picking a model on another harness clears the stage's effort and
+  workflow**. The picker shows each model's provider logo, matched from the
+  model ID and then its provider (`ProviderLogo.tsx`), and each harness's
+  maker in the rail and on the trigger; with no match it shows the first
+  letter. The three settings sit side by side when the stage panel is at
+  least 980 px wide, and the instructions take the remaining height. Picking a model on another harness clears the stage's effort and
   `harness_settings`, as the TUI does.
-- **Harnesses**: `doctor` results, routing stats, and schedule approval.
+- **Harnesses**: `doctor` results with each harness maker's logo (the
+  **Installed** tab counts installed harnesses), routing stats, and schedule approval. Windows at least 1500 px
+  wide show the sandbox and tools details beside the table.
 - **Settings** (`Cmd+,` / `Ctrl+,`, **Settings…** in the app menu, or the
   sidebar): General (show sidebar, width, updates), Project (folder, Git
   state, where workflows come from and are saved, trust review and revoke),

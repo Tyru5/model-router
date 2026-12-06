@@ -164,10 +164,12 @@
 
 /* ── main ────────────────────────────────────────────── */
 .mr-main { position: relative; display: flex; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; padding: 24px 32px; overflow-y: auto; }
-.mr-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--slate); font-size: 13px; }
-.mr-crumb .sep { color: var(--faint); }
 .mr-head h1 { margin-top: 4px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
 .mr-head p { margin-top: 4px; color: var(--slate); }
+/* Title, then controls on one line; the last control sits at the right. */
+.mr-head-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.mr-head-bar h1 { margin-top: 0; }
+.mr-head-bar > :last-child { margin-left: auto; }
 .mr-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--slate); text-align: center; }
 .mr-empty h2 { color: var(--ink); font-size: 18px; font-weight: 600; }
 
@@ -313,6 +315,10 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 .mr-field { display: flex; flex-direction: column; gap: 8px; }
 .mr-field-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }
 .mr-field-hint { color: var(--slate); font-size: 13px; }
+/* Screens that fill the main column: the form grows to its height, one field takes the rest. */
+.mr-form.is-fill { flex: 1 0 auto; max-width: none; }
+.mr-field.is-grow { flex: 1; }
+.mr-field.is-grow > textarea { flex: 1; min-height: 132px; resize: none; }
 .mr-input, .mr-select, .mr-textarea {
   width: 100%;
   padding: 8px 11px;
@@ -332,19 +338,19 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 }
 .mr-task { padding: 14px 16px; border-radius: 12px; background: var(--surface); font-size: 16px; }
 .mr-task::placeholder { color: var(--faint); }
-.mr-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.mr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
 .mr-card-choice {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: 230px;
-  max-width: 340px;
+  min-width: 0;
   padding: 10px 14px;
   border: 1px solid var(--rule-2);
   border-radius: 10px;
   text-align: left;
 }
 .mr-card-choice small { color: var(--slate); font-size: 12.5px; }
+.mr-card-choice > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mr-card-choice:hover { border-color: var(--water); }
 .mr-card-choice[aria-checked="true"] { border-color: var(--ink); background: rgba(246, 255, 245, 0.04); box-shadow: inset 0 0 0 1px var(--ink); }
 .mr-boxed { border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
@@ -356,7 +362,7 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 .mr-callout svg { flex-shrink: 0; color: var(--warn); }
 .mr-callout p { flex: 1; }
 .mr-form-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 18px; border-top: 1px solid var(--rule); }
-.mr-form-foot > .mr-faint { margin-right: auto; }
+.mr-form-foot > .mr-faint, .mr-form-foot > .mr-option { margin-right: auto; }
 .mr-inspector { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; padding: 18px; }
 .mr-inspector .is-wide { grid-column: 1 / -1; }
 .mr-switch-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
@@ -394,6 +400,8 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 .mr-pill.is-off { color: var(--faint); }
 .mr-pill.is-warn { color: var(--warn); }
 .mr-tag { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--raise); color: var(--slate); font-size: 11.5px; font-weight: 500; }
+.mr-harness-grid { display: grid; gap: 18px; align-items: start; }
+@media (min-width: 1500px) { .mr-harness-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); } }
 .mr-facts { display: grid; gap: 6px; padding: 14px 16px; }
 .mr-facts div { display: flex; align-items: baseline; gap: 10px; color: var(--sub); }
 .mr-facts dt { min-width: 120px; color: var(--faint); font-size: 13px; }
@@ -528,6 +536,10 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 .mr-lane-label small { overflow: hidden; color: var(--faint); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .mr-lane.is-sub .mr-lane-label { padding-left: 27px; }
 .mr-lane.is-sub .mr-lane-label small { color: var(--slate); }
+.mr-lane-label small { display: flex; align-items: center; gap: 5px; }
+.mr-lane-label small > .mr-logo { opacity: 0.85; }
+.mr-harness-name { display: inline-flex; align-items: center; gap: 9px; }
+.mr-harness-name .mr-tag { margin-left: -3px; }
 .mr-lane-count { padding: 0 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule-2); color: var(--slate); font: 500 11px var(--mono); }
 .mr-lane-track { position: relative; margin-right: 14px; }
 .mr-lane-ghost { position: absolute; top: 50%; padding-left: 8px; color: var(--faint); font-size: 12px; transform: translateY(-50%); }
