@@ -93,7 +93,8 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   sidebar): General (show sidebar, width, updates), Project (folder, Git
   state, where workflows come from and are saved, trust review and revoke),
   Shell environment (login shell, `PATH` entries, check again), Keyboard
-  shortcuts, and About. `Esc` closes it.
+  shortcuts, and About (creator portrait and GitHub profile). `Esc` closes
+  Settings.
 
 The sidebar hides with `Cmd+B` (`Ctrl+B` elsewhere; also **View → Toggle
 Sidebar** on macOS) and resizes by dragging its right edge, 220–480 px

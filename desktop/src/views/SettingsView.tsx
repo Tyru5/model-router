@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { transport } from "../api/transport";
 import type { UpdateStatus } from "../api/types";
+import creatorPortrait from "../assets/about-creator.webp";
 import { useDialogLayer } from "../components/Dialog";
 import { Mark } from "../components/Mark";
 import { SIDEBAR_WIDTH, useAppStore, type SettingsSection } from "../store/useAppStore";
@@ -395,6 +396,18 @@ function AboutPage() {
           <p className="mr-faint">One coding task, run through several agents.</p>
         </div>
       </div>
+      <Section title="About the creator">
+        <div className="mr-about-creator">
+          <div className="mr-set-row-text">
+            <h3>Tyrus Malmström</h3>
+            <p>I’m a full-stack developer and the creator of Model Router.</p>
+            {link("GitHub profile", "https://github.com/Tyru5")}
+          </div>
+          <div className="mr-about-portrait">
+            <img src={creatorPortrait} alt="Portrait of Tyrus Malmström" />
+          </div>
+        </div>
+      </Section>
       <Section title="Links">
         <Row title="Documentation" description="How the desktop app, workflows, and harnesses work." control={link("Open", "https://model-router.dev/docs/desktop")} />
         <Row title="Source code" description="MIT licensed, on GitHub." control={link("Open", REPO)} />
