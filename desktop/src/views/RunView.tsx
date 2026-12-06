@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   GitBranch,
@@ -11,7 +11,9 @@ import {
   X,
 } from "lucide-react";
 import { transport } from "../api/transport";
-import type { HandoffDto, RunDetailDto, RunDiffDto, StageConfig, StatsDto, StageStateDto } from "../api/types";
+import type { ActivityAttemptDto, HandoffDto, RunActivityDto, RunDetailDto, RunDiffDto, StageConfig, StatsDto, StageStateDto } from "../api/types";
+import { unfinished } from "../activity";
+import { AgentGraph } from "../components/AgentGraph";
 import { DiffViewer } from "../components/DiffViewer";
 import { GhosttyTerminal } from "../components/GhosttyTerminal";
 import { Lanes, type LaneSelection } from "../components/Lanes";
@@ -32,6 +34,21 @@ interface BannerModel {
   body: string;
   primary?: Action;
   secondary: Action[];
+}
+
+/**
+ * Activity reads in flight, by project and run. A read reads every attempt's
+ * log, so leaving the tab and coming back joins the read still going rather
+ * than starting another.
+ */
+const activityReads = new Map<string, Promise<RunActivityDto>>();
+function readActivityOnce(project: string, runId: string): { read: Promise<RunActivityDto>; joined: boolean } {
+  const key = `${project}\n${runId}`;
+  const going = activityReads.get(key);
+  if (going) return { read: going, joined: true };
+  const read = transport.getRunActivity(project, runId).finally(() => activityReads.delete(key));
+  activityReads.set(key, read);
+  return { read, joined: false };
 }
 
 function useBanner(detail: RunDetailDto, focusTerminal: () => void, editHandoff: () => void): BannerModel {
@@ -451,10 +468,10 @@ export function RunView() {
   return <RunScreen key={activeRun.run.id} project={activeProject.project.path} activeRun={activeRun} />;
 }
 
-type Tab = "output" | "terminal" | "changes" | "handoff";
+type Tab = "activity" | "output" | "terminal" | "changes" | "handoff";
 
 function RunScreen({ project, activeRun }: { project: string; activeRun: RunDetailDto }) {
-  const { runTab, setRunTab, runDiff, cancelRun, refreshRuns } = useAppStore();
+  const { runTab, setRunTab, runDiff, cancelRun, refreshRuns, refreshRunArtifacts } = useAppStore();
   const [sel, setSel] = useState<LaneSelection>(() => defaultSelection(activeRun));
   const [tab, setTab] = useState<Tab>(() => (runTab === "terminal" ? "terminal" : "output"));
   const [editing, setEditing] = useState(false);
@@ -466,6 +483,9 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
   // Tagged with the stage it was fetched for, so another stage's diff never shows.
   const [stageDiffFor, setStageDiff] = useState<{ stage: string; diff: RunDiffDto } | null>(null);
   const [history, setHistory] = useState<StatsDto | null>(null);
+  // Every attempt's output, for Activity; read from disk so it's whole whoever drove the run.
+  const [activity, setActivity] = useState<ActivityAttemptDto[] | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
 
   // Follow the run as it moves between stages, but not on every log line.
   const { id: runId, cursor, status } = activeRun.run;
@@ -550,6 +570,130 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
       gone = true;
     };
   }, [shown, changeScope, stage?.id, run.id, project, run.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Poll while this app drives the run, while the attempts read last time
+  // show one still going, or while the run reads as going or pending: the
+  // CLI or TUI may be driving it (a transient retry waits out its delay as
+  // pending), and the run detail only refreshes on this app's own events.
+  const writing =
+    live || !!activity?.some(unfinished) || run.status === "running" || run.status === "interactive" || run.status === "pending";
+  const writingRef = useRef(writing);
+  writingRef.current = writing;
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  // This app's own worker or terminal: its events keep the detail current. A
+  // detached terminal is only what the last detail saw, and may have ended.
+  const ownedRef = useRef(false);
+  ownedRef.current = activeRun.active || activeRun.interactive_live;
+  const runRef = useRef(run);
+  runRef.current = run;
+  const readActivity = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (shown !== "activity") return;
+    let gone = false;
+    let timer = 0;
+    let busy = false;
+    let again = false;
+    // Lines and statuses last read, and how long to wait before the next read:
+    // 1 s, doubling to 8 s while nothing changes (a run that died mid-attempt
+    // still reads as going).
+    let seen = "";
+    let wait = 1000;
+    // The shown detail or artifacts are older than the last save read.
+    let behind = false;
+    let refreshing = false;
+    // The last read failed: it's retried, backing off, until one succeeds.
+    let failed = false;
+    // The save the shown artifacts were last read for here; none yet, so
+    // opening the tab reads them once.
+    let artifactsFor = "";
+    // One read at a time: a request while one is in flight runs once it ends.
+    const read = () => {
+      if (busy) {
+        again = true;
+        return;
+      }
+      busy = true;
+      window.clearTimeout(timer);
+      const { read: reading, joined } = readActivityOnce(project, run.id);
+      // A joined read may have started before the change that asked for this
+      // one: a fresh read follows it.
+      if (joined) again = true;
+      reading
+        .then((r) => {
+          if (gone) return;
+          failed = false;
+          const a = r.attempts;
+          setActivity(a);
+          setActivityError(null);
+          // Decide the next read from this result, not the render before it.
+          // A run still going counts too: a fan-out round running its
+          // `before_stage` hook has no candidate attempt yet, and one waiting
+          // out a transient retry's delay is saved as pending.
+          writingRef.current =
+            liveRef.current ||
+            a.some(unfinished) ||
+            r.status === "running" ||
+            r.status === "interactive" ||
+            r.status === "pending";
+          const all = `${r.updated_at}/${a.map((x) => (x.events ? `${x.events.length}:${x.events.at(-1)?.offset ?? 0}` : -1)).join(",")}`;
+          wait = all === seen ? Math.min(wait * 2, 8000) : 1000;
+          seen = all;
+          // Another process saved the run since the detail shown: the lanes
+          // and banner should know (an attempt started or ended, or the run
+          // ended, a failed hook included). Reads go on, backing off, until
+          // the detail catches up: a refresh can fail.
+          // The detail and the artifacts (handoffs, whole-run changes) are
+          // each checked against this save: a refresh for another run can
+          // bring this run's detail up to date without its artifacts.
+          const detailBehind = !ownedRef.current && r.updated_at !== runRef.current.updated_at;
+          behind = detailBehind || (!ownedRef.current && r.updated_at !== artifactsFor);
+          // One refresh at a time: each call supersedes the one before, so
+          // overlapping slow ones would never land.
+          if (behind && !refreshing) {
+            refreshing = true;
+            const save = r.updated_at;
+            // Artifacts read after the detail lands, so they're never older
+            // than it.
+            void (detailBehind ? refreshRuns() : Promise.resolve())
+              .then(() => refreshRunArtifacts(run.id))
+              .then((current) => {
+                // A failed or superseded read leaves them behind: reads go on.
+                if (current) artifactsFor = save;
+              })
+              .finally(() => {
+                refreshing = false;
+              });
+          }
+        })
+        .catch((e) => {
+          if (gone) return;
+          setActivityError(e instanceof Error ? e.message : String(e));
+          // Failing reads back off as unchanged ones do.
+          failed = true;
+          wait = Math.min(wait * 2, 8000);
+        })
+        .finally(() => {
+          busy = false;
+          if (gone) return;
+          if (again) {
+            again = false;
+            read();
+          } else if (failed || writingRef.current || behind) {
+            timer = window.setTimeout(read, wait);
+          }
+        });
+    };
+    readActivity.current = read;
+    read();
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+      readActivity.current = () => {};
+    };
+  }, [shown, project, run.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A state change (a new attempt, the run ending) reads again.
+  useEffect(() => readActivity.current(), [run.updated_at, live]);
 
   const attempt = sel.attempt >= 0 ? run.stages[sel.stage]?.attempts[sel.attempt] : undefined;
   const section = stage && sel.attempt >= 0 ? attemptLines(activeRun.logs, stage.name, sel.attempt) : null;
@@ -657,7 +801,7 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
                 Terminal
               </button>
             )}
-            {(["output", "changes", "handoff"] as const).map((t) => (
+            {(["activity", "output", "changes", "handoff"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -667,7 +811,7 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
                   showTab(t);
                 }}
               >
-                {t === "output" ? "Output" : t === "changes" ? "Changes" : "Handoff"}
+                {t === "activity" ? "Activity" : t === "output" ? "Output" : t === "changes" ? "Changes" : "Handoff"}
               </button>
             ))}
           </div>
@@ -685,6 +829,19 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
               void refreshRuns();
             }}
             onCancel={() => void cancelRun()}
+          />
+        ) : shown === "activity" ? (
+          <AgentGraph
+            run={run}
+            cells={cells}
+            attempts={activity}
+            error={activityError}
+            live={live}
+            selected={sel}
+            onSelect={(stage, attempt) => {
+              setSel({ stage, attempt });
+              setEditing(false);
+            }}
           />
         ) : shown === "changes" ? (
           <>

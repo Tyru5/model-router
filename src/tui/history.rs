@@ -10,7 +10,6 @@ use super::{
     widgets::{content, empty_state, fit, kv, menu_key, textarea},
 };
 use crate::{
-    adapters::OutputKind,
     config::Role,
     engine::{self, Run, Status},
     history::{self, Criteria, Entry, Plan, StatusFilter},
@@ -928,33 +927,15 @@ fn saved_output(run: &Run) -> Vec<String> {
     else {
         return vec![];
     };
-    let Ok(raw) = crate::process::read_tail(&attempt.directory.join("stdout.log"), 256 * 1024)
-    else {
+    let stage = &run.workflow.stages[index.min(run.workflow.stages.len().saturating_sub(1))];
+    let Some(output) = crate::events::saved_lines(run, &stage.harness, attempt, true) else {
         return vec![];
     };
-    let stage = &run.workflow.stages[index.min(run.workflow.stages.len().saturating_sub(1))];
-    let kind = if attempt.mode == crate::config::Mode::Interactive {
-        OutputKind::Text
-    } else {
-        crate::adapters::output_kind(&stage.harness, &run.adapters)
-    };
-    // A tail can start mid-line; the first, partial line is dropped.
-    let raw = match raw.split_once('\n') {
-        Some((_, rest)) if raw.len() >= 256 * 1024 => rest.to_owned(),
-        _ => raw,
-    };
-    let mut formatter = crate::events::Formatter::new(kind);
-    let mut text = formatter.push(&raw).unwrap_or_default();
-    text.extend(formatter.finish());
     let mut lines = vec![format!(
         "── {} · attempt {} · saved output ──",
         stage.name, attempt.number
     )];
-    lines.extend(
-        storage::clean_terminal(&text)
-            .lines()
-            .map(|line| storage::truncate(line, 1500)),
-    );
+    lines.extend(output);
     let keep = lines.len().saturating_sub(super::run_slot::LOG_LINES);
     lines.drain(1..=keep.min(lines.len() - 1));
     lines
@@ -1818,6 +1799,98 @@ mod tests {
         assert!(logs.len() <= crate::tui::run_slot::LOG_LINES);
         app.slot_mut().show_output = true;
         assert!(shows(&mut app, "final line"));
+    }
+
+    #[test]
+    fn saved_lines_keep_the_first_line_of_a_log_that_fits_exactly() {
+        let project = tempfile::tempdir().unwrap();
+        let settings = settings("test-model");
+        let mut run = create(project.path(), &settings, "Exact output");
+        assert_eq!(drive(&mut run), Action::Complete);
+        let attempt = &run.stages[0].attempts[0];
+        let mut log = String::from("first line\n");
+        while log.len() + 10 <= 256 * 1024 {
+            log.push_str("filler 01\n");
+        }
+        log.push_str(&"x".repeat(256 * 1024 - log.len() - 1));
+        log.push('\n');
+        assert_eq!(log.len(), 256 * 1024);
+        fs::write(attempt.directory.join("stdout.log"), &log).unwrap();
+        let lines =
+            crate::events::saved_lines(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert_eq!(lines[0], "first line");
+        // One byte more and the read starts past the first line, which is dropped.
+        fs::write(attempt.directory.join("stdout.log"), format!("{log}y\n")).unwrap();
+        let lines =
+            crate::events::saved_lines(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert_eq!(lines[0], "filler 01");
+        // Events keep their byte offsets in the file as its head leaves the tail.
+        let events =
+            crate::events::saved_events(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert_eq!(
+            (events[0].offset, events[0].lines.clone()),
+            (11, vec!["filler 01".to_owned()])
+        );
+        let last = events.last().unwrap();
+        assert_eq!(
+            (last.offset, last.lines.clone()),
+            (log.len() as u64, vec!["y".to_owned()])
+        );
+        // A progress log that redraws with `\r` alone keeps its later updates.
+        let progress: String = (0..40_000).map(|i| format!("{i:05}%\r")).collect();
+        fs::write(attempt.directory.join("stdout.log"), &progress).unwrap();
+        let lines =
+            crate::events::saved_lines(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert_eq!(lines.last().unwrap(), "39999%");
+        assert!(lines.len() > 1000);
+        // One long line with no end shows its end once the attempt finished,
+        // from where the tail starts.
+        fs::write(
+            attempt.directory.join("stdout.log"),
+            format!("A{}", "B".repeat(256 * 1024)),
+        )
+        .unwrap();
+        let events =
+            crate::events::saved_events(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert_eq!(events[0].offset, 1);
+        assert!(events[0].lines[0].starts_with('B'));
+        let long = format!("{}tail", "x".repeat(300 * 1024));
+        fs::write(attempt.directory.join("stdout.log"), &long).unwrap();
+        let lines =
+            crate::events::saved_lines(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert!(lines[0].starts_with("xxx"), "{lines:?}");
+        assert!(
+            crate::events::saved_lines(&run, &run.workflow.stages[0].harness, attempt, false)
+                .unwrap()
+                .is_empty()
+        );
+        // A longer file whose last 256 KiB start exactly at a line keeps that line.
+        fs::write(attempt.directory.join("stdout.log"), format!("old\n{log}")).unwrap();
+        let lines =
+            crate::events::saved_lines(&run, &run.workflow.stages[0].harness, attempt, true)
+                .unwrap();
+        assert_eq!(lines[0], "first line");
+    }
+
+    #[test]
+    fn saved_output_does_not_follow_a_linked_log() {
+        // A sandboxed stage can write its attempt directory.
+        let project = tempfile::tempdir().unwrap();
+        let settings = settings("test-model");
+        let mut run = create(project.path(), &settings, "Linked output");
+        assert_eq!(drive(&mut run), Action::Complete);
+        let secret = project.path().join("secret.txt");
+        fs::write(&secret, "do not show\n").unwrap();
+        let log = run.stages[0].attempts[0].directory.join("stdout.log");
+        fs::remove_file(&log).unwrap();
+        std::os::unix::fs::symlink(&secret, &log).unwrap();
+        assert!(saved_output(&run).is_empty());
     }
 
     #[test]

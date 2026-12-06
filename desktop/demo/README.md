@@ -3,7 +3,7 @@
 The homepage hero embeds the real desktop frontend (`desktop/src`), built with
 `pnpm build:demo` (Vite mode `demo`) into `site/dist/app/`. In that build
 `src/api/demoTransport.ts` replaces the Tauri and HTTP transports and answers
-from `fixture.json`: reading runs, clips, output, handoffs, changes, the ship
+from `fixture.json`: reading runs, clips, output, activity, handoffs, changes, the ship
 plan, Workflows, and Harnesses works as in the app, and anything that would
 start, change, or ship something shows a toast instead. Other builds drop the
 fixture. `site/build.mjs` runs the demo build.

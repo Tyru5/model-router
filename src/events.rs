@@ -125,6 +125,147 @@ fn join(lines: impl Iterator<Item = String>) -> Option<String> {
     (!text.is_empty()).then(|| text.join("\n") + "\n")
 }
 
+/// Most of an attempt's stdout.log that `saved_lines` reads back.
+const SAVED_TAIL: usize = 256 * 1024;
+
+/// How an attempt's stdout.log reads: plain terminal text for an interactive
+/// attempt, else its harness's output format.
+pub fn attempt_kind(
+    run: &crate::engine::Run,
+    harness: &str,
+    attempt: &crate::engine::Attempt,
+) -> OutputKind {
+    if attempt.mode == crate::config::Mode::Interactive {
+        OutputKind::Text
+    } else {
+        crate::adapters::output_kind(harness, &run.adapters)
+    }
+}
+
+/// The lines `attempt` (run by `harness`) left in stdout.log, formatted as
+/// they showed live. Reads the last 256 KiB; None when stdout.log can't be
+/// read. The file is opened beneath the run directory without following
+/// links: a sandboxed stage can write its attempt directory. `finish` also
+/// formats a last line with no newline yet, which a running attempt may
+/// still be writing.
+pub fn saved_lines(
+    run: &crate::engine::Run,
+    harness: &str,
+    attempt: &crate::engine::Attempt,
+    finish: bool,
+) -> Option<Vec<String>> {
+    saved_events(run, harness, attempt, finish)
+        .map(|events| events.into_iter().flat_map(|e| e.lines).collect())
+}
+
+/// One stdout.log line as `saved_events` formats it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedEvent {
+    /// Its byte offset in the file. Offsets stay put as the file grows and
+    /// its head leaves the tail read, so they name a line across reads.
+    pub offset: u64,
+    /// It passed through as plain text (a text attempt, or a line that isn't
+    /// a JSON event): it can look like a tool call or result but isn't one.
+    pub plain: bool,
+    /// Its display lines: one harness event, a message's later lines included.
+    pub lines: Vec<String>,
+}
+
+/// `saved_lines` grouped by the stdout.log line each came from.
+pub fn saved_events(
+    run: &crate::engine::Run,
+    harness: &str,
+    attempt: &crate::engine::Attempt,
+    finish: bool,
+) -> Option<Vec<SavedEvent>> {
+    let mut file = attempt
+        .directory
+        .strip_prefix(&run.directory)
+        .ok()
+        .and_then(|dir| storage::open_beneath(&run.directory, &dir.join("stdout.log")).ok())?;
+    let length = file.metadata().ok()?.len();
+    let cut = length > SAVED_TAIL as u64;
+    // Past the limit, one byte more shows whether the tail starts a line:
+    // everything up to its first line end (`\n`, or `\r` that a progress bar
+    // redraws with) is the partial line before it, or just that line end,
+    // and is dropped. A tail with no line end is all one long line: its end
+    // stays.
+    let max = SAVED_TAIL + usize::from(cut);
+    let mut start = length.saturating_sub(max as u64);
+    let raw = {
+        use std::io::{Read, Seek, SeekFrom};
+        file.seek(SeekFrom::Start(start)).ok()?;
+        let mut data = Vec::with_capacity(length.min(max as u64) as usize);
+        file.take(max as u64).read_to_end(&mut data).ok()?;
+        data
+    };
+    let mut raw = raw.as_slice();
+    if cut {
+        let skip = raw
+            .iter()
+            .position(|&b| b == b'\n' || b == b'\r')
+            // No line end: all one long line, past the look-behind byte (if
+            // the file shrank meanwhile, there may be none).
+            .map_or(raw.len().min(1), |p| p + 1);
+        raw = &raw[skip..];
+        start += skip as u64;
+    }
+    let kind = attempt_kind(run, harness, attempt);
+    let mut events = Vec::new();
+    let mut at = 0;
+    while at < raw.len() {
+        let end = raw[at..].iter().position(|&b| b == b'\n' || b == b'\r');
+        // A last line with no newline yet may still be being written.
+        if end.is_none() && !finish {
+            break;
+        }
+        let end = end.map_or(raw.len(), |e| at + e);
+        let line = String::from_utf8_lossy(&raw[at..end]);
+        let (described, plain) = if line.len() > PENDING_LIMIT {
+            (
+                vec![format!("… line longer than {PENDING_LIMIT} bytes omitted")],
+                true,
+            )
+        } else {
+            // `describe` passes these through as they are.
+            let trimmed = line.trim();
+            let plain = kind == OutputKind::Text
+                || !trimmed.starts_with('{')
+                || serde_json::from_str::<serde::de::IgnoredAny>(trimmed).is_err();
+            (describe(&line, kind), plain)
+        };
+        let lines = display_lines(&described);
+        if !lines.is_empty() {
+            events.push(SavedEvent {
+                offset: start + at as u64,
+                plain,
+                lines,
+            });
+        }
+        at = end + 1;
+    }
+    Some(events)
+}
+
+/// Formatted lines as shown: terminal controls removed, split at newlines,
+/// each cut to 1,500 bytes.
+fn display_lines(described: &[String]) -> Vec<String> {
+    described
+        .iter()
+        .flat_map(|text| {
+            let text = storage::clean_terminal(text);
+            // A line of terminal controls alone still takes a row, as the
+            // TUI showed it.
+            if text.is_empty() {
+                return vec![String::new()];
+            }
+            text.lines()
+                .map(|line| storage::truncate(line, 1500))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// Display lines for one line of harness output. Non-JSON lines pass through;
 /// events without user-facing content (deltas, hooks, bookkeeping) are dropped.
 pub fn describe(line: &str, kind: OutputKind) -> Vec<String> {
@@ -295,7 +436,9 @@ fn codex(event: &Value) -> Vec<String> {
         ("item.completed", "command_execution") => {
             let code = item.get("exit_code").and_then(Value::as_i64);
             let output = str_at(item, "/aggregated_output");
-            let mut line = result(output, code.is_some_and(|c| c != 0));
+            // A command Codex declined or couldn't run has no exit code.
+            let refused = matches!(str_at(item, "/status"), "declined" | "failed");
+            let mut line = result(output, refused || code.is_some_and(|c| c != 0));
             if let Some(code) = code.filter(|c| *c != 0) {
                 line.push_str(&format!(" · exit {code}"));
             }
@@ -303,20 +446,39 @@ fn codex(event: &Value) -> Vec<String> {
         }
         ("item.completed", "agent_message") => message("●", str_at(item, "/text")),
         ("item.completed", "reasoning") => message("∴", &excerpt(str_at(item, "/text"), 400)),
-        ("item.completed", "file_change") => item
-            .get("changes")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|c| format!("✎ {} {}", str_at(c, "/kind"), str_at(c, "/path")))
-            .collect(),
+        ("item.completed", "file_change") => {
+            // A patch Codex couldn't apply says so up front, where neither a
+            // path nor truncation can fake or cut the mark.
+            let failed = if str_at(item, "/status") == "failed" {
+                "✗ "
+            } else {
+                ""
+            };
+            item.get("changes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|c| {
+                    // On one line: a path's own line breaks would read as more
+                    // events. Its spaces stay as they are.
+                    let path = str_at(c, "/path").replace('\n', "\\n").replace('\r', "\\r");
+                    format!("✎ {failed}{} {path}", str_at(c, "/kind"))
+                })
+                .collect()
+        }
         ("item.started", "mcp_tool_call") => vec![format!(
             "⚙ {}.{} {}",
             str_at(item, "/server"),
             str_at(item, "/tool"),
             arguments(item.get("arguments").unwrap_or(&Value::Null))
         )],
-        ("item.started", "web_search") => vec![format!("⌕ {}", str_at(item, "/query"))],
+        ("item.started", "web_search") => {
+            // On one line, as a path is.
+            let query = str_at(item, "/query")
+                .replace('\n', "\\n")
+                .replace('\r', "\\r");
+            vec![format!("⌕ {query}")]
+        }
         ("item.completed" | "item.updated", "todo_list") => {
             let items = item.get("items").and_then(Value::as_array);
             let total = items.map_or(0, Vec::len);
@@ -1034,6 +1196,57 @@ mod tests {
             lines.last().unwrap(),
             "turn done · in 14210 · out 402 tokens"
         );
+    }
+
+    #[test]
+    fn a_failed_codex_patch_says_so() {
+        let event = |status: &str| {
+            format!(
+                r#"{{"type":"item.completed","item":{{"type":"file_change","status":"{status}","changes":[{{"kind":"update","path":"readme.md"}}]}}}}"#
+            )
+        };
+        assert_eq!(
+            describe(&event("completed"), OutputKind::Codex),
+            ["✎ update readme.md"]
+        );
+        assert_eq!(
+            describe(&event("failed"), OutputKind::Codex),
+            ["✎ ✗ update readme.md"]
+        );
+    }
+
+    #[test]
+    fn codex_search_queries_and_paths_stay_on_one_line() {
+        let search = describe(
+            r#"{"type":"item.started","item":{"type":"web_search","query":"retry docs\n$ list"}}"#,
+            OutputKind::Codex,
+        );
+        assert_eq!(search, ["⌕ retry docs\\n$ list"]);
+        let edit = describe(
+            r#"{"type":"item.completed","item":{"type":"file_change","status":"completed","changes":[{"kind":"add","path":"a\n$ b"}]}}"#,
+            OutputKind::Codex,
+        );
+        assert_eq!(edit, ["✎ add a\\n$ b"]);
+        let spaced = describe(
+            r#"{"type":"item.completed","item":{"type":"file_change","status":"completed","changes":[{"kind":"add","path":"a  b.txt"}]}}"#,
+            OutputKind::Codex,
+        );
+        assert_eq!(spaced, ["✎ add a  b.txt"]);
+    }
+
+    #[test]
+    fn a_line_of_terminal_controls_alone_keeps_its_row() {
+        let lines = ["one", "\u{1b}[0m", "two"].map(str::to_owned);
+        assert_eq!(display_lines(&lines), ["one", "", "two"]);
+    }
+
+    #[test]
+    fn a_declined_codex_command_reads_as_failed() {
+        let line = describe(
+            r#"{"type":"item.completed","item":{"type":"command_execution","command":"rm -rf x","status":"declined","exit_code":null,"aggregated_output":""}}"#,
+            OutputKind::Codex,
+        );
+        assert_eq!(line, ["  ↳ ✗ "]);
     }
 
     #[test]

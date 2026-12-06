@@ -28,6 +28,10 @@ pub struct CheckResult {
     pub error: Option<String>,
 }
 impl CheckResult {
+    /// The command as one shell-quoted line, as the check log shows it.
+    pub fn command_line(&self) -> String {
+        shell_words::join(&self.command)
+    }
     /// A short result, e.g. "passed", "exit 3", or the launch/timeout error.
     pub fn outcome(&self) -> String {
         match (&self.error, self.status, self.exit_code) {

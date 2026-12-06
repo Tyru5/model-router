@@ -669,3 +669,70 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 }
 /* A file dragged over a box that takes it. */
 [data-dropping="true"] { outline: 2px dashed var(--water); outline-offset: 4px; border-radius: 12px; }
+
+/* activity graph (after zoetrope) */
+.mr-graph { display: flex; flex: 1; flex-direction: column; min-height: 0; outline: none; }
+.mr-graph-main { display: flex; flex: 1; min-height: 0; }
+.mr-graph-canvas { flex: 1; min-width: 0; overflow: auto; background: radial-gradient(circle, var(--rule) 1px, transparent 1px) 0 0 / 18px 18px, var(--deep); }
+.mr-graph-edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.mr-graph-edges path { fill: none; stroke: var(--rule-2); stroke-width: 1.5; }
+.mr-graph-edges path.is-done { stroke: var(--slate); }
+.mr-graph-edges path.is-moving { stroke: var(--water); stroke-dasharray: 6 5; animation: mr-march 0.7s linear infinite; }
+@keyframes mr-march { to { stroke-dashoffset: -11; } }
+.mr-graph-slot { position: absolute; }
+.mr-graph-card { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 9px 11px; overflow: hidden; border: 1px solid var(--rule-2); border-left: 3px solid var(--accent); border-radius: 9px; background: var(--surface); text-align: left; transition: border-color 0.15s, box-shadow 0.15s; }
+.mr-graph-card:hover { border-color: var(--slate); border-left-color: var(--accent); }
+.mr-graph-card.is-selected { box-shadow: 0 0 0 2px var(--teal); }
+.mr-graph-card.is-running { box-shadow: 0 0 0 1px var(--water), 0 0 18px rgba(108, 160, 224, 0.18); }
+.mr-graph-card.is-running.is-selected { box-shadow: 0 0 0 2px var(--teal), 0 0 18px rgba(108, 160, 224, 0.18); }
+.mr-graph-card.is-ghost { border-style: dashed; border-left-style: solid; background: transparent; opacity: 0.65; }
+.mr-graph-card.is-off { opacity: 0.4; }
+.mr-graph-card-head { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--ink); font-size: 13.5px; }
+.mr-graph-card-head b { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mr-graph-status { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; color: var(--slate); font-size: 11.5px; }
+.mr-graph-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.mr-graph-status.is-running { color: var(--water); }
+.mr-graph-status.is-running::before { background: var(--water); animation: mr-pulse 1.2s ease-in-out infinite; }
+.mr-graph-status.is-done::before { background: var(--ok); }
+.mr-graph-status.is-failed { color: var(--red); }
+.mr-graph-status.is-failed::before { background: var(--red); }
+@keyframes mr-pulse { 50% { opacity: 0.3; } }
+.mr-graph-card-sub, .mr-graph-card-now { overflow: hidden; color: var(--faint); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mr-graph-card-now { color: var(--sub); }
+.mr-graph-card-now.is-tool { color: var(--water); font-family: var(--mono); font-size: 11.5px; }
+.mr-graph-card-stats { display: flex; gap: 10px; margin-top: auto; color: var(--faint); font-size: 11px; }
+.mr-graph-chips { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 5px; overflow: hidden; }
+.mr-graph-chip { flex-shrink: 0; padding: 1px 7px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--surface); color: var(--slate); font: 11px/16px var(--mono); white-space: nowrap; }
+.mr-graph-chip.is-pending { border-color: rgba(108, 160, 224, 0.5); color: var(--water); }
+.mr-graph-chip.is-ok { color: var(--ok); }
+.mr-graph-chip.is-err { border-color: rgba(214, 118, 112, 0.5); color: var(--red); }
+.mr-graph-chip.is-unknown { color: var(--faint); }
+.mr-graph-detail { display: flex; flex-direction: column; width: 340px; flex-shrink: 0; min-height: 0; border-left: 1px solid var(--rule); }
+.mr-graph-detail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.mr-graph-detail-body { flex: 1; min-height: 0; padding: 8px 14px 14px; overflow-y: auto; font-size: 12.5px; }
+.mr-graph-step { padding: 4px 0; color: var(--sub); white-space: pre-wrap; word-break: break-word; }
+.mr-graph-step.is-tool { display: flex; gap: 8px; font-family: var(--mono); font-size: 11.5px; }
+.mr-graph-step.is-tool code { color: var(--water); }
+.mr-graph-step-icon { flex-shrink: 0; width: 12px; color: var(--ok); }
+.mr-graph-step.is-pending .mr-graph-step-icon { color: var(--water); }
+.mr-graph-step.is-unknown .mr-graph-step-icon { color: var(--faint); }
+.mr-graph-step.is-cont { padding-top: 0; }
+.mr-graph-step.is-err .mr-graph-step-icon, .mr-graph-step.is-error { color: var(--red); }
+.mr-graph-step-result { color: var(--faint); }
+.mr-graph-step.is-reasoning, .mr-graph-step.is-note { color: var(--faint); }
+.mr-graph-step.is-reasoning { font-style: italic; }
+.mr-graph-step.is-finished, .mr-graph-step.is-handoff { color: var(--ok); }
+.mr-graph-transport { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-top: 1px solid var(--rule); }
+.mr-graph-badge { flex-shrink: 0; width: 64px; color: var(--slate); font: 600 11px var(--mono); }
+.mr-graph-badge.is-live { color: var(--ok); }
+.mr-graph-scrub { position: relative; flex: 1; height: 28px; margin: 0 6px; }
+.mr-graph-scrub svg { position: absolute; inset: 2px 0 6px; width: 100%; height: 20px; }
+.mr-graph-scrub rect { fill: var(--rule-2); }
+.mr-graph-scrub rect.is-past { fill: var(--water); opacity: 0.7; }
+.mr-graph-era { position: absolute; top: 0; bottom: 4px; width: 1px; background: var(--rule-2); pointer-events: none; }
+.mr-graph-scrub input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; cursor: ew-resize; appearance: none; -webkit-appearance: none; }
+.mr-graph-scrub input::-webkit-slider-runnable-track { height: 100%; background: transparent; }
+.mr-graph-scrub input::-webkit-slider-thumb { width: 2px; height: 28px; border-radius: 1px; background: var(--teal); -webkit-appearance: none; box-shadow: 0 0 0 2px rgba(234, 243, 233, 0.15); }
+.mr-graph-scrub input::-moz-range-thumb { width: 2px; height: 28px; border: 0; border-radius: 1px; background: var(--teal); }
+@media (max-width: 1100px) { .mr-graph-detail { width: 280px; } }
+.mr-graph-card.is-skipped { opacity: 0.55; }

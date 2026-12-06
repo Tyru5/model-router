@@ -115,7 +115,8 @@ interface AppStore {
   openProject: (path: string) => Promise<void>;
   refreshRuns: () => Promise<void>;
   selectRun: (runId: string) => Promise<void>;
-  refreshRunArtifacts: (runId: string) => Promise<void>;
+  /** Resolves true when both reads succeeded and their results now show. */
+  refreshRunArtifacts: (runId: string) => Promise<boolean>;
 
   requestPreview: () => Promise<void>;
   closePreview: () => void;
@@ -175,6 +176,8 @@ function isProject(get: () => AppStore, project: string): boolean {
 /** Whether `project` and `runId` are still what the user has open. */
 /** Bumped per refreshRuns call: only the newest one applies its result. */
 let runsSeq = 0;
+/** The same for refreshRunArtifacts: an older, slower read mustn't overwrite a newer one. */
+let artifactsSeq = 0;
 
 function isCurrent(get: () => AppStore, project: string, runId: string): boolean {
   return isProject(get, project) && get().activeRunId === runId;
@@ -463,16 +466,24 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   async refreshRunArtifacts(runId) {
     const project = get().activeProject?.project.path;
-    if (!project) return;
+    // A read for a run no longer shown takes no turn: it would supersede the
+    // shown run's read and then be dropped itself.
+    if (!project || !isCurrent(get, project, runId)) return false;
+    const seq = ++artifactsSeq;
+    let ok = true;
     const [diff, handoffs] = await Promise.all([
-      transport
-        .getRunDiff(project, runId)
-        .catch((): RunDiffDto => ({ run_id: runId, files: [], patch: "", note: "Couldn't load this run's changes." })),
-      transport.getHandoffs(project, runId).catch(() => [] as StageHandoffDto[]),
+      transport.getRunDiff(project, runId).catch((): RunDiffDto => {
+        ok = false;
+        return { run_id: runId, files: [], patch: "", note: "Couldn't load this run's changes." };
+      }),
+      transport.getHandoffs(project, runId).catch(() => {
+        ok = false;
+        return [] as StageHandoffDto[];
+      }),
     ]);
-    if (isCurrent(get, project, runId)) {
-      set({ runDiff: diff, runHandoffs: handoffs });
-    }
+    if (seq !== artifactsSeq || !isCurrent(get, project, runId)) return false;
+    set({ runDiff: diff, runHandoffs: handoffs });
+    return ok;
   },
 
   async requestPreview() {

@@ -159,6 +159,10 @@ export interface HandoffDto {
 /** `engine::StageState`; a stage's error is on its last attempt. */
 export interface StageStateDto {
   status: string;
+  /** Why an enabled stage was skipped (`when_changed`). */
+  skipped_reason?: string | null;
+  /** A forked run reused this stage's result from the run it forked. */
+  inherited?: string | null;
   attempts: AttemptDto[];
   handoff?: HandoffDto | null;
   fan_out?: {
@@ -227,6 +231,42 @@ export interface RunDetailDto {
   ship_outcomes: ShipOutcomeDto[];
   repair_blocked: boolean;
   has_session: boolean;
+}
+
+/** `dto::RunActivityDto`: the run as saved (status and last save, as `RunDto` has them) and its attempts. */
+export interface RunActivityDto {
+  status: string;
+  updated_at: string;
+  attempts: ActivityAttemptDto[];
+}
+
+/** `dto::ActivityAttemptDto`: one stage or fan-out candidate attempt's output. */
+export interface ActivityAttemptDto {
+  stage: number;
+  candidate?: string | null;
+  number: number;
+  harness: string;
+  model: string;
+  status: string;
+  started_at: string;
+  finished_at?: string | null;
+  usage?: AttemptDto["usage"];
+  /** How the event lines were formatted (`OutputKind::name`); `text` is plain terminal text with no tool events. */
+  format: string;
+  /** The provider the attempt's model ran on, if the config named one. */
+  provider?: string | null;
+  /**
+   * stdout.log's display lines, one entry per harness event; `offset` is its
+   * byte offset in the file, which names it across reads; `plain` when it
+   * passed through as plain text, not a harness event. Null when stdout.log
+   * couldn't be read.
+   */
+  events?: Array<{ offset: number; plain: boolean; lines: string[] }> | null;
+  /** The summary of the handoff the attempt produced (its handoff.json); for a ship attempt, what it shipped or previewed. */
+  handoff?: string | null;
+  /** A checks-only stage: no harness ran, and the router wrote its handoff from the checks, after them. */
+  checks_only: boolean;
+  checks: Array<{ command: string; status: "passed" | "failed" | "not_run"; outcome: string }>;
 }
 
 export interface DiffFileDto {

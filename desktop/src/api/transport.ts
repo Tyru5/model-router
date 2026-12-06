@@ -6,6 +6,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { createDemoTransport } from "./demoTransport";
 import type {
   Attachment,
+  RunActivityDto,
   ApplyPlanDto,
   ApplyResultDto,
   CatalogDto,
@@ -154,6 +155,8 @@ export interface DesktopTransport {
   editHandoff(project: string, runId: string, summary: string): Promise<RunDetailDto>;
   forkRun(req: { project: string; run_id: string; stage_id: string; model?: string | null }): Promise<RunDetailDto>;
   getRunDiff(project: string, runId: string, stageId?: string | null): Promise<RunDiffDto>;
+  /** Every stage and fan-out candidate attempt's output, in the order they started. */
+  getRunActivity(project: string, runId: string): Promise<RunActivityDto>;
   getHandoffs(project: string, runId: string): Promise<StageHandoffDto[]>;
   applyWorktreePlan(project: string, runId: string): Promise<ApplyPlanDto>;
   applyWorktree(
@@ -255,6 +258,7 @@ function createTauriTransport(): DesktopTransport {
     forkRun: (req) => invoke("fork_run", { req }),
     getRunDiff: (project, runId, stageId) =>
       invoke("get_run_diff", { project, runId, stageId: stageId ?? null }),
+    getRunActivity: (project, runId) => invoke("get_run_activity", { project, runId }),
     getHandoffs: (project, runId) => invoke("get_handoffs", { project, runId }),
     applyWorktreePlan: (project, runId) => invoke("apply_worktree_plan", { project, runId }),
     applyWorktree: (project, runId, checkOnly, approvedDigest) =>
@@ -388,6 +392,7 @@ function createHttpTransport(): DesktopTransport {
     forkRun: (req) => httpCmd("fork_run", req),
     getRunDiff: (project, runId, stageId) =>
       httpCmd("get_run_diff", { project, run_id: runId, stage_id: stageId ?? null }),
+    getRunActivity: (project, runId) => httpCmd("get_run_activity", { project, run_id: runId }),
     getHandoffs: (project, runId) => httpCmd("get_handoffs", { project, run_id: runId }),
     applyWorktreePlan: (project, runId) =>
       httpCmd("apply_worktree_plan", { project, run_id: runId }),

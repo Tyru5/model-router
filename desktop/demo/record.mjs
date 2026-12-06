@@ -146,6 +146,7 @@ for (const item of calls.list_runs) {
   const id = item.summary.id;
   await save(`get_run:${id}`, "get_run", { run_id: id });
   await save(`get_handoffs:${id}`, "get_handoffs", { run_id: id });
+  await save(`get_run_activity:${id}`, "get_run_activity", { run_id: id });
   await save(`get_run_diff:${id}:`, "get_run_diff", { run_id: id, stage_id: null });
   for (const stage of calls[`get_run:${id}`].run.workflow.stages) {
     await save(`get_run_diff:${id}:${stage.id}`, "get_run_diff", { run_id: id, stage_id: stage.id });

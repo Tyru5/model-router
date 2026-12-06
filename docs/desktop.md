@@ -71,8 +71,52 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   is live, a playhead moves and dashed forecast clips show when the remaining
   stages should land. Drag the ruler to scrub; **Replay** rebuilds the run
   from its first attempt. Below the lanes, the selected attempt's inspector:
-  Terminal, Output (that attempt's section, or all of it), Changes (that
-  stage's latest attempt, or the whole run's), and Handoff.
+  Terminal, Activity, Output (that attempt's section, or all of it), Changes
+  (that stage's latest attempt, or the whole run's), and Handoff.
+- **Activity** (`AgentGraph.tsx`, `activity.ts`): the run as a flow graph,
+  after [zoetrope](https://github.com/furkankly/zoetrope) (MIT; its approach,
+  not its code). One column per enabled stage, one card per stage attempt or
+  fan-out candidate: status, the tool running now (`⚒ name args`) or its last
+  message, tool count, and tokens; up to three tool chips under it (`⚒ Read
+  ×2 ✓`, `…` while running, `✗` when the latest call failed, `·` when no
+  result says how it went: web searches and Codex MCP calls never get one).
+  A stage with no attempt says why (skipped and its reason, reused by a
+  fork, not started). Edges follow the workflow (`after`, else
+  the stage before, through stages that are off; a fan-out's judge feeds the
+  stages after it), into every attempt and out of each candidate's latest
+  attempt before it, including candidates a rewind discarded; the edge
+  into the agent working now moves, and the view scrolls to it. Clicking a
+  card selects that attempt (in the lanes too; a candidate selects its
+  stage) and lists its tool calls with results, messages, reasoning, and
+  the summary of the handoff the router accepted from it (its
+  `handoff.json`, once its record says it was accepted; for a ship attempt, its `ship.json` outcome or else its
+  `plan.json` preview) beside the graph; a message shows a `<router-handoff>`
+  block as written. Router checks show as `check` calls. The timeline
+  under it has one position per output line, not wall time, with a sparkline
+  of tool calls and a tick per attempt start: drag to see the run as it stood
+  then (agents un-finish, counts fall), **Space** plays (about 8 s for any
+  run), `[` `]` step between attempts, `g` or `End` (or **Live**) returns to
+  the end. It reads every stage and candidate attempt's `stdout.log`
+  (`get_run_activity`: the last 256 KiB each, opened beneath the run
+  directory without following links) whichever process drove the run, and
+  again while the run or an attempt is still going, or the run is pending
+  (as it is while a transient retry waits out its delay): every second,
+  slowing to every 8 s while nothing changes. When another process saved the run since
+  the run view last read it (an attempt started or ended, or the run
+  ended), the run view refreshes. A paused timeline
+  holds its line as earlier attempts grow and old output leaves the 256 KiB
+  tail. Limits: attempts replay one
+  after another in the order they started, so overlapping attempts don't
+  interleave; a result line names no call, so it answers the oldest call
+  still waiting: calls that overlap, or one whose start left the tail while
+  a later call waits, can swap results, and a result with no call waiting
+  shows on its own; one whose output starts with `✗ ` reads as failed; a
+  message's later lines in the same harness event belong to the message,
+  even one that looks like a result;
+  a run another process drives shows its working attempt as stopped, as
+  the lanes do; interactive and text-only attempts show their lines
+  without tool calls; delegation wake turns and handoff repair nudges are
+  not shown.
 - **Workflows**: per stage, one picker for harness, model, and effort (a
   harness rail with each harness's installed version, that harness's models
   read with the same catalog as **List models**, searchable, with

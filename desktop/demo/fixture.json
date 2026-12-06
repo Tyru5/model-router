@@ -1,6 +1,6 @@
 {
  "project": "/Users/you/src/payments-api",
- "recorded_at": "2026-12-06T04:16:56.542Z",
+ "recorded_at": "2026-12-06T06:28:05.582Z",
  "calls": {
   "health": {
    "ok": true,
@@ -251,9 +251,9 @@
   "list_runs": [
    {
     "summary": {
-     "id": "20261206-041605-861f07dd",
-     "created_at": "2026-12-06T04:16:05.882627499Z",
-     "updated_at": "2026-12-06T04:16:55.664910665Z",
+     "id": "20261206-062714-e4be00fa",
+     "created_at": "2026-12-06T06:27:14.479588679Z",
+     "updated_at": "2026-12-06T06:28:04.383837672Z",
      "status": "awaiting_confirmation",
      "workflow": "Feature development",
      "task": "Webhook retries ignore the Retry-After header. Respect it, cap at 10 minutes, add a test.",
@@ -271,9 +271,9 @@
    },
    {
     "summary": {
-     "id": "20261206-041551-649b8211",
-     "created_at": "2026-12-06T04:15:51.458610487Z",
-     "updated_at": "2026-12-06T04:16:05.555776063Z",
+     "id": "20261206-062700-8191dac2",
+     "created_at": "2026-12-06T06:27:00.069298131Z",
+     "updated_at": "2026-12-06T06:27:14.170503179Z",
      "status": "failed",
      "workflow": "Quick fix",
      "task": "Upgrade the Stripe SDK to v12 and fix the breaking changes.",
@@ -292,9 +292,9 @@
    },
    {
     "summary": {
-     "id": "20261206-041531-6309305c",
-     "created_at": "2026-12-06T04:15:31.883217820Z",
-     "updated_at": "2026-12-06T04:15:51.066850606Z",
+     "id": "20261206-062640-49332696",
+     "created_at": "2026-12-06T06:26:40.494768444Z",
+     "updated_at": "2026-12-06T06:26:59.686879907Z",
      "status": "complete",
      "workflow": "Quick fix",
      "task": "Make POST /refunds idempotent: accept an Idempotency-Key header and replay the first response for 24 hours.",
@@ -319,7 +319,7 @@
     "/bin"
    ],
    "from_cache": false,
-   "updated_at": "2026-12-06T04:15:31.792344041+00:00",
+   "updated_at": "2026-12-06T06:26:40.402122487+00:00",
    "note": null
   },
   "doctor": {
@@ -1431,13 +1431,13 @@
    "live_terminals": 0,
    "attention_count": 2
   },
-  "ship_plan:20261206-041605-861f07dd": {
-   "run_id": "20261206-041605-861f07dd",
-   "digest": "fe9950d447e9b8d3",
-   "preview": "Ship preview: nothing has been committed yet.\n\nWorkspace: /Users/you/src/payments-api\nBranch: mr/20261206-041605-861f07dd-webhook-retries-ignore-the-retry-after-h (new, from main at 165917d6ee77)\nAuthor: You <you@example.com>\n\nCommit 2 files, +42 -7:\n  M  payments/webhooks.py  +21 -4\n  M  tests/test_webhooks.py  +21 -3\n\nCommit message:\n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n    \n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n    \n    From model-router run 20261206-041605-861f07dd.\n\nPush: no\nDraft PR: no\n",
-   "branch": "mr/20261206-041605-861f07dd-webhook-retries-ignore-the-retry-after-h",
+  "ship_plan:20261206-062714-e4be00fa": {
+   "run_id": "20261206-062714-e4be00fa",
+   "digest": "cafb98cf5b0d324b",
+   "preview": "Ship preview: nothing has been committed yet.\n\nWorkspace: /Users/you/src/payments-api\nBranch: mr/20261206-062714-e4be00fa-webhook-retries-ignore-the-retry-after-h (new, from main at 64f5edfc9d9e)\nAuthor: You <you@example.com>\n\nCommit 2 files, +43 -8:\n  M  payments/webhooks.py  +22 -5\n  M  tests/test_webhooks.py  +21 -3\n\nCommit message:\n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n    \n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n    \n    From model-router run 20261206-062714-e4be00fa.\n\nPush: no\nDraft PR: no\n",
+   "branch": "mr/20261206-062714-e4be00fa-webhook-retries-ignore-the-retry-after-h",
    "base": "main",
-   "commit_message": "Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n\nWebhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n\nFrom model-router run 20261206-041605-861f07dd.\n",
+   "commit_message": "Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n\nWebhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n\nFrom model-router run 20261206-062714-e4be00fa.\n",
    "files": [
     "payments/webhooks.py",
     "tests/test_webhooks.py"
@@ -1447,8 +1447,8 @@
    "warnings": [],
    "pull_request": false,
    "flagged_git_config": [],
-   "plan_dir": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/05-ship/attempt-001",
-   "patch": "diff --git a/payments/webhooks.py b/payments/webhooks.py\nindex 3d256d0..1456446 100644\n--- a/payments/webhooks.py\n+++ b/payments/webhooks.py\n@@ -1,17 +1,35 @@\n \"\"\"Outbound webhook delivery with retries.\"\"\"\n \n import random\n+from datetime import datetime, timezone\n+from email.utils import parsedate_to_datetime\n import time\n \n import requests\n \n BASE_DELAY = 2\n MAX_BACKOFF = 900\n+MAX_RETRY_AFTER = 600  # 10 minutes\n MAX_ATTEMPTS = 8\n \n \n-def retry_delay(attempt):\n-    \"\"\"Seconds to wait before retrying a failed delivery.\"\"\"\n+def retry_delay(response, attempt, now=None):\n+    \"\"\"Seconds to wait before retrying a failed delivery.\n+\n+    Honours Retry-After in both forms (delta-seconds and HTTP-date), capped\n+    at MAX_RETRY_AFTER so one endpoint can't park a delivery for hours.\n+    \"\"\"\n+    header = response.headers.get(\"Retry-After\", \"\").strip()\n+    if header.isdigit():\n+        return min(int(header), MAX_RETRY_AFTER)\n+    if header:\n+        try:\n+            when = parsedate_to_datetime(header)\n+        except (TypeError, ValueError):\n+            when = None\n+        if when is not None:\n+            now = now or datetime.now(timezone.utc)\n+            return max(0, min((when - now).total_seconds(), MAX_RETRY_AFTER))\n     return min(BASE_DELAY * 2 ** attempt, MAX_BACKOFF)\n \n \n@@ -22,6 +40,5 @@ def deliver(endpoint, payload, sleep=time.sleep):\n             return response\n         if response.status_code not in (429, 500, 502, 503, 504):\n             response.raise_for_status()\n-        retry_after = response.headers.get(\"Retry-After\")\n-        sleep(retry_delay(attempt) + random.random())\n+        sleep(retry_delay(response, attempt) + random.random())\n     raise RuntimeError(f\"{endpoint.url}: gave up after {MAX_ATTEMPTS} attempts\")\ndiff --git a/tests/test_webhooks.py b/tests/test_webhooks.py\nindex 7530493..75446d1 100644\n--- a/tests/test_webhooks.py\n+++ b/tests/test_webhooks.py\n@@ -1,3 +1,5 @@\n+from datetime import datetime, timezone\n+\n from payments.webhooks import retry_delay\n \n \n@@ -8,9 +10,25 @@ class FakeResponse:\n \n \n def test_backoff_doubles():\n-    assert retry_delay(1) == 4\n-    assert retry_delay(2) == 8\n+    assert retry_delay(FakeResponse(503), 1) == 4\n+    assert retry_delay(FakeResponse(503), 2) == 8\n \n \n def test_backoff_is_capped():\n-    assert retry_delay(20) == 900\n+    assert retry_delay(FakeResponse(503), 20) == 900\n+\n+\n+def test_retry_after_seconds_wins_over_backoff():\n+    response = FakeResponse(503, {\"Retry-After\": \"120\"})\n+    assert retry_delay(response, attempt=1) == 120\n+\n+\n+def test_retry_after_is_capped_at_ten_minutes():\n+    response = FakeResponse(429, {\"Retry-After\": \"86400\"})\n+    assert retry_delay(response, attempt=1) == 600\n+\n+\n+def test_retry_after_http_date():\n+    now = datetime(2026, 12, 4, 21, 0, 0, tzinfo=timezone.utc)\n+    response = FakeResponse(503, {\"Retry-After\": \"Fri, 04 Dec 2026 21:02:00 GMT\"})\n+    assert retry_delay(response, attempt=1, now=now) == 120\n",
+   "plan_dir": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/05-ship/attempt-001",
+   "patch": "diff --git a/payments/webhooks.py b/payments/webhooks.py\nindex d753c5d..1456446 100644\n--- a/payments/webhooks.py\n+++ b/payments/webhooks.py\n@@ -1,18 +1,36 @@\n \"\"\"Outbound webhook delivery with retries.\"\"\"\n \n import random\n+from datetime import datetime, timezone\n+from email.utils import parsedate_to_datetime\n import time\n \n import requests\n \n BASE_DELAY = 2\n MAX_BACKOFF = 900\n+MAX_RETRY_AFTER = 600  # 10 minutes\n MAX_ATTEMPTS = 8\n \n \n-def retry_delay(attempt):\n-    \"\"\"Seconds to wait before retrying a failed delivery.\"\"\"\n-    return min(BASE_DELAY * 2**attempt, MAX_BACKOFF)\n+def retry_delay(response, attempt, now=None):\n+    \"\"\"Seconds to wait before retrying a failed delivery.\n+\n+    Honours Retry-After in both forms (delta-seconds and HTTP-date), capped\n+    at MAX_RETRY_AFTER so one endpoint can't park a delivery for hours.\n+    \"\"\"\n+    header = response.headers.get(\"Retry-After\", \"\").strip()\n+    if header.isdigit():\n+        return min(int(header), MAX_RETRY_AFTER)\n+    if header:\n+        try:\n+            when = parsedate_to_datetime(header)\n+        except (TypeError, ValueError):\n+            when = None\n+        if when is not None:\n+            now = now or datetime.now(timezone.utc)\n+            return max(0, min((when - now).total_seconds(), MAX_RETRY_AFTER))\n+    return min(BASE_DELAY * 2 ** attempt, MAX_BACKOFF)\n \n \n def deliver(endpoint, payload, sleep=time.sleep):\n@@ -22,6 +40,5 @@ def deliver(endpoint, payload, sleep=time.sleep):\n             return response\n         if response.status_code not in (429, 500, 502, 503, 504):\n             response.raise_for_status()\n-        retry_after = response.headers.get(\"Retry-After\")\n-        sleep(retry_delay(attempt) + random.random())\n+        sleep(retry_delay(response, attempt) + random.random())\n     raise RuntimeError(f\"{endpoint.url}: gave up after {MAX_ATTEMPTS} attempts\")\ndiff --git a/tests/test_webhooks.py b/tests/test_webhooks.py\nindex 7530493..75446d1 100644\n--- a/tests/test_webhooks.py\n+++ b/tests/test_webhooks.py\n@@ -1,3 +1,5 @@\n+from datetime import datetime, timezone\n+\n from payments.webhooks import retry_delay\n \n \n@@ -8,9 +10,25 @@ class FakeResponse:\n \n \n def test_backoff_doubles():\n-    assert retry_delay(1) == 4\n-    assert retry_delay(2) == 8\n+    assert retry_delay(FakeResponse(503), 1) == 4\n+    assert retry_delay(FakeResponse(503), 2) == 8\n \n \n def test_backoff_is_capped():\n-    assert retry_delay(20) == 900\n+    assert retry_delay(FakeResponse(503), 20) == 900\n+\n+\n+def test_retry_after_seconds_wins_over_backoff():\n+    response = FakeResponse(503, {\"Retry-After\": \"120\"})\n+    assert retry_delay(response, attempt=1) == 120\n+\n+\n+def test_retry_after_is_capped_at_ten_minutes():\n+    response = FakeResponse(429, {\"Retry-After\": \"86400\"})\n+    assert retry_delay(response, attempt=1) == 600\n+\n+\n+def test_retry_after_http_date():\n+    now = datetime(2026, 12, 4, 21, 0, 0, tzinfo=timezone.utc)\n+    response = FakeResponse(503, {\"Retry-After\": \"Fri, 04 Dec 2026 21:02:00 GMT\"})\n+    assert retry_delay(response, attempt=1, now=now) == 120\n",
    "stage_confirmation": true
   },
   "preview_run:Feature development": {
@@ -1595,18 +1595,18 @@
    ],
    "effort_source": "documented Codex levels"
   },
-  "get_run:20261206-041605-861f07dd": {
+  "get_run:20261206-062714-e4be00fa": {
    "run": {
     "version": 1,
     "revision": 21,
-    "id": "20261206-041605-861f07dd",
-    "created_at": "2026-12-06T04:16:05.882627499Z",
-    "updated_at": "2026-12-06T04:16:55.664910665Z",
+    "id": "20261206-062714-e4be00fa",
+    "created_at": "2026-12-06T06:27:14.479588679Z",
+    "updated_at": "2026-12-06T06:28:04.383837672Z",
     "project": "/Users/you/src/payments-api",
     "workspace": "/Users/you/src/payments-api",
     "execution_checkout": "/Users/you/src/payments-api",
-    "baseline": "bf175146103279e794e7e288fb14bb92230d32b8",
-    "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd",
+    "baseline": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+    "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa",
     "worktree": false,
     "task": "Webhook retries ignore the Retry-After header. Respect it, cap at 10 minutes, add a test.",
     "workflow": {
@@ -1778,17 +1778,17 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:16:05.929796244Z",
-        "finished_at": "2026-12-06T04:16:12.965879120Z",
+        "started_at": "2026-12-06T06:27:14.534220695Z",
+        "finished_at": "2026-12-06T06:27:21.574173859Z",
         "model": "gpt-5.6-sol",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/01-investigate/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041605-861f07dd/investigate-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/01-investigate/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062714-e4be00fa/investigate-001.json",
         "error": null,
-        "tree_before": "bf175146103279e794e7e288fb14bb92230d32b8",
-        "tree_after": "bf175146103279e794e7e288fb14bb92230d32b8",
+        "tree_before": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+        "tree_after": "b09dfd99538a126f19078b29a06ec28fc94e8949",
         "usage": {
          "input_tokens": 19500,
          "output_tokens": 1400,
@@ -1826,16 +1826,16 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:16:13.003679539Z",
-        "finished_at": "2026-12-06T04:16:27.040228495Z",
+        "started_at": "2026-12-06T06:27:21.614782441Z",
+        "finished_at": "2026-12-06T06:27:35.655974655Z",
         "model": "opus-5.5",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/02-implement/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041605-861f07dd/implement-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/02-implement/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062714-e4be00fa/implement-001.json",
         "error": null,
-        "tree_before": "bf175146103279e794e7e288fb14bb92230d32b8",
+        "tree_before": "b09dfd99538a126f19078b29a06ec28fc94e8949",
         "tree_after": "a3d1fdb51bfe59ce9e8c164a3b049c36ba198c86",
         "usage": {
          "input_tokens": 43100,
@@ -1847,14 +1847,14 @@
        },
        {
         "number": 2,
-        "started_at": "2026-12-06T04:16:32.155008853Z",
-        "finished_at": "2026-12-06T04:16:46.193583465Z",
+        "started_at": "2026-12-06T06:27:40.779489211Z",
+        "finished_at": "2026-12-06T06:27:54.821832349Z",
         "model": "opus-5.5",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/02-implement/attempt-002",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041605-861f07dd/implement-002.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/02-implement/attempt-002",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062714-e4be00fa/implement-002.json",
         "error": null,
         "tree_before": "a3d1fdb51bfe59ce9e8c164a3b049c36ba198c86",
         "tree_after": "450c09bf411c0b5baa62d03888b639b32f773aef",
@@ -1895,14 +1895,14 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:16:27.079133426Z",
-        "finished_at": "2026-12-06T04:16:32.115858475Z",
+        "started_at": "2026-12-06T06:27:35.699205174Z",
+        "finished_at": "2026-12-06T06:27:40.737840693Z",
         "model": "smart",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/03-review/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041605-861f07dd/review-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/03-review/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062714-e4be00fa/review-001.json",
         "error": null,
         "tree_before": "a3d1fdb51bfe59ce9e8c164a3b049c36ba198c86",
         "tree_after": "a3d1fdb51bfe59ce9e8c164a3b049c36ba198c86",
@@ -1916,14 +1916,14 @@
        },
        {
         "number": 2,
-        "started_at": "2026-12-06T04:16:46.231046114Z",
-        "finished_at": "2026-12-06T04:16:51.267150735Z",
+        "started_at": "2026-12-06T06:27:54.866554988Z",
+        "finished_at": "2026-12-06T06:27:59.905853218Z",
         "model": "smart",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/03-review/attempt-002",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041605-861f07dd/review-002.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/03-review/attempt-002",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062714-e4be00fa/review-002.json",
         "error": null,
         "tree_before": "450c09bf411c0b5baa62d03888b639b32f773aef",
         "tree_after": "450c09bf411c0b5baa62d03888b639b32f773aef",
@@ -1963,14 +1963,14 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:16:51.303103605Z",
-        "finished_at": "2026-12-06T04:16:55.339704175Z",
+        "started_at": "2026-12-06T06:27:59.949294028Z",
+        "finished_at": "2026-12-06T06:28:03.988540890Z",
         "model": "kimi-k3",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/04-summary/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041605-861f07dd/summary-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/04-summary/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062714-e4be00fa/summary-001.json",
         "error": null,
         "tree_before": "450c09bf411c0b5baa62d03888b639b32f773aef",
         "tree_after": "450c09bf411c0b5baa62d03888b639b32f773aef",
@@ -2013,21 +2013,21 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:16:55.373709094Z",
-        "finished_at": "2026-12-06T04:16:55.664895983Z",
+        "started_at": "2026-12-06T06:28:04.021220388Z",
+        "finished_at": "2026-12-06T06:28:04.383823049Z",
         "model": "",
         "mode": "unattended",
         "status": "complete",
         "exit_code": null,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/05-ship/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/runs/20261206-041605-861f07dd/05-ship/attempt-001/handoff.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/05-ship/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/runs/20261206-062714-e4be00fa/05-ship/attempt-001/handoff.json",
         "error": null,
         "tree_before": "450c09bf411c0b5baa62d03888b639b32f773aef",
         "tree_after": "450c09bf411c0b5baa62d03888b639b32f773aef"
        }
       ],
       "handoff": {
-       "summary": "Ship preview: nothing has been committed yet.\n\nWorkspace: /Users/you/src/payments-api\nBranch: mr/20261206-041605-861f07dd-webhook-retries-ignore-the-retry-after-h (new, from main at 165917d6ee77)\nAuthor: You <you@example.com>\n\nCommit 2 files, +42 -7:\n  M  payments/webhooks.py  +21 -4\n  M  tests/test_webhooks.py  +21 -3\n\nCommit message:\n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n    \n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n    \n    From model-router run 20261206-041605-861f07dd.\n\nPush: no\nDraft PR: no\n\nPlan fe9950d447e9b8d3. Advance to ship; retry to plan again.\n",
+       "summary": "Ship preview: nothing has been committed yet.\n\nWorkspace: /Users/you/src/payments-api\nBranch: mr/20261206-062714-e4be00fa-webhook-retries-ignore-the-retry-after-h (new, from main at 64f5edfc9d9e)\nAuthor: You <you@example.com>\n\nCommit 2 files, +43 -8:\n  M  payments/webhooks.py  +22 -5\n  M  tests/test_webhooks.py  +21 -3\n\nCommit message:\n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n    \n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n    \n    From model-router run 20261206-062714-e4be00fa.\n\nPush: no\nDraft PR: no\n\nPlan cafb98cf5b0d324b. Advance to ship; retry to plan again.\n",
        "verdict": "complete",
        "findings": [],
        "decisions": [],
@@ -2127,11 +2127,11 @@
     "Ship preview: nothing has been committed yet.",
     "",
     "Workspace: /Users/you/src/payments-api",
-    "Branch: mr/20261206-041605-861f07dd-webhook-retries-ignore-the-retry-after-h (new, from main at 165917d6ee77)",
+    "Branch: mr/20261206-062714-e4be00fa-webhook-retries-ignore-the-retry-after-h (new, from main at 64f5edfc9d9e)",
     "Author: You <you@example.com>",
     "",
-    "Commit 2 files, +42 -7:",
-    "  M  payments/webhooks.py  +21 -4",
+    "Commit 2 files, +43 -8:",
+    "  M  payments/webhooks.py  +22 -5",
     "  M  tests/test_webhooks.py  +21 -3",
     "",
     "Commit message:",
@@ -2139,12 +2139,12 @@
     "    ",
     "    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.",
     "    ",
-    "    From model-router run 20261206-041605-861f07dd.",
+    "    From model-router run 20261206-062714-e4be00fa.",
     "",
     "Push: no",
     "Draft PR: no",
     "",
-    "Plan fe9950d447e9b8d3. Advance to ship; retry to plan again."
+    "Plan cafb98cf5b0d324b. Advance to ship; retry to plan again."
    ],
    "last_outcome": {
     "kind": "confirm"
@@ -2159,7 +2159,7 @@
    "repair_blocked": false,
    "has_session": false
   },
-  "get_handoffs:20261206-041605-861f07dd": [
+  "get_handoffs:20261206-062714-e4be00fa": [
    {
     "stage_id": "investigate",
     "stage_name": "Investigate",
@@ -2274,7 +2274,7 @@
     "stage_name": "Ship",
     "role": "ship",
     "handoff": {
-     "summary": "Ship preview: nothing has been committed yet.\n\nWorkspace: /Users/you/src/payments-api\nBranch: mr/20261206-041605-861f07dd-webhook-retries-ignore-the-retry-after-h (new, from main at 165917d6ee77)\nAuthor: You <you@example.com>\n\nCommit 2 files, +42 -7:\n  M  payments/webhooks.py  +21 -4\n  M  tests/test_webhooks.py  +21 -3\n\nCommit message:\n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n    \n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n    \n    From model-router run 20261206-041605-861f07dd.\n\nPush: no\nDraft PR: no\n\nPlan fe9950d447e9b8d3. Advance to ship; retry to plan again.\n",
+     "summary": "Ship preview: nothing has been committed yet.\n\nWorkspace: /Users/you/src/payments-api\nBranch: mr/20261206-062714-e4be00fa-webhook-retries-ignore-the-retry-after-h (new, from main at 64f5edfc9d9e)\nAuthor: You <you@example.com>\n\nCommit 2 files, +43 -8:\n  M  payments/webhooks.py  +22 -5\n  M  tests/test_webhooks.py  +21 -3\n\nCommit message:\n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped\n    \n    Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\n    \n    From model-router run 20261206-062714-e4be00fa.\n\nPush: no\nDraft PR: no\n\nPlan cafb98cf5b0d324b. Advance to ship; retry to plan again.\n",
      "verdict": "complete",
      "findings": [],
      "decisions": [],
@@ -2288,9 +2288,432 @@
     }
    }
   ],
-  "get_run_diff:20261206-041605-861f07dd:": {
-   "run_id": "20261206-041605-861f07dd",
-   "from_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_activity:20261206-062714-e4be00fa": {
+   "status": "awaiting_confirmation",
+   "updated_at": "2026-12-06T06:28:04.383837672Z",
+   "attempts": [
+    {
+     "stage": 0,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-codex",
+     "model": "gpt-5.6-sol",
+     "status": "complete",
+     "started_at": "2026-12-06T06:27:14.534220695+00:00",
+     "finished_at": "2026-12-06T06:27:21.574173859+00:00",
+     "usage": {
+      "input_tokens": 19500,
+      "output_tokens": 1400,
+      "cache_read_tokens": 9100,
+      "cost_usd": 0.0756
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-research-1 · gpt-5.6-sol"
+       ]
+      },
+      {
+       "offset": 130,
+       "plain": false,
+       "lines": [
+        "⚙ Read payments/webhooks.py"
+       ]
+      },
+      {
+       "offset": 325,
+       "plain": false,
+       "lines": [
+        "⚙ Bash rg -n 'Retry-After|retry_delay' payments tests"
+       ]
+      },
+      {
+       "offset": 544,
+       "plain": false,
+       "lines": [
+        "⚙ Read tests/test_webhooks.py"
+       ]
+      },
+      {
+       "offset": 741,
+       "plain": false,
+       "lines": [
+        "● Retry-After is parsed in `deliver()` and then dropped: `retry_delay()` only looks at the attempt number, so every retry uses exponential backoff.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"deliver() reads Retry-After but retry_delay() never sees it; every retry falls back to exponential backoff (2s doubling, capped at 15 min).\", \"verdict\": \"complete\", \"findings\": [{\"severity\": \"advisory\", \"description\": \"Providers send Retry-After as seconds or as an HTTP-date; both need handling.\"}], \"decisions\": [\"Change retry_delay() to take the response; keep backoff as the fallback.\"], \"files_changed\": [], \"tests\": [], \"next_steps\": [\"Pass the response into retry_delay()\", \"Cap the wait\", \"Test both header forms\"], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1640,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.08"
+       ]
+      }
+     ],
+     "handoff": "deliver() reads Retry-After but retry_delay() never sees it; every retry falls back to exponential backoff (2s doubling, capped at 15 min).",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 1,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-claude",
+     "model": "opus-5.5",
+     "status": "complete",
+     "started_at": "2026-12-06T06:27:21.614782441+00:00",
+     "finished_at": "2026-12-06T06:27:35.655974655+00:00",
+     "usage": {
+      "input_tokens": 43100,
+      "output_tokens": 5200,
+      "cache_read_tokens": 20900,
+      "cost_usd": 0.2034
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-implementation-1 · opus-5.5"
+       ]
+      },
+      {
+       "offset": 133,
+       "plain": false,
+       "lines": [
+        "⚙ Edit payments/webhooks.py"
+       ]
+      },
+      {
+       "offset": 325,
+       "plain": false,
+       "lines": [
+        "⚙ Edit tests/test_webhooks.py"
+       ]
+      },
+      {
+       "offset": 519,
+       "plain": false,
+       "lines": [
+        "⚙ Bash pytest tests/test_webhooks.py -q"
+       ]
+      },
+      {
+       "offset": 721,
+       "plain": false,
+       "lines": [
+        "● retry_delay() now takes the response and uses Retry-After seconds when present. 4 passed.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"retry_delay() honours a numeric Retry-After header and falls back to backoff.\", \"verdict\": \"complete\", \"findings\": [], \"decisions\": [\"Kept the backoff path unchanged for responses without the header.\"], \"files_changed\": [\"payments/webhooks.py\", \"tests/test_webhooks.py\"], \"tests\": [{\"command\": \"pytest tests/test_webhooks.py\", \"status\": \"passed\", \"required\": true}], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1402,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.20"
+       ]
+      }
+     ],
+     "handoff": "retry_delay() honours a numeric Retry-After header and falls back to backoff.",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 2,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-amp",
+     "model": "smart",
+     "status": "complete",
+     "started_at": "2026-12-06T06:27:35.699205174+00:00",
+     "finished_at": "2026-12-06T06:27:40.737840693+00:00",
+     "usage": {
+      "input_tokens": 24900,
+      "output_tokens": 1900,
+      "cache_read_tokens": 11800,
+      "cost_usd": 0.0993
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-review-1 · smart"
+       ]
+      },
+      {
+       "offset": 122,
+       "plain": false,
+       "lines": [
+        "⚙ Bash git diff -- payments tests"
+       ]
+      },
+      {
+       "offset": 315,
+       "plain": false,
+       "lines": [
+        "⚙ Read payments/webhooks.py"
+       ]
+      },
+      {
+       "offset": 504,
+       "plain": false,
+       "lines": [
+        "● Two problems: the header is uncapped, and HTTP-date values are ignored.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"Needs changes: Retry-After is uncapped, and the HTTP-date form is ignored.\", \"verdict\": \"needs_changes\", \"findings\": [{\"severity\": \"blocking\", \"description\": \"No cap: `Retry-After: 86400` parks a delivery for a day. The task asks for 10 minutes.\"}, {\"severity\": \"blocking\", \"description\": \"`Retry-After: Fri, 04 Dec 2026 21:02:00 GMT` falls through to backoff. RFC 9110 allows HTTP-dates.\"}], \"decisions\": [], \"files_changed\": [], \"tests\": [{\"command\": \"pytest tests/test_webhooks.py\", \"status\": \"passed\", \"required\": true}], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1333,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.10"
+       ]
+      }
+     ],
+     "handoff": "Needs changes: Retry-After is uncapped, and the HTTP-date form is ignored.",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 1,
+     "candidate": null,
+     "number": 2,
+     "harness": "demo-claude",
+     "model": "opus-5.5",
+     "status": "complete",
+     "started_at": "2026-12-06T06:27:40.779489211+00:00",
+     "finished_at": "2026-12-06T06:27:54.821832349+00:00",
+     "usage": {
+      "input_tokens": 44400,
+      "output_tokens": 5200,
+      "cache_read_tokens": 20900,
+      "cost_usd": 0.2034
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-implementation-2 · opus-5.5"
+       ]
+      },
+      {
+       "offset": 133,
+       "plain": false,
+       "lines": [
+        "⚙ Read review findings"
+       ]
+      },
+      {
+       "offset": 320,
+       "plain": false,
+       "lines": [
+        "⚙ Edit payments/webhooks.py"
+       ]
+      },
+      {
+       "offset": 512,
+       "plain": false,
+       "lines": [
+        "⚙ Edit tests/test_webhooks.py"
+       ]
+      },
+      {
+       "offset": 706,
+       "plain": false,
+       "lines": [
+        "⚙ Bash pytest tests/test_webhooks.py -q"
+       ]
+      },
+      {
+       "offset": 908,
+       "plain": false,
+       "lines": [
+        "● Added the 10-minute cap and HTTP-date parsing, with a test for each. 6 passed.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"Retry-After is honoured in both forms and capped at 10 minutes (MAX_RETRY_AFTER = 600).\", \"verdict\": \"complete\", \"findings\": [], \"decisions\": [\"A past or unparseable HTTP-date falls back to 0 or backoff instead of raising.\", \"The cap applies only to Retry-After; backoff keeps its 15-minute ceiling.\"], \"files_changed\": [\"payments/webhooks.py\", \"tests/test_webhooks.py\"], \"tests\": [{\"command\": \"pytest tests/test_webhooks.py\", \"status\": \"passed\", \"required\": true}], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1680,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.20"
+       ]
+      }
+     ],
+     "handoff": "Retry-After is honoured in both forms and capped at 10 minutes (MAX_RETRY_AFTER = 600).",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 2,
+     "candidate": null,
+     "number": 2,
+     "harness": "demo-amp",
+     "model": "smart",
+     "status": "complete",
+     "started_at": "2026-12-06T06:27:54.866554988+00:00",
+     "finished_at": "2026-12-06T06:27:59.905853218+00:00",
+     "usage": {
+      "input_tokens": 26200,
+      "output_tokens": 1900,
+      "cache_read_tokens": 11800,
+      "cost_usd": 0.0993
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-review-2 · smart"
+       ]
+      },
+      {
+       "offset": 122,
+       "plain": false,
+       "lines": [
+        "⚙ Bash git diff -- payments tests"
+       ]
+      },
+      {
+       "offset": 315,
+       "plain": false,
+       "lines": [
+        "⚙ Bash pytest -q"
+       ]
+      },
+      {
+       "offset": 491,
+       "plain": false,
+       "lines": [
+        "● Both findings are fixed and covered by tests.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"Pass: the cap and HTTP-date handling are in, each with a test. Full suite green.\", \"verdict\": \"pass\", \"findings\": [{\"severity\": \"advisory\", \"description\": \"Consider logging when the cap truncates a provider's Retry-After.\"}], \"decisions\": [], \"files_changed\": [], \"tests\": [{\"command\": \"pytest -q\", \"status\": \"passed\", \"required\": true}], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1099,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.10"
+       ]
+      }
+     ],
+     "handoff": "Pass: the cap and HTTP-date handling are in, each with a test. Full suite green.",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 3,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-pi",
+     "model": "kimi-k3",
+     "status": "complete",
+     "started_at": "2026-12-06T06:27:59.949294028+00:00",
+     "finished_at": "2026-12-06T06:28:03.988540890+00:00",
+     "usage": {
+      "input_tokens": 11100,
+      "output_tokens": 900,
+      "cache_read_tokens": 4900,
+      "cost_usd": 0.0429
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-summary-1 · kimi-k3"
+       ]
+      },
+      {
+       "offset": 125,
+       "plain": false,
+       "lines": [
+        "⚙ Read prior handoffs"
+       ]
+      },
+      {
+       "offset": 310,
+       "plain": false,
+       "lines": [
+        "⚙ Bash git diff --stat"
+       ]
+      },
+      {
+       "offset": 494,
+       "plain": false,
+       "lines": [
+        "● Brief written.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.\", \"verdict\": \"complete\", \"findings\": [], \"decisions\": [\"Backoff is unchanged for responses without Retry-After.\"], \"files_changed\": [\"payments/webhooks.py\", \"tests/test_webhooks.py\"], \"tests\": [{\"command\": \"pytest -q\", \"status\": \"passed\", \"required\": true}], \"next_steps\": [\"Ship to a new branch for review.\"], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1226,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.04"
+       ]
+      }
+     ],
+     "handoff": "Webhook retries now honour Retry-After (seconds or HTTP-date), capped at 10 minutes. Review asked for the cap and HTTP-date support; one repair pass added both. 2 files, 3 tests.",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 4,
+     "candidate": null,
+     "number": 1,
+     "harness": "codex",
+     "model": "",
+     "status": "complete",
+     "started_at": "2026-12-06T06:28:04.021220388+00:00",
+     "finished_at": "2026-12-06T06:28:04.383823049+00:00",
+     "usage": null,
+     "format": "codex-jsonl",
+     "provider": null,
+     "events": null,
+     "handoff": "Previewed a commit of 2 files on mr/20261206-062714-e4be00fa-webhook-retries-ignore-the-retry-after-h",
+     "checks_only": false,
+     "checks": []
+    }
+   ]
+  },
+  "get_run_diff:20261206-062714-e4be00fa:": {
+   "run_id": "20261206-062714-e4be00fa",
+   "from_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "to_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "files": [
     {
@@ -2302,19 +2725,19 @@
      "path": "tests/test_webhooks.py"
     }
    ],
-   "patch": "diff --git a/payments/webhooks.py b/payments/webhooks.py\nindex 3d256d0..1456446 100644\n--- a/payments/webhooks.py\n+++ b/payments/webhooks.py\n@@ -1,17 +1,35 @@\n \"\"\"Outbound webhook delivery with retries.\"\"\"\n \n import random\n+from datetime import datetime, timezone\n+from email.utils import parsedate_to_datetime\n import time\n \n import requests\n \n BASE_DELAY = 2\n MAX_BACKOFF = 900\n+MAX_RETRY_AFTER = 600  # 10 minutes\n MAX_ATTEMPTS = 8\n \n \n-def retry_delay(attempt):\n-    \"\"\"Seconds to wait before retrying a failed delivery.\"\"\"\n+def retry_delay(response, attempt, now=None):\n+    \"\"\"Seconds to wait before retrying a failed delivery.\n+\n+    Honours Retry-After in both forms (delta-seconds and HTTP-date), capped\n+    at MAX_RETRY_AFTER so one endpoint can't park a delivery for hours.\n+    \"\"\"\n+    header = response.headers.get(\"Retry-After\", \"\").strip()\n+    if header.isdigit():\n+        return min(int(header), MAX_RETRY_AFTER)\n+    if header:\n+        try:\n+            when = parsedate_to_datetime(header)\n+        except (TypeError, ValueError):\n+            when = None\n+        if when is not None:\n+            now = now or datetime.now(timezone.utc)\n+            return max(0, min((when - now).total_seconds(), MAX_RETRY_AFTER))\n     return min(BASE_DELAY * 2 ** attempt, MAX_BACKOFF)\n \n \n@@ -22,6 +40,5 @@ def deliver(endpoint, payload, sleep=time.sleep):\n             return response\n         if response.status_code not in (429, 500, 502, 503, 504):\n             response.raise_for_status()\n-        retry_after = response.headers.get(\"Retry-After\")\n-        sleep(retry_delay(attempt) + random.random())\n+        sleep(retry_delay(response, attempt) + random.random())\n     raise RuntimeError(f\"{endpoint.url}: gave up after {MAX_ATTEMPTS} attempts\")\ndiff --git a/tests/test_webhooks.py b/tests/test_webhooks.py\nindex 7530493..75446d1 100644\n--- a/tests/test_webhooks.py\n+++ b/tests/test_webhooks.py\n@@ -1,3 +1,5 @@\n+from datetime import datetime, timezone\n+\n from payments.webhooks import retry_delay\n \n \n@@ -8,9 +10,25 @@ class FakeResponse:\n \n \n def test_backoff_doubles():\n-    assert retry_delay(1) == 4\n-    assert retry_delay(2) == 8\n+    assert retry_delay(FakeResponse(503), 1) == 4\n+    assert retry_delay(FakeResponse(503), 2) == 8\n \n \n def test_backoff_is_capped():\n-    assert retry_delay(20) == 900\n+    assert retry_delay(FakeResponse(503), 20) == 900\n+\n+\n+def test_retry_after_seconds_wins_over_backoff():\n+    response = FakeResponse(503, {\"Retry-After\": \"120\"})\n+    assert retry_delay(response, attempt=1) == 120\n+\n+\n+def test_retry_after_is_capped_at_ten_minutes():\n+    response = FakeResponse(429, {\"Retry-After\": \"86400\"})\n+    assert retry_delay(response, attempt=1) == 600\n+\n+\n+def test_retry_after_http_date():\n+    now = datetime(2026, 12, 4, 21, 0, 0, tzinfo=timezone.utc)\n+    response = FakeResponse(503, {\"Retry-After\": \"Fri, 04 Dec 2026 21:02:00 GMT\"})\n+    assert retry_delay(response, attempt=1, now=now) == 120\n",
+   "patch": "diff --git a/payments/webhooks.py b/payments/webhooks.py\nindex d753c5d..1456446 100644\n--- a/payments/webhooks.py\n+++ b/payments/webhooks.py\n@@ -1,18 +1,36 @@\n \"\"\"Outbound webhook delivery with retries.\"\"\"\n \n import random\n+from datetime import datetime, timezone\n+from email.utils import parsedate_to_datetime\n import time\n \n import requests\n \n BASE_DELAY = 2\n MAX_BACKOFF = 900\n+MAX_RETRY_AFTER = 600  # 10 minutes\n MAX_ATTEMPTS = 8\n \n \n-def retry_delay(attempt):\n-    \"\"\"Seconds to wait before retrying a failed delivery.\"\"\"\n-    return min(BASE_DELAY * 2**attempt, MAX_BACKOFF)\n+def retry_delay(response, attempt, now=None):\n+    \"\"\"Seconds to wait before retrying a failed delivery.\n+\n+    Honours Retry-After in both forms (delta-seconds and HTTP-date), capped\n+    at MAX_RETRY_AFTER so one endpoint can't park a delivery for hours.\n+    \"\"\"\n+    header = response.headers.get(\"Retry-After\", \"\").strip()\n+    if header.isdigit():\n+        return min(int(header), MAX_RETRY_AFTER)\n+    if header:\n+        try:\n+            when = parsedate_to_datetime(header)\n+        except (TypeError, ValueError):\n+            when = None\n+        if when is not None:\n+            now = now or datetime.now(timezone.utc)\n+            return max(0, min((when - now).total_seconds(), MAX_RETRY_AFTER))\n+    return min(BASE_DELAY * 2 ** attempt, MAX_BACKOFF)\n \n \n def deliver(endpoint, payload, sleep=time.sleep):\n@@ -22,6 +40,5 @@ def deliver(endpoint, payload, sleep=time.sleep):\n             return response\n         if response.status_code not in (429, 500, 502, 503, 504):\n             response.raise_for_status()\n-        retry_after = response.headers.get(\"Retry-After\")\n-        sleep(retry_delay(attempt) + random.random())\n+        sleep(retry_delay(response, attempt) + random.random())\n     raise RuntimeError(f\"{endpoint.url}: gave up after {MAX_ATTEMPTS} attempts\")\ndiff --git a/tests/test_webhooks.py b/tests/test_webhooks.py\nindex 7530493..75446d1 100644\n--- a/tests/test_webhooks.py\n+++ b/tests/test_webhooks.py\n@@ -1,3 +1,5 @@\n+from datetime import datetime, timezone\n+\n from payments.webhooks import retry_delay\n \n \n@@ -8,9 +10,25 @@ class FakeResponse:\n \n \n def test_backoff_doubles():\n-    assert retry_delay(1) == 4\n-    assert retry_delay(2) == 8\n+    assert retry_delay(FakeResponse(503), 1) == 4\n+    assert retry_delay(FakeResponse(503), 2) == 8\n \n \n def test_backoff_is_capped():\n-    assert retry_delay(20) == 900\n+    assert retry_delay(FakeResponse(503), 20) == 900\n+\n+\n+def test_retry_after_seconds_wins_over_backoff():\n+    response = FakeResponse(503, {\"Retry-After\": \"120\"})\n+    assert retry_delay(response, attempt=1) == 120\n+\n+\n+def test_retry_after_is_capped_at_ten_minutes():\n+    response = FakeResponse(429, {\"Retry-After\": \"86400\"})\n+    assert retry_delay(response, attempt=1) == 600\n+\n+\n+def test_retry_after_http_date():\n+    now = datetime(2026, 12, 4, 21, 0, 0, tzinfo=timezone.utc)\n+    response = FakeResponse(503, {\"Retry-After\": \"Fri, 04 Dec 2026 21:02:00 GMT\"})\n+    assert retry_delay(response, attempt=1, now=now) == 120\n",
    "note": null
   },
-  "get_run_diff:20261206-041605-861f07dd:investigate": {
-   "run_id": "20261206-041605-861f07dd",
-   "from_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
-   "to_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_diff:20261206-062714-e4be00fa:investigate": {
+   "run_id": "20261206-062714-e4be00fa",
+   "from_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+   "to_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "files": [],
    "patch": "",
    "note": null
   },
-  "get_run_diff:20261206-041605-861f07dd:implement": {
-   "run_id": "20261206-041605-861f07dd",
+  "get_run_diff:20261206-062714-e4be00fa:implement": {
+   "run_id": "20261206-062714-e4be00fa",
    "from_tree": "a3d1fdb51bfe59ce9e8c164a3b049c36ba198c86",
    "to_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "files": [
@@ -2330,42 +2753,42 @@
    "patch": "diff --git a/payments/webhooks.py b/payments/webhooks.py\nindex 7bf7b8c..1456446 100644\n--- a/payments/webhooks.py\n+++ b/payments/webhooks.py\n@@ -1,20 +1,35 @@\n \"\"\"Outbound webhook delivery with retries.\"\"\"\n \n import random\n+from datetime import datetime, timezone\n+from email.utils import parsedate_to_datetime\n import time\n \n import requests\n \n BASE_DELAY = 2\n MAX_BACKOFF = 900\n+MAX_RETRY_AFTER = 600  # 10 minutes\n MAX_ATTEMPTS = 8\n \n \n-def retry_delay(response, attempt):\n-    \"\"\"Seconds to wait before retrying a failed delivery.\"\"\"\n-    header = response.headers.get(\"Retry-After\")\n-    if header and header.isdigit():\n-        return int(header)\n+def retry_delay(response, attempt, now=None):\n+    \"\"\"Seconds to wait before retrying a failed delivery.\n+\n+    Honours Retry-After in both forms (delta-seconds and HTTP-date), capped\n+    at MAX_RETRY_AFTER so one endpoint can't park a delivery for hours.\n+    \"\"\"\n+    header = response.headers.get(\"Retry-After\", \"\").strip()\n+    if header.isdigit():\n+        return min(int(header), MAX_RETRY_AFTER)\n+    if header:\n+        try:\n+            when = parsedate_to_datetime(header)\n+        except (TypeError, ValueError):\n+            when = None\n+        if when is not None:\n+            now = now or datetime.now(timezone.utc)\n+            return max(0, min((when - now).total_seconds(), MAX_RETRY_AFTER))\n     return min(BASE_DELAY * 2 ** attempt, MAX_BACKOFF)\n \n \ndiff --git a/tests/test_webhooks.py b/tests/test_webhooks.py\nindex 921c7bc..75446d1 100644\n--- a/tests/test_webhooks.py\n+++ b/tests/test_webhooks.py\n@@ -1,3 +1,5 @@\n+from datetime import datetime, timezone\n+\n from payments.webhooks import retry_delay\n \n \n@@ -19,3 +21,14 @@ def test_backoff_is_capped():\n def test_retry_after_seconds_wins_over_backoff():\n     response = FakeResponse(503, {\"Retry-After\": \"120\"})\n     assert retry_delay(response, attempt=1) == 120\n+\n+\n+def test_retry_after_is_capped_at_ten_minutes():\n+    response = FakeResponse(429, {\"Retry-After\": \"86400\"})\n+    assert retry_delay(response, attempt=1) == 600\n+\n+\n+def test_retry_after_http_date():\n+    now = datetime(2026, 12, 4, 21, 0, 0, tzinfo=timezone.utc)\n+    response = FakeResponse(503, {\"Retry-After\": \"Fri, 04 Dec 2026 21:02:00 GMT\"})\n+    assert retry_delay(response, attempt=1, now=now) == 120\n",
    "note": null
   },
-  "get_run_diff:20261206-041605-861f07dd:review": {
-   "run_id": "20261206-041605-861f07dd",
+  "get_run_diff:20261206-062714-e4be00fa:review": {
+   "run_id": "20261206-062714-e4be00fa",
    "from_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "to_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "files": [],
    "patch": "",
    "note": null
   },
-  "get_run_diff:20261206-041605-861f07dd:summary": {
-   "run_id": "20261206-041605-861f07dd",
+  "get_run_diff:20261206-062714-e4be00fa:summary": {
+   "run_id": "20261206-062714-e4be00fa",
    "from_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "to_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "files": [],
    "patch": "",
    "note": null
   },
-  "get_run_diff:20261206-041605-861f07dd:ship": {
-   "run_id": "20261206-041605-861f07dd",
+  "get_run_diff:20261206-062714-e4be00fa:ship": {
+   "run_id": "20261206-062714-e4be00fa",
    "from_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "to_tree": "450c09bf411c0b5baa62d03888b639b32f773aef",
    "files": [],
    "patch": "",
    "note": null
   },
-  "get_run:20261206-041551-649b8211": {
+  "get_run:20261206-062700-8191dac2": {
    "run": {
     "version": 1,
     "revision": 4,
-    "id": "20261206-041551-649b8211",
-    "created_at": "2026-12-06T04:15:51.458610487Z",
-    "updated_at": "2026-12-06T04:16:05.555776063Z",
+    "id": "20261206-062700-8191dac2",
+    "created_at": "2026-12-06T06:27:00.069298131Z",
+    "updated_at": "2026-12-06T06:27:14.170503179Z",
     "project": "/Users/you/src/payments-api",
     "workspace": "/Users/you/src/payments-api",
     "execution_checkout": "/Users/you/src/payments-api",
-    "baseline": "bf175146103279e794e7e288fb14bb92230d32b8",
-    "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041551-649b8211",
+    "baseline": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+    "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062700-8191dac2",
     "worktree": false,
     "task": "Upgrade the Stripe SDK to v12 and fix the breaking changes.",
     "workflow": {
@@ -2492,17 +2915,17 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:15:51.508973859Z",
-        "finished_at": "2026-12-06T04:16:05.543523080Z",
+        "started_at": "2026-12-06T06:27:00.117876124Z",
+        "finished_at": "2026-12-06T06:27:14.156077631Z",
         "model": "sonnet-5.5",
         "mode": "unattended",
         "status": "failed",
         "exit_code": 1,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041551-649b8211/01-implement/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041551-649b8211/implement-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062700-8191dac2/01-implement/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062700-8191dac2/implement-001.json",
         "error": "Harness exited with code 1. No final assistant response found in harness output",
-        "tree_before": "bf175146103279e794e7e288fb14bb92230d32b8",
-        "tree_after": "bf175146103279e794e7e288fb14bb92230d32b8"
+        "tree_before": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+        "tree_after": "b09dfd99538a126f19078b29a06ec28fc94e8949"
        }
       ],
       "handoff": null
@@ -2540,7 +2963,7 @@
    "repair_blocked": false,
    "has_session": true
   },
-  "get_handoffs:20261206-041551-649b8211": [
+  "get_handoffs:20261206-062700-8191dac2": [
    {
     "stage_id": "implement",
     "stage_name": "Implement",
@@ -2554,42 +2977,65 @@
     "handoff": null
    }
   ],
-  "get_run_diff:20261206-041551-649b8211:": {
-   "run_id": "20261206-041551-649b8211",
-   "from_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
-   "to_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_activity:20261206-062700-8191dac2": {
+   "status": "failed",
+   "updated_at": "2026-12-06T06:27:14.170503179Z",
+   "attempts": [
+    {
+     "stage": 0,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-claude",
+     "model": "sonnet-5.5",
+     "status": "failed",
+     "started_at": "2026-12-06T06:27:00.117876124+00:00",
+     "finished_at": "2026-12-06T06:27:14.156077631+00:00",
+     "usage": null,
+     "format": "claude-stream",
+     "provider": null,
+     "events": [],
+     "handoff": null,
+     "checks_only": false,
+     "checks": []
+    }
+   ]
+  },
+  "get_run_diff:20261206-062700-8191dac2:": {
+   "run_id": "20261206-062700-8191dac2",
+   "from_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+   "to_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "files": [],
    "patch": "",
    "note": null
   },
-  "get_run_diff:20261206-041551-649b8211:implement": {
-   "run_id": "20261206-041551-649b8211",
-   "from_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
-   "to_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_diff:20261206-062700-8191dac2:implement": {
+   "run_id": "20261206-062700-8191dac2",
+   "from_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+   "to_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "files": [],
    "patch": "",
    "note": null
   },
-  "get_run_diff:20261206-041551-649b8211:review": {
-   "run_id": "20261206-041551-649b8211",
+  "get_run_diff:20261206-062700-8191dac2:review": {
+   "run_id": "20261206-062700-8191dac2",
    "from_tree": null,
    "to_tree": null,
    "files": [],
    "patch": "",
    "note": "No Git snapshots recorded for this range"
   },
-  "get_run:20261206-041531-6309305c": {
+  "get_run:20261206-062640-49332696": {
    "run": {
     "version": 1,
     "revision": 8,
-    "id": "20261206-041531-6309305c",
-    "created_at": "2026-12-06T04:15:31.883217820Z",
-    "updated_at": "2026-12-06T04:15:51.066850606Z",
+    "id": "20261206-062640-49332696",
+    "created_at": "2026-12-06T06:26:40.494768444Z",
+    "updated_at": "2026-12-06T06:26:59.686879907Z",
     "project": "/Users/you/src/payments-api",
     "workspace": "/Users/you/src/payments-api",
     "execution_checkout": "/Users/you/src/payments-api",
-    "baseline": "487c1247936df34050bc40cdeb9fb7e6f85f45eb",
-    "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041531-6309305c",
+    "baseline": "3354bc79b7132dc062290ca7b9f74789ccf48ca8",
+    "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062640-49332696",
     "worktree": false,
     "task": "Make POST /refunds idempotent: accept an Idempotency-Key header and replay the first response for 24 hours.",
     "workflow": {
@@ -2716,17 +3162,17 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:15:31.933062788Z",
-        "finished_at": "2026-12-06T04:15:45.969826797Z",
+        "started_at": "2026-12-06T06:26:40.546263737Z",
+        "finished_at": "2026-12-06T06:26:54.587649838Z",
         "model": "sonnet-5.5",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041531-6309305c/01-implement/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041531-6309305c/implement-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062640-49332696/01-implement/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062640-49332696/implement-001.json",
         "error": null,
-        "tree_before": "487c1247936df34050bc40cdeb9fb7e6f85f45eb",
-        "tree_after": "bf175146103279e794e7e288fb14bb92230d32b8",
+        "tree_before": "3354bc79b7132dc062290ca7b9f74789ccf48ca8",
+        "tree_after": "b09dfd99538a126f19078b29a06ec28fc94e8949",
         "usage": {
          "input_tokens": 43100,
          "output_tokens": 5200,
@@ -2763,17 +3209,17 @@
       "attempts": [
        {
         "number": 1,
-        "started_at": "2026-12-06T04:15:46.007459993Z",
-        "finished_at": "2026-12-06T04:15:51.050026268Z",
+        "started_at": "2026-12-06T06:26:54.627951291Z",
+        "finished_at": "2026-12-06T06:26:59.666859855Z",
         "model": "smart",
         "mode": "unattended",
         "status": "complete",
         "exit_code": 0,
-        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-041531-6309305c/02-review/attempt-001",
-        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-041531-6309305c/review-001.json",
+        "directory": "/Users/you/src/payments-api/.model-router/runs/20261206-062640-49332696/02-review/attempt-001",
+        "handoff_file": "/Users/you/src/payments-api/.model-router/handoffs/20261206-062640-49332696/review-001.json",
         "error": null,
-        "tree_before": "bf175146103279e794e7e288fb14bb92230d32b8",
-        "tree_after": "bf175146103279e794e7e288fb14bb92230d32b8",
+        "tree_before": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+        "tree_after": "b09dfd99538a126f19078b29a06ec28fc94e8949",
         "usage": {
          "input_tokens": 24900,
          "output_tokens": 1900,
@@ -2848,7 +3294,7 @@
    "repair_blocked": false,
    "has_session": false
   },
-  "get_handoffs:20261206-041531-6309305c": [
+  "get_handoffs:20261206-062640-49332696": [
    {
     "stage_id": "implement",
     "stage_name": "Implement",
@@ -2897,10 +3343,154 @@
     }
    }
   ],
-  "get_run_diff:20261206-041531-6309305c:": {
-   "run_id": "20261206-041531-6309305c",
-   "from_tree": "487c1247936df34050bc40cdeb9fb7e6f85f45eb",
-   "to_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_activity:20261206-062640-49332696": {
+   "status": "complete",
+   "updated_at": "2026-12-06T06:26:59.686879907Z",
+   "attempts": [
+    {
+     "stage": 0,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-claude",
+     "model": "sonnet-5.5",
+     "status": "complete",
+     "started_at": "2026-12-06T06:26:40.546263737+00:00",
+     "finished_at": "2026-12-06T06:26:54.587649838+00:00",
+     "usage": {
+      "input_tokens": 43100,
+      "output_tokens": 5200,
+      "cache_read_tokens": 20900,
+      "cost_usd": 0.2034
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-implementation-1 · sonnet-5.5"
+       ]
+      },
+      {
+       "offset": 135,
+       "plain": false,
+       "lines": [
+        "⚙ Read payments/refunds.py"
+       ]
+      },
+      {
+       "offset": 328,
+       "plain": false,
+       "lines": [
+        "⚙ Edit payments/refunds.py"
+       ]
+      },
+      {
+       "offset": 521,
+       "plain": false,
+       "lines": [
+        "⚙ Edit tests/test_refunds.py"
+       ]
+      },
+      {
+       "offset": 716,
+       "plain": false,
+       "lines": [
+        "⚙ Bash pytest tests/test_refunds.py -q"
+       ]
+      },
+      {
+       "offset": 919,
+       "plain": false,
+       "lines": [
+        "● POST /refunds accepts an Idempotency-Key and replays the first response. 2 passed.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"create_refund() stores the first response per Idempotency-Key for 24 h and replays it.\", \"verdict\": \"complete\", \"findings\": [], \"decisions\": [\"Keys are scoped to the merchant so two merchants can reuse a key.\"], \"files_changed\": [\"payments/refunds.py\", \"tests/test_refunds.py\"], \"tests\": [{\"command\": \"pytest tests/test_refunds.py\", \"status\": \"passed\", \"required\": true}], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 1601,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.20"
+       ]
+      }
+     ],
+     "handoff": "create_refund() stores the first response per Idempotency-Key for 24 h and replays it.",
+     "checks_only": false,
+     "checks": []
+    },
+    {
+     "stage": 1,
+     "candidate": null,
+     "number": 1,
+     "harness": "demo-amp",
+     "model": "smart",
+     "status": "complete",
+     "started_at": "2026-12-06T06:26:54.627951291+00:00",
+     "finished_at": "2026-12-06T06:26:59.666859855+00:00",
+     "usage": {
+      "input_tokens": 24900,
+      "output_tokens": 1900,
+      "cache_read_tokens": 11800,
+      "cost_usd": 0.0993
+     },
+     "format": "claude-stream",
+     "provider": null,
+     "events": [
+      {
+       "offset": 0,
+       "plain": false,
+       "lines": [
+        "session demo-review-1 · smart"
+       ]
+      },
+      {
+       "offset": 122,
+       "plain": false,
+       "lines": [
+        "⚙ Bash git diff"
+       ]
+      },
+      {
+       "offset": 297,
+       "plain": false,
+       "lines": [
+        "⚙ Bash pytest -q"
+       ]
+      },
+      {
+       "offset": 473,
+       "plain": false,
+       "lines": [
+        "● Looks right.",
+        "  ",
+        "  <router-handoff>",
+        "  {\"summary\": \"Pass: a retried refund with the same key returns the stored response and creates no second refund.\", \"verdict\": \"pass\", \"findings\": [], \"decisions\": [], \"files_changed\": [], \"tests\": [{\"command\": \"pytest -q\", \"status\": \"passed\", \"required\": true}], \"unresolved\": []}",
+        "  </router-handoff>"
+       ]
+      },
+      {
+       "offset": 950,
+       "plain": false,
+       "lines": [
+        "✓ finished · $0.10"
+       ]
+      }
+     ],
+     "handoff": "Pass: a retried refund with the same key returns the stored response and creates no second refund.",
+     "checks_only": false,
+     "checks": []
+    }
+   ]
+  },
+  "get_run_diff:20261206-062640-49332696:": {
+   "run_id": "20261206-062640-49332696",
+   "from_tree": "3354bc79b7132dc062290ca7b9f74789ccf48ca8",
+   "to_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "files": [
     {
      "status": "M",
@@ -2914,10 +3504,10 @@
    "patch": "diff --git a/payments/refunds.py b/payments/refunds.py\nindex e3e4a3e..56ef542 100644\n--- a/payments/refunds.py\n+++ b/payments/refunds.py\n@@ -3,7 +3,18 @@\n from payments.store import IDEMPOTENCY, charges\n \n \n-def create_refund(charge_id, amount):\n+def create_refund(charge_id, amount, idempotency_key=None, merchant_id=None):\n+    if idempotency_key:\n+        stored = IDEMPOTENCY.get((merchant_id, idempotency_key))\n+        if stored is not None:\n+            return stored\n+    refund = _create_refund(charge_id, amount)\n+    if idempotency_key:\n+        IDEMPOTENCY.set((merchant_id, idempotency_key), refund, ttl=86400)\n+    return refund\n+\n+\n+def _create_refund(charge_id, amount):\n     charge = charges.get(charge_id)\n     if amount > charge.amount_refundable:\n         raise ValueError(\"Refund exceeds the refundable amount\")\ndiff --git a/tests/test_refunds.py b/tests/test_refunds.py\nnew file mode 100644\nindex 0000000..6088f99\n--- /dev/null\n+++ b/tests/test_refunds.py\n@@ -0,0 +1,7 @@\n+from payments.refunds import create_refund\n+\n+\n+def test_same_key_returns_the_first_refund():\n+    first = create_refund(\"ch_1\", 500, idempotency_key=\"k1\", merchant_id=\"m1\")\n+    again = create_refund(\"ch_1\", 500, idempotency_key=\"k1\", merchant_id=\"m1\")\n+    assert again == first\n",
    "note": null
   },
-  "get_run_diff:20261206-041531-6309305c:implement": {
-   "run_id": "20261206-041531-6309305c",
-   "from_tree": "487c1247936df34050bc40cdeb9fb7e6f85f45eb",
-   "to_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_diff:20261206-062640-49332696:implement": {
+   "run_id": "20261206-062640-49332696",
+   "from_tree": "3354bc79b7132dc062290ca7b9f74789ccf48ca8",
+   "to_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "files": [
     {
      "status": "M",
@@ -2931,10 +3521,10 @@
    "patch": "diff --git a/payments/refunds.py b/payments/refunds.py\nindex e3e4a3e..56ef542 100644\n--- a/payments/refunds.py\n+++ b/payments/refunds.py\n@@ -3,7 +3,18 @@\n from payments.store import IDEMPOTENCY, charges\n \n \n-def create_refund(charge_id, amount):\n+def create_refund(charge_id, amount, idempotency_key=None, merchant_id=None):\n+    if idempotency_key:\n+        stored = IDEMPOTENCY.get((merchant_id, idempotency_key))\n+        if stored is not None:\n+            return stored\n+    refund = _create_refund(charge_id, amount)\n+    if idempotency_key:\n+        IDEMPOTENCY.set((merchant_id, idempotency_key), refund, ttl=86400)\n+    return refund\n+\n+\n+def _create_refund(charge_id, amount):\n     charge = charges.get(charge_id)\n     if amount > charge.amount_refundable:\n         raise ValueError(\"Refund exceeds the refundable amount\")\ndiff --git a/tests/test_refunds.py b/tests/test_refunds.py\nnew file mode 100644\nindex 0000000..6088f99\n--- /dev/null\n+++ b/tests/test_refunds.py\n@@ -0,0 +1,7 @@\n+from payments.refunds import create_refund\n+\n+\n+def test_same_key_returns_the_first_refund():\n+    first = create_refund(\"ch_1\", 500, idempotency_key=\"k1\", merchant_id=\"m1\")\n+    again = create_refund(\"ch_1\", 500, idempotency_key=\"k1\", merchant_id=\"m1\")\n+    assert again == first\n",
    "note": null
   },
-  "get_run_diff:20261206-041531-6309305c:review": {
-   "run_id": "20261206-041531-6309305c",
-   "from_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
-   "to_tree": "bf175146103279e794e7e288fb14bb92230d32b8",
+  "get_run_diff:20261206-062640-49332696:review": {
+   "run_id": "20261206-062640-49332696",
+   "from_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
+   "to_tree": "b09dfd99538a126f19078b29a06ec28fc94e8949",
    "files": [],
    "patch": "",
    "note": null

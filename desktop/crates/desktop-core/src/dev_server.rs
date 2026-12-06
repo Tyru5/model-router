@@ -581,6 +581,13 @@ fn dispatch_command(service: &DesktopService, cmd: &str, payload: Value) -> Resu
                 service.get_run_diff(&project, &run_id, stage_id)?,
             )?)
         }
+        "get_run_activity" => {
+            let project = str_field(&payload, "project")?;
+            let run_id = str_field(&payload, "run_id")?;
+            Ok(serde_json::to_value(
+                service.run_activity(&project, &run_id)?,
+            )?)
+        }
         "get_handoffs" => {
             let project = str_field(&payload, "project")?;
             let run_id = str_field(&payload, "run_id")?;

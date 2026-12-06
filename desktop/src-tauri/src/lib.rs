@@ -227,6 +227,16 @@ async fn get_run_diff(
     .await
 }
 
+#[tauri::command]
+async fn get_run_activity(
+    state: State<'_, AppState>,
+    project: String,
+    run_id: String,
+) -> CmdResult<RunActivityDto> {
+    let service = Arc::clone(&state.service);
+    blocking(move || service.run_activity(&project, &run_id).map_err(err)).await
+}
+
 #[tauri::command(async)]
 fn get_handoffs(
     state: State<'_, AppState>,
@@ -732,6 +742,7 @@ pub fn run() {
             edit_handoff,
             fork_run,
             get_run_diff,
+            get_run_activity,
             get_handoffs,
             apply_worktree_plan,
             apply_worktree,

@@ -85,6 +85,72 @@ pub struct RunListItem {
     pub has_ready_handoff: bool,
 }
 
+/// One stage or fan-out candidate attempt's output, for the Activity graph.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActivityAttemptDto {
+    /// Index into the run's workflow stages.
+    pub stage: usize,
+    /// The fan-out candidate's ID; None for the stage's own attempt.
+    pub candidate: Option<String>,
+    /// The engine's 1-based attempt number.
+    pub number: usize,
+    pub harness: String,
+    pub model: String,
+    pub status: model_router::engine::Status,
+    /// RFC 3339.
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub usage: Option<model_router::handoff::Usage>,
+    /// How `lines` were formatted: `OutputKind::name`, `text` for plain
+    /// terminal text (an interactive attempt or a text harness).
+    pub format: String,
+    /// The provider the attempt's model ran on, if the config named one.
+    pub provider: Option<String>,
+    /// stdout.log as display lines, one entry per harness event
+    /// (`events::saved_events`); None when it couldn't be read.
+    pub events: Option<Vec<ActivityEventDto>>,
+    /// The summary of the handoff the attempt produced (its handoff.json);
+    /// for a ship attempt, what it shipped or previewed. None when it left
+    /// none.
+    pub handoff: Option<String>,
+    /// A checks-only stage: no harness ran, and the router wrote its handoff
+    /// from the checks, after them.
+    pub checks_only: bool,
+    /// The router's checks after the harness, in order.
+    pub checks: Vec<ActivityCheckDto>,
+}
+
+/// What `get_run_activity` returns: the run as saved, and its attempts.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunActivityDto {
+    /// The saved run's status and last save, as the run detail has them: a
+    /// view showing an older detail (another process moved the run on)
+    /// refreshes it, and stops polling once the run ends.
+    pub status: model_router::engine::Status,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+    pub attempts: Vec<ActivityAttemptDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActivityEventDto {
+    /// Byte offset in stdout.log of the line it came from: names the event
+    /// across reads, as the file grows and its head leaves the tail read.
+    pub offset: u64,
+    /// It passed through as plain text (`events::SavedEvent::plain`): not a
+    /// tool call or result, whatever it looks like.
+    pub plain: bool,
+    /// Its display lines; a message's later lines are indented.
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActivityCheckDto {
+    /// Shell-quoted, as the check log shows it.
+    pub command: String,
+    pub status: model_router::handoff::TestStatus,
+    pub outcome: String,
+}
+
 /// Full run detail returned to the Run Monitor view.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunDetailDto {

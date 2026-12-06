@@ -75,6 +75,7 @@ export function createDemoTransport(): DesktopTransport {
     forkRun: refuse,
     getRunDiff: (_project, runId, stageId) => recorded(`get_run_diff:${runId}:${stageId ?? ""}`),
     getHandoffs: (_project, runId) => recorded(`get_handoffs:${runId}`),
+    getRunActivity: (_project, runId) => recorded(`get_run_activity:${runId}`),
     applyWorktreePlan: refuse,
     applyWorktree: refuse,
     shipPlan: (_project, runId) => recorded(`ship_plan:${runId}`),

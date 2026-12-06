@@ -140,7 +140,7 @@ def webhook_stage():
     if args.role == "implementation" and attempt == 1:
         edit(
             "payments/webhooks.py",
-            '\ndef retry_delay(attempt):\n    """Seconds to wait before retrying a failed delivery."""\n    return min(BASE_DELAY * 2 ** attempt, MAX_BACKOFF)\n',
+            '\ndef retry_delay(attempt):\n    """Seconds to wait before retrying a failed delivery."""\n    return min(BASE_DELAY * 2**attempt, MAX_BACKOFF)\n',
             RETRY_AFTER_1,
         )
         edit(

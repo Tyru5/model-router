@@ -529,6 +529,90 @@ impl DesktopService {
         self.get_run(&path.display().to_string(), &new_id)
     }
 
+    /// Every stage and fan-out candidate attempt's output, in the order they
+    /// started, read from each attempt's stdout.log: what the Activity graph
+    /// draws, whether or not this app drove the run.
+    pub fn run_activity(&self, project: &str, run_id: &str) -> Result<RunActivityDto> {
+        let path = catalog::check_project(Path::new(project))?;
+        let run = self.load_any_run(&path, run_id)?;
+        let mut out = Vec::new();
+        for (index, state) in run.stages.iter().enumerate() {
+            let Some(stage) = run.workflow.stages.get(index) else {
+                continue;
+            };
+            // A fan-out stage's own attempts are its rounds; its candidates,
+            // current and discarded by a rewind, did the work.
+            let named = |p: &str| (!p.is_empty()).then(|| p.to_owned());
+            let own = state
+                .attempts
+                .iter()
+                .filter(|_| stage.fan_out.is_none())
+                .map(|a| (None, stage.harness.as_str(), named(&stage.provider), a));
+            let candidates = state.candidate_attempts().map(|(c, a)| {
+                (
+                    Some(c.id.clone()),
+                    c.harness.as_str(),
+                    named(&c.provider),
+                    a,
+                )
+            });
+            for (candidate, harness, provider, a) in own.chain(candidates) {
+                out.push((
+                    a.started_at,
+                    ActivityAttemptDto {
+                        stage: index,
+                        candidate,
+                        number: a.number,
+                        harness: harness.to_owned(),
+                        model: a.model.clone(),
+                        status: a.status,
+                        started_at: a.started_at.to_rfc3339(),
+                        finished_at: a.finished_at.map(|t| t.to_rfc3339()),
+                        usage: a.usage,
+                        format: model_router::events::attempt_kind(&run, harness, a)
+                            .name()
+                            .to_owned(),
+                        provider,
+                        // A running attempt's last line may be half written.
+                        events: model_router::events::saved_events(
+                            &run,
+                            harness,
+                            a,
+                            a.finished_at.is_some(),
+                        )
+                        .map(|events| {
+                            events
+                                .into_iter()
+                                .map(|e| ActivityEventDto {
+                                    offset: e.offset,
+                                    plain: e.plain,
+                                    lines: e.lines,
+                                })
+                                .collect()
+                        }),
+                        handoff: attempt_handoff(&run, stage.role == Role::Ship, a),
+                        checks_only: stage.checks_only(),
+                        checks: a
+                            .checks
+                            .iter()
+                            .map(|c| ActivityCheckDto {
+                                command: c.command_line(),
+                                status: c.status,
+                                outcome: c.outcome(),
+                            })
+                            .collect(),
+                    },
+                ));
+            }
+        }
+        out.sort_by_key(|(started, _)| *started);
+        Ok(RunActivityDto {
+            status: run.status,
+            updated_at: run.updated_at,
+            attempts: out.into_iter().map(|(_, a)| a).collect(),
+        })
+    }
+
     // -------------------------------------------------------------------------
     // Diffs, Handoffs & Worktree Apply
     // -------------------------------------------------------------------------
@@ -1332,6 +1416,63 @@ pub(crate) fn default_provider_env_keys() -> Vec<String> {
         }
     }
     keys
+}
+
+/// What `attempt` handed on, from its own directory, opened beneath the run
+/// directory without following links, like its output (a sandboxed stage can
+/// write its attempt directory). Read as the file streams by, keeping only
+/// what's shown: a handoff listing many files can run past a megabyte.
+///
+/// A harness or checks-only attempt: the summary of its handoff.json, once
+/// its record says the router accepted (or wrote) one; a draft a harness left
+/// there isn't one. A
+/// ship attempt writes none: what it shipped (ship.json), or else what it
+/// previewed (plan.json).
+fn attempt_handoff(
+    run: &Run,
+    ship: bool,
+    attempt: &model_router::engine::Attempt,
+) -> Option<String> {
+    use serde::de::{DeserializeOwned, IgnoredAny};
+    fn read<T: DeserializeOwned>(
+        run: &Run,
+        attempt: &model_router::engine::Attempt,
+        name: &str,
+    ) -> Option<T> {
+        use std::io::Read;
+        let dir = attempt.directory.strip_prefix(&run.directory).ok()?;
+        let file = storage::open_beneath(&run.directory, &dir.join(name)).ok()?;
+        serde_json::from_reader(std::io::BufReader::new(file.take(64 << 20))).ok()
+    }
+    #[derive(serde::Deserialize)]
+    struct Summary {
+        summary: String,
+    }
+    #[derive(serde::Deserialize)]
+    struct Preview {
+        branch: String,
+        files: Vec<IgnoredAny>,
+    }
+    if !ship {
+        attempt.handoff_source?;
+        return read::<Summary>(run, attempt, "handoff.json").map(|h| h.summary);
+    }
+    if let Some(outcome) = read::<ship::Outcome>(run, attempt, "ship.json") {
+        let verb = if outcome.error.is_some() {
+            "Ship stopped"
+        } else {
+            "Shipped"
+        };
+        return Some(format!("{verb}. {}", outcome.lines().join(" · ")));
+    }
+    read::<Preview>(run, attempt, "plan.json").map(|p| {
+        let n = p.files.len();
+        format!(
+            "Previewed a commit of {n} {} on {}",
+            if n == 1 { "file" } else { "files" },
+            p.branch
+        )
+    })
 }
 
 #[cfg(test)]
