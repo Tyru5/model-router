@@ -14,3 +14,7 @@
 | [themes.md](themes.md) | Theme list, palette sources, Terminal theme. |
 | [adapters.md](adapters.md) | Per-harness flag references, adding a harness, doctor internals, parser fixtures. |
 | [delegation.md](delegation.md) | Delegation: a stage's agent delegating tasks to other harnesses, launching runs, and scheduling work; tools, lifecycle, isolation, limits, records. |
+
+## Website
+
+Click or tap the orb on the [Model Router homepage](https://model-router.dev/), or focus the hero logo and press Enter or Space to send a ripple around its surface. With reduced motion enabled, the orb stays still.

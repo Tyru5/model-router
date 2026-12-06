@@ -113,6 +113,10 @@ nav ul a:hover{color:var(--ink)}
 .hero{grid-template-columns:minmax(330px,1fr) 2.15fr;min-height:min(860px,calc(100vh - 72px))}
 .intro{display:flex;flex-direction:column;justify-content:flex-end;padding:56px 56px 60px}
 .mark{width:76px;height:76px;border-radius:17px;box-shadow:0 18px 40px -16px rgba(0,0,0,.55);margin-bottom:40px}
+.intro .mark{flex:none;align-self:flex-start;padding:0;border:0;background:none}
+.intro .mark svg{display:block;width:100%;height:100%}
+.intro .mark:not(:disabled){cursor:pointer}
+.intro .mark:not(:disabled):hover{box-shadow:0 18px 40px -16px rgba(0,0,0,.55),0 0 0 2px var(--t-acc)}
 .rel{display:block;margin:0 0 24px;font-size:15px;line-height:1.45;color:var(--slate);text-decoration:none;text-wrap:pretty}
 .rel b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:.5em}
 .rel span{margin-right:.35em}
@@ -132,7 +136,8 @@ h1 span{display:block;color:var(--slate)}
 .orb{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;opacity:0;transition:opacity 1.2s ease}
 .orb.on{opacity:1}
 .intro>*:not(.orb){position:relative}
-.intro .orb.on{opacity:.42}
+[data-theme=light] .intro .orb{mix-blend-mode:multiply}
+.intro .orb.on{opacity:.66}
 .stage-in{position:relative;width:100%;max-width:1060px;aspect-ratio:16/10.6}
 .mac{position:absolute;right:0;top:0;width:88%;border-radius:8px;overflow:hidden;background:#111a22;box-shadow:var(--shadow)}
 .mac .bar,.mini .bar{position:relative}
@@ -334,7 +339,7 @@ footer a:hover{color:var(--ink)}
   footer .line{display:none}
   footer a{margin:0 16px 0 0}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.orb{transition:none}}
 </style>
 </head>
 <body>
@@ -356,7 +361,7 @@ footer a:hover{color:var(--ink)}
 <header class="grid hero">
   <div class="tile intro">
     <canvas class="orb" aria-hidden="true"></canvas>
-    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mr-icon"/></svg>
+    <button class="mark" type="button" aria-label="Send a ripple through the orb" title="Send a ripple through the orb" disabled><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mr-icon"/></svg></button>
     <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.5.0</b><span>A Mac desktop app that draws each run as lanes.</span><em>Release notes</em></a>
     <h1>Meet Model Router.<span>One coding task, run through several agents.</span></h1>
     <div class="btns">
@@ -902,27 +907,232 @@ tabs.forEach(t=>t.addEventListener('click',()=>show(+t.dataset.v)));
 app.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;if('123'.includes(e.key)&&e.key.length===1){show(+e.key-1);e.preventDefault();}});
 app.addEventListener('focus',()=>{app.classList.add('focused');document.getElementById('focus-note').textContent='keys active';});
 app.addEventListener('blur',()=>{app.classList.remove('focused');document.getElementById('focus-note').textContent='press 1 2 3';});
-/* hero orb: one slowly turning ring of fine strokes, drawn in hero coordinates
-   on a canvas in each hero tile, so it runs behind the copy and the windows */
-(()=>{const hero=document.querySelector('.hero'),cs=[...document.querySelectorAll('.orb')].filter(c=>c.getContext);if(!hero||!cs.length)return;
-const still=matchMedia('(prefers-reduced-motion: reduce)');let run=false,raf=0,O={};
-function size(){const d=Math.min(devicePixelRatio||1,2),hr=hero.getBoundingClientRect(),narrow=hr.width<1100;
-  O={cx:narrow?hr.width*.5:hr.width*.33,cy:narrow?hr.height*.72:hr.height*.62,R:narrow?hr.width*.62:Math.min(hr.width*.36,hr.height*.66)};
-  cs.forEach(c=>{const r=c.getBoundingClientRect();c.width=r.width*d;c.height=r.height*d;c.ox=r.left-hr.left;c.oy=r.top-hr.top;c.x=c.getContext('2d');c.x.setTransform(d,0,0,d,-c.ox*d,-c.oy*d);c.w=r.width;c.h=r.height;});}
-function paint(x,t){const {cx,cy,R}=O,a=t*.00012;
-  const g=x.createRadialGradient(cx,cy,R*.15,cx,cy,R*1.2);g.addColorStop(0,'rgba(150,200,165,.20)');g.addColorStop(.55,'rgba(84,184,121,.07)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(cx-R*1.3,cy-R*1.3,R*2.6,R*2.6);
-  x.globalCompositeOperation='lighter';const lit=x.createConicGradient?x.createConicGradient(a*2.4-2.2,cx,cy):'rgba(200,230,210,.3)';
-  if(lit.addColorStop){lit.addColorStop(0,'rgba(240,248,239,.95)');lit.addColorStop(.12,'rgba(190,228,200,.55)');lit.addColorStop(.32,'rgba(84,184,121,.14)');lit.addColorStop(.6,'rgba(84,184,121,.06)');lit.addColorStop(.86,'rgba(160,214,180,.32)');lit.addColorStop(1,'rgba(240,248,239,.95)');}
-  x.lineWidth=1;x.strokeStyle=lit;const N=150;for(let k=0;k<N;k++){const f=k/(N-1),r=R*(.68+.32*f),o=R*.1*(1-f),q=a*3+f*1.6;
-    x.globalAlpha=(.2+.8*Math.pow(Math.sin(f*Math.PI),.6))*(.55+.45*Math.sin(f*55+a*24));x.beginPath();x.ellipse(cx+Math.cos(q)*o,cy+Math.sin(q)*o*.7,r,r*.95,a*.5,0,Math.PI*2);x.stroke();}
-  x.globalAlpha=1;x.globalCompositeOperation='source-over';}
-function draw(t){cs.forEach(c=>{c.x.clearRect(c.ox,c.oy,c.w,c.h);paint(c.x,t);});}
-function loop(t){draw(t);if(run)raf=requestAnimationFrame(loop);}
-function go(on){run=on&&!still.matches;cancelAnimationFrame(raf);if(run)raf=requestAnimationFrame(loop);else draw(9000);}
-size();draw(9000);cs.forEach(c=>c.classList.add('on'));
-new ResizeObserver(()=>{size();if(!run)draw(9000);}).observe(hero);
-new IntersectionObserver(([e])=>go(e.isIntersecting)).observe(hero);
-still.addEventListener('change',()=>go(true));})();
+/* Both tiles draw the same orb in hero coordinates, behind the links and screenshots. */
+(() => {
+  const hero = document.querySelector('.hero');
+  const intro = hero.querySelector('.intro');
+  const mark = intro.querySelector('.mark');
+  const tiles = Array.from(hero.querySelectorAll('.orb'), canvas => ({
+    canvas, ctx: canvas.getContext('2d'), inIntro: canvas.parentElement === intro,
+  })).filter(tile => tile.ctx);
+  if (!tiles.length) return;
+
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const turn = Math.PI * 2;
+  const pulseDuration = 1100;
+  const pointer = { x: 0, y: 0, strength: 0 };
+  const pulses = [];
+  let cx, cy, radius, target, inView = false, frame = 0, previous = 0, angle = 1.1;
+
+  function size() {
+    const bounds = hero.getBoundingClientRect();
+    const introBounds = intro.getBoundingClientRect();
+    const stacked = introBounds.width >= bounds.width - 1;
+    cx = bounds.width * (stacked ? .55 : .33);
+    cy = stacked ? introBounds.height * .68 : bounds.height * .51;
+    radius = Math.min(bounds.width * (stacked ? .61 : .34), bounds.height * .52);
+    const scale = Math.min(devicePixelRatio || 1, 2);
+    for (const tile of tiles) {
+      const rect = tile.canvas.getBoundingClientRect();
+      tile.x = rect.left - bounds.left;
+      tile.y = rect.top - bounds.top;
+      tile.width = rect.width;
+      tile.height = rect.height;
+      tile.canvas.width = rect.width * scale;
+      tile.canvas.height = rect.height * scale;
+      tile.ctx.setTransform(scale, 0, 0, scale, -tile.x * scale, -tile.y * scale);
+    }
+  }
+
+  function glow(ctx, x, y, spread, color) {
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, spread);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, 'transparent');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x - spread, y - spread, spread * 2, spread * 2);
+  }
+
+  function paintRipples(ctx, now, green, bright) {
+    ctx.lineCap = 'round';
+    for (const { at, bearing, offset } of pulses) {
+      const elapsed = (now - at) / pulseDuration;
+      const depth = Math.sqrt(1 - offset ** 2);
+      const dx = Math.cos(bearing);
+      const dy = Math.sin(bearing);
+      const flash = Math.max(0, 1 - elapsed * 8);
+      if (flash > 0) {
+        glow(ctx, cx + radius * offset * dx, cy + radius * offset * dy,
+          radius * (.08 + elapsed * .32), `rgba(${bright},${flash * .7})`);
+      }
+
+      for (let echo = 0; echo < 3; echo++) {
+        const progress = elapsed - echo * .085;
+        if (progress < 0 || progress >= 1) continue;
+        const sweep = .045 + Math.PI * .88 * progress ** .9;
+        const reach = Math.sin(sweep);
+        const along = Math.cos(sweep);
+        // The wave projects as an ellipse. Clip the arc where its depth crosses zero.
+        const cutoff = depth * along / Math.max(Number.EPSILON, offset * reach);
+        if (cutoff <= -1) continue;
+        const edge = Math.acos(Math.min(1, cutoff));
+        const x = cx + radius * offset * along * dx;
+        const y = cy + radius * offset * along * dy;
+        const major = radius * reach;
+        const minor = major * depth;
+        const fade = .94 * (1 - progress) ** 1.5 / (echo + 1);
+        if (!echo) {
+          glow(ctx, x - minor * dx, y - minor * dy, radius * .25, `rgba(${green},${fade * .32})`);
+        }
+        const horizon = Math.max(0, (1 - cutoff) / 2);
+        const crest = ctx.createLinearGradient(x + minor * dx, y + minor * dy, x - minor * dx, y - minor * dy);
+        crest.addColorStop(horizon, `rgba(${green},${fade * .08})`);
+        crest.addColorStop(horizon + (1 - horizon) * .45, `rgba(${green},${fade * .58})`);
+        crest.addColorStop(1, `rgba(${echo ? green : bright},${fade})`);
+
+        ctx.beginPath();
+        ctx.ellipse(x, y, minor, major, bearing, edge, turn - edge);
+        ctx.strokeStyle = crest;
+        ctx.globalAlpha = .22;
+        ctx.lineWidth = Math.max(3, radius * .026);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = Math.max(1.2, radius * .006);
+        ctx.stroke();
+
+        if (echo || edge === 0) continue;
+        // The rim lights up only where the leading crest meets it.
+        const flare = Math.atan2(reach * Math.sin(edge), offset * along + depth * reach * Math.cos(edge));
+        const strength = fade * Math.min(1, 4 * (1 - Math.abs(cutoff)));
+        ctx.strokeStyle = `rgba(${bright},${strength})`;
+        for (const direction of [bearing - flare, bearing + flare]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius - 1, direction - .12, direction + .12);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  function paint(tile, now) {
+    const { ctx, x, y, width, height, inIntro } = tile;
+    const pale = inIntro && document.documentElement.dataset.theme === 'light';
+    const green = pale ? '38,112,70' : '84,184,121';
+    const bright = pale ? '28,98,61' : '206,250,215';
+    ctx.clearRect(x, y, width, height);
+    glow(ctx, cx, cy, radius * 1.18, `rgba(${green},.16)`);
+    const rim = ctx.createConicGradient?.(angle - 1.8, cx, cy);
+    if (rim) {
+      rim.addColorStop(0, `rgba(${bright},.72)`);
+      rim.addColorStop(.24, `rgba(${green},.1)`);
+      rim.addColorStop(.62, `rgba(${green},.18)`);
+      rim.addColorStop(.88, `rgba(${bright},.5)`);
+      rim.addColorStop(1, `rgba(${bright},.72)`);
+    }
+    ctx.strokeStyle = rim || `rgba(${bright},.24)`;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 64; i++) {
+      const depth = i / 63;
+      const ring = radius * (1 - .27 * depth);
+      const offset = radius * .075 * depth;
+      const twist = angle * 2 + depth * 2.6;
+      ctx.globalAlpha = (1 - depth) * (.32 + .55 * Math.cos(depth * 25 - angle) ** 2);
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(twist) * offset, cy + Math.sin(twist) * offset, ring, 0, turn);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, turn);
+    ctx.clip();
+    if (pointer.strength > .01) glow(ctx, pointer.x, pointer.y, radius * .42, `rgba(${bright},${pointer.strength * .42})`);
+    paintRipples(ctx, now, green, bright);
+    ctx.restore();
+  }
+
+  function draw(now) {
+    while (pulses.length && now - pulses[0].at >= pulseDuration) pulses.shift();
+    for (const tile of tiles) paint(tile, now);
+  }
+
+  function tick(now) {
+    const elapsed = now - previous;
+    if (elapsed >= 16) {
+      previous = now;
+      angle += Math.min(elapsed, 50) * .00018;
+      const ease = 1 - Math.exp(-elapsed / 55);
+      pointer.strength += ((target ? 1 : 0) - pointer.strength) * ease;
+      if (target) {
+        pointer.x += (target.x - pointer.x) * ease;
+        pointer.y += (target.y - pointer.y) * ease;
+      }
+      draw(now);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+
+  function syncMotion() {
+    cancelAnimationFrame(frame);
+    mark.disabled = still.matches;
+    if (still.matches) {
+      target = null;
+      pointer.strength = 0;
+      pulses.length = 0;
+      draw(performance.now());
+    } else if (inView) {
+      previous = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  }
+
+  function orbPoint(clientX, clientY, limit) {
+    const rect = hero.getBoundingClientRect();
+    const dx = clientX - rect.left - cx;
+    const dy = clientY - rect.top - cy;
+    const scale = Math.min(1, limit * radius / (Math.hypot(dx, dy) || 1));
+    return { x: cx + dx * scale, y: cy + dy * scale };
+  }
+
+  hero.addEventListener('pointermove', event => {
+    if (!still.matches && event.pointerType !== 'touch') {
+      const point = orbPoint(event.clientX, event.clientY, .88);
+      if (!target && pointer.strength < .05) Object.assign(pointer, point);
+      target = point;
+    }
+  }, { passive: true });
+  hero.addEventListener('pointerleave', () => { target = null; });
+  hero.addEventListener('click', event => {
+    const control = event.target.closest('a, button');
+    if (still.matches || (control && control !== mark)) return;
+    const rect = mark.getBoundingClientRect();
+    const point = event.detail === 0
+      ? orbPoint(rect.left + rect.width / 2, rect.top + rect.height / 2, .88)
+      : orbPoint(event.clientX, event.clientY, .88);
+    if (pulses.length === 4) pulses.shift();
+    const now = performance.now();
+    const dx = point.x - cx;
+    const dy = point.y - cy;
+    pulses.push({ at: now, bearing: Math.atan2(dy, dx), offset: Math.hypot(dx, dy) / radius });
+    draw(now);
+  });
+
+  size();
+  draw(performance.now());
+  tiles.forEach(({ canvas }) => canvas.classList.add('on'));
+  new ResizeObserver(() => {
+    size();
+    draw(performance.now());
+  }).observe(hero);
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    syncMotion();
+  }).observe(hero);
+  new MutationObserver(() => {
+    if (!inView || still.matches) draw(performance.now());
+  }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+  still.addEventListener('change', syncMotion);
+})();
 /* CLI steps: one open at a time */
 const steps=[...document.querySelectorAll('.steps button')];
 steps.forEach(b=>b.addEventListener('click',()=>steps.forEach(o=>o.setAttribute('aria-expanded',o===b))));
