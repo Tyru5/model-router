@@ -350,6 +350,7 @@ function EnvironmentPage() {
 const SHORTCUTS: [string, string, string][] = [
   ["New run", "⌘N", "Ctrl+N"],
   ["Start the run you're writing", "⌘↩", "Ctrl+Enter"],
+  ["Attach files to the task or stage you're editing", "⌘U", "Ctrl+U"],
   ["Show or hide the sidebar", "⌘B", "Ctrl+B"],
   ["Settings", "⌘,", "Ctrl+,"],
   ["Close a dialog or card", "Esc", "Esc"],

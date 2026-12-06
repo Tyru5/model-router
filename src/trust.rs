@@ -247,6 +247,19 @@ fn dangerous_parts(
             if let Some(delegation) = &stage.delegation {
                 items.push(format!("delegation in {at}: {}", delegation.describe()));
             }
+            // A repository fetch runs Git against a remote, and a file
+            // outside the project would reach the model's provider.
+            if stage.attachments.iter().any(|a| a.needs_trust()) {
+                items.push(format!(
+                    "attachments in {at}: {}",
+                    stage
+                        .attachments
+                        .iter()
+                        .map(|a| a.describe())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ));
+            }
             if unconfirmed_ship(stage) {
                 let options = stage.ship.clone().unwrap_or_default();
                 items.push(format!(
@@ -610,13 +623,25 @@ fn legacy_receipt(run: &crate::engine::Run, text: &str) -> bool {
             ))
 }
 
+/// Starts a run-approval item that holds one copied attachment.
+const ATTACHMENT_ITEM: &str = "attachment ";
+
 fn run_items(run: &crate::engine::Run) -> Vec<String> {
-    snapshot_items_parts(
+    let mut items = snapshot_items_parts(
         std::slice::from_ref(&run.workflow),
         &run.adapters,
         &run.providers,
         &run.delegates,
-    )
+    );
+    // Which copies the prompts read, and their hashes: a run.json edited to
+    // point an attachment elsewhere loses its approval.
+    for attachment in &run.attachments {
+        items.push(format!(
+            "{ATTACHMENT_ITEM}{}",
+            serde_json::to_string(attachment).unwrap_or_default()
+        ));
+    }
+    items
 }
 
 pub fn settings_approval(settings: &Settings) -> String {
@@ -736,7 +761,7 @@ fn authorize_run_locked(run: &crate::engine::Run, explicit: Option<&Path>) -> Re
         // the receipt written here binds the whole workflow from now on.
         if items
             .iter()
-            .filter(|item| !item.starts_with(WORKFLOW_ITEM))
+            .filter(|item| !item.starts_with(WORKFLOW_ITEM) && !item.starts_with(ATTACHMENT_ITEM))
             .all(|item| approved.contains(item))
         {
             return write_run_approval_items(&run.project, &run.id, &items);
@@ -800,6 +825,8 @@ struct IgnoredStage {
     ship_secret_scanner: Vec<String>,
     /// The stage's delegation section, dropped while untrusted.
     delegation: Option<crate::delegation::Delegation>,
+    /// Attachments, when any reaches outside the project.
+    attachments: Vec<crate::attachments::Attachment>,
 }
 
 /// Neutralizes every dangerous section: custom adapters keep their names but
@@ -882,6 +909,7 @@ pub fn ignore(settings: &mut Settings) {
                 && !ship_no_secret_scan
                 && !ship_has_scanner
                 && stage.delegation.is_none()
+                && !stage.attachments.iter().any(|a| a.needs_trust())
             {
                 continue;
             }
@@ -919,12 +947,17 @@ pub fn ignore(settings: &mut Settings) {
                     ship_no_secret_scan,
                     ship_secret_scanner,
                     delegation: stage.delegation.take(),
+                    attachments: if stage.attachments.iter().any(|a| a.needs_trust()) {
+                        std::mem::take(&mut stage.attachments)
+                    } else {
+                        vec![]
+                    },
                 },
             );
         }
     }
     settings.warnings.push(
-        "Project config is untrusted: its custom adapters, checks, hooks, extra arguments, escalated permissions, sandbox loosening, delegation, and custom providers are ignored, and its ship stages ask for confirmation, this session. Run `model-router trust` to use them.".into(),
+        "Project config is untrusted: its custom adapters, checks, hooks, extra arguments, escalated permissions, sandbox loosening, delegation, attachments outside the project, and custom providers are ignored, and its ship stages ask for confirmation, this session. Run `model-router trust` to use them.".into(),
     );
     settings.ignored = Some(Box::new(ignored));
 }
@@ -987,6 +1020,9 @@ pub(crate) fn restore_cow(settings: &Settings) -> Cow<'_, Settings> {
             }
             if stage.delegation.is_none() {
                 stage.delegation = original.delegation.clone();
+            }
+            if stage.attachments.is_empty() {
+                stage.attachments = original.attachments.clone();
             }
             if stage.sandbox_writable.is_empty() {
                 stage.sandbox_writable = original.sandbox_writable.clone();
@@ -1686,6 +1722,74 @@ mod tests {
         assert_eq!(
             restored.workflows[0].stages[0].hooks,
             original.workflows[0].stages[0].hooks
+        );
+    }
+
+    #[test]
+    fn attachments_outside_the_project_need_trust_and_bind_the_run_approval() {
+        use crate::attachments::Attachment;
+        let inside = Attachment::File {
+            path: "docs/spec.md".into(),
+        };
+        let mut settings = Settings::default();
+        settings.workflows[0].stages[0].attachments = vec![inside.clone()];
+        assert!(dangerous(&settings).is_empty());
+        settings.workflows[0].stages[0]
+            .attachments
+            .push(Attachment::Repo {
+                url: "https://example.com/r.git".into(),
+                rev: "main".into(),
+                path: String::new(),
+            });
+        let text = dangerous(&settings).join("\n");
+        assert!(
+            text.contains("attachments in Feature development / research: file docs/spec.md; Git repository https://example.com/r.git at main"),
+            "{text}"
+        );
+        let original = settings.clone();
+        ignore(&mut settings);
+        assert!(settings.workflows[0].stages[0].attachments.is_empty());
+        assert_eq!(
+            restore(&settings).workflows[0].stages[0].attachments,
+            original.workflows[0].stages[0].attachments
+        );
+
+        // A run's copies are bound: pointing one at another copy is refused.
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("docs")).unwrap();
+        fs::write(dir.path().join("docs/spec.md"), "spec").unwrap();
+        fs::write(dir.path().join("other.md"), "other").unwrap();
+        let mut settings = Settings::default();
+        settings.adapters.insert(
+            "mock".into(),
+            CustomAdapter {
+                command: "python3".into(),
+                ..CustomAdapter::default()
+            },
+        );
+        settings.workflows[0].stages.truncate(1);
+        settings.workflows[0].stages[0].harness = "mock".into();
+        let run = crate::engine::Run::create_with_attachments(
+            dir.path(),
+            &settings,
+            &settings.workflows[0],
+            "Task".into(),
+            crate::engine::Placement::Project,
+            &[
+                inside,
+                Attachment::File {
+                    path: "other.md".into(),
+                },
+            ],
+        )
+        .unwrap();
+        authorize_run(&run).unwrap();
+        let mut moved = run.clone();
+        moved.attachments[0].name = moved.attachments[1].name.clone();
+        let error = format!("{:#}", authorize_run(&moved).unwrap_err());
+        assert!(
+            error.contains("changed since this run was approved"),
+            "{error}"
         );
     }
 }

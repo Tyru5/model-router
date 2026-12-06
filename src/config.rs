@@ -218,6 +218,11 @@ pub struct Stage {
     /// into this stage's prompt, after the workflow's `context_files`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub context_files: Vec<String>,
+    /// Files and Git repositories attached to the instructions, copied into
+    /// each run when it starts; see `attachments`. Outside the project they
+    /// need trust.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::attachments::Attachment>,
     /// Transient retry settings overriding the workflow's `retry` when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<Retry>,
@@ -365,6 +370,7 @@ impl Default for Stage {
             fan_out: None,
             delegation: None,
             context_files: vec![],
+            attachments: vec![],
             retry: None,
             hooks: Hooks::default(),
             when_changed: vec![],
@@ -1548,6 +1554,22 @@ impl Settings {
                     stage.name,
                     MAX_CONTEXT_FILES
                 );
+                ensure!(
+                    stage.attachments.len() <= crate::attachments::MAX_ATTACHMENTS,
+                    "Stage {} has more than {} attachments",
+                    stage.name,
+                    crate::attachments::MAX_ATTACHMENTS
+                );
+                for attachment in &stage.attachments {
+                    ensure!(
+                        !matches!(attachment, crate::attachments::Attachment::Upload { .. }),
+                        "Stage {} attachments are files or repositories; attach uploads to a run's task",
+                        stage.name
+                    );
+                    attachment
+                        .validate()
+                        .with_context(|| format!("Stage {} attachment", stage.name))?;
+                }
                 for check in &stage.checks {
                     ensure!(
                         check

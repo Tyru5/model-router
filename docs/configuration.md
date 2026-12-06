@@ -144,9 +144,44 @@ comma-separated ranges (`">=0.160.0, <0.200.0"`).
 | `fan_out` | none | Best-of-N candidates and judge. Below. |
 | `delegation` | none | The stage's agent may delegate tasks, launch runs, and schedule work. Below. Needs trust in a project config. |
 | `context_files` | `[]` | Extra repo-relative paths or globs injected into this stage's prompt after the workflow's `context_files` (same 32-file / 32 KiB total limit and workspace-only safety checks). |
+| `attachments` | `[]` | Files and Git repositories attached to the stage's instructions, copied into each run when it starts. Below. Ones outside the project need trust in a project config. |
 | `retry` | unset | Overrides workflow `retry` for this stage (`{ max_attempts, base_delay_seconds, max_delay_seconds }`). Rejected on a delegating stage. |
 | `hooks` | `{}` | Stage lifecycle hooks (`before_stage`, `after_stage`, `before_ship`, `on_failure`), run after workflow hooks. Needs trust in a project config. |
 | `when_changed` | `[]` | Repo-relative globs (`*`, `**`, `?`, up to 32). In a Git repository, skips the stage (`skipped`) when no files changed so far in the run match any pattern; outside Git, runs normally. A fan-out judge with candidates waiting for its choice never skips. |
+
+### `attachments`
+
+```toml
+[[workflows.stages.attachments]]
+kind = "file"
+path = "docs/style-guide.md"          # relative: read inside the project, links not followed
+
+[[workflows.stages.attachments]]
+kind = "repo"
+url = "https://github.com/org/design-system.git"   # or git@host:org/repo, ssh://, or a local path
+rev = "v2.3.0"                        # branch, tag, or commit; empty for the default branch
+path = "tokens"                       # optional folder the prompt points the stage at
+```
+
+When a run is created, each enabled stage's attachments and the task's
+(desktop **New run**) are copied into `.model-router/runs/<id>/attachments/`:
+files byte for byte (read-only), repositories fetched with
+`git fetch --depth 1 --no-tags --no-recurse-submodules` at one commit,
+checked out, and without `.git`. Every stage, retry, rerun, and fork reads those
+copies. The stage's prompt gets an `ATTACHMENTS` section with each copy's path
+(repositories with their commit); UTF-8 text files are inlined up to 16 KiB
+each and 32 KiB per prompt, other files (images, PDFs) are listed for the
+harness to open. A copy changed after the run started is listed but not
+inlined.
+
+Limits: 16 attachments per stage and per task, 10 MiB per file, 25 MiB of
+files per run, 5 minutes per Git command. Repository URLs must be `https`,
+`http`, `ssh`, `git`, `file`, `host:path`, or a local path (relative to the
+project), without credentials (Git's credential helper or SSH keys sign in)
+and without `<transport>::`; Git runs without hooks, `ext::`, or a terminal
+prompt. A relative file inside the project needs no trust; a repository, an
+absolute or `~/` path, or a path leaving the project does. `preview` lists a
+stage's attachments without fetching them.
 
 ### `checks`
 

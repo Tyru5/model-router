@@ -434,6 +434,19 @@ pub fn preview(
         if let Some(context) = prompt::preview_context_files(project, workflow, stage) {
             text.push_str(&format!("   {context}\n"));
         }
+        if !stage.attachments.is_empty() {
+            text.push_str(&format!(
+                "   attachments (copied when the run starts): {}\n",
+                crate::trust::escape_line(
+                    &stage
+                        .attachments
+                        .iter()
+                        .map(|a| a.describe())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                )
+            ));
+        }
         if let Some(delegation) = &stage.delegation {
             text.push_str(&format!(
                 "   delegation: tools through `model-router __mcp-bridge`; {} task(s) at most, {} at a time, {} wake turn(s)\n",

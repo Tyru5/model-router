@@ -416,6 +416,10 @@ pub struct Run {
     pub directory: PathBuf,
     pub worktree: bool,
     pub task: String,
+    /// Copies of the files and repositories attached to the task and to
+    /// stages' instructions, under `<directory>/attachments/`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::attachments::Resolved>,
     /// The saved run this one reran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rerun_of: Option<String>,

@@ -45,7 +45,14 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   sidebar with its task (up to eight lines), workflow, checkout or worktree, start time,
   span, tokens and cost, each stage's harness, model, attempts, and result,
   and its error or latest handoff. `Esc` closes it.
-- **New run**: task (it takes the height the rest leaves), workflow, a
+- **New run**: task (it takes the height the rest leaves), with
+  attachments under it: **Files…** (`Cmd+U` on macOS, `Ctrl+U` elsewhere;
+  native picker; files inside the project
+  are saved relative to it), **Git repository…** (URL or local path, optional
+  branch, tag, or commit and folder), files dropped on the task box, and files
+  pasted into it (a screenshot, a copied file) as uploads. **Start run**
+  copies them into the run (`Run::create_with_attachments`); see
+  `docs/configuration.md#attachments` for limits. Then workflow, a
   forecast of the run as lanes (each enabled
   stage's median duration from this project's past runs with the same role,
   harness, and model; *new* where there is none, *you confirm* for Ship,
@@ -70,7 +77,9 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   harness rail with each harness's installed version, that harness's models
   read with the same catalog as **List models**, searchable, with
   `Use "<id>"` for a custom model ID, and the model's effort levels), plus
-  **How it runs**, **Sandbox**, instructions, and on/off, saved with **Save
+  **How it runs**, **Sandbox**, instructions with the same attachment
+  controls (files and repositories only; a browser asks for a path), and
+  on/off, saved with **Save
   workflow**. The picker shows each model's provider logo, matched from the
   model ID and then its provider (`ProviderLogo.tsx`), and each harness's
   maker in the rail and on the trigger; with no match it shows the first

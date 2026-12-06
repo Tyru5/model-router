@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Save, Split } from "lucide-react";
 import type { StageConfig, WorkflowConfig } from "../api/types";
 import { AgentPicker } from "../components/AgentPicker";
+import { AttachmentBar } from "../components/Attachments";
 import { Picker, type PickerOption } from "../components/Picker";
 import { StageChannel } from "../components/StageChannel";
 import { stageCell } from "../runStatus";
@@ -40,6 +41,7 @@ export function WorkflowsView() {
   const [draft, setDraft] = useState<WorkflowConfig | null>(current ? structuredClone(current) : null);
   const [selected, setSelected] = useState(0);
   const [dirty, setDirty] = useState(false);
+  const instructionsBox = useRef<HTMLDivElement>(null);
 
   // Trusting the config reveals sections the draft was loaded without;
   // saving the old draft would drop them.
@@ -180,18 +182,30 @@ export function WorkflowsView() {
                 </div>
               )}
             </div>
-            <label className="mr-row is-wide mr-stage-instructions">
-              <span className="mr-row-text">
+            <div className="mr-row is-wide mr-stage-instructions" ref={instructionsBox}>
+              <label className="mr-row-text" htmlFor="mr-stage-instructions">
                 <span className="mr-row-label">Instructions</span>
-                <span className="mr-row-desc">Added to the prompt for this stage.</span>
-              </span>
+                <span className="mr-row-desc">
+                  Added to the prompt for this stage. Attached files and repositories are copied into each run when it
+                  starts; ones outside the project need the project trusted.
+                </span>
+              </label>
               <textarea
+                id="mr-stage-instructions"
                 className="mr-textarea"
                 rows={5}
                 value={stage.instructions ?? ""}
                 onChange={(e) => update({ instructions: e.target.value })}
               />
-            </label>
+              <AttachmentBar
+                items={stage.attachments ?? []}
+                onChange={(attachments) => update({ attachments })}
+                uploads={false}
+                project={activeProject.project.path}
+                dropRef={instructionsBox}
+                notify={notify}
+              />
+            </div>
           </div>
         </section>
       )}
