@@ -48,7 +48,13 @@ pub struct Plan {
     pub writable_if_present: Vec<PathBuf>,
     /// A private, empty `/tmp` (bubblewrap only).
     pub private_tmp: bool,
+    /// The other paths the real `/tmp` is mounted at, emptied with it.
+    #[serde(skip)]
+    tmp_aliases: Vec<PathBuf>,
     pub network: bool,
+    /// The stage kept the session bus (`sandbox_session_bus`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub session_bus: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
     /// Read-only paths (a read-only stage's workspace and Git directories)
@@ -67,10 +73,18 @@ pub struct Plan {
     pinned: Vec<PathBuf>,
     /// Terminal-host socket directories, hidden last: a stage that reached
     /// another run's host could type into a harness outside its sandbox.
-    /// On WSL, the interop socket directory as well. Each with the other
-    /// paths its filesystem is mounted at.
+    /// On WSL, the interop socket directory as well, and the systemd user
+    /// manager's directory unless the stage keeps the session bus. Each
+    /// with the other paths its filesystem is mounted at.
     #[serde(skip)]
     hidden: Vec<PathBuf>,
+    /// D-Bus session bus sockets, each covered with `/dev/null`: the runtime
+    /// directory around them holds what a stage may use (Wayland, audio).
+    /// Whoever reaches the bus can have a service outside the sandbox run a
+    /// command (`systemd-run --user`). The systemd user manager's own
+    /// directory is in `hidden`. Bubblewrap only.
+    #[serde(skip)]
+    masked: Vec<PathBuf>,
     /// Git config and hooks (and a linked worktree's `.git` file and
     /// `commondir`): read-only for every sandboxed stage. The router runs Git
     /// in the workspace outside the sandbox, and Git runs commands its
@@ -232,29 +246,56 @@ pub fn plan_with(
         Ok((Backend::Bubblewrap, _)) => fs::read("/proc/self/mountinfo").unwrap_or_default(),
         _ => vec![],
     };
+    // SAFETY: getuid cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let mut runtime = vec![PathBuf::from(format!("/run/user/{uid}"))];
+    runtime.extend(
+        std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute()),
+    );
+    let bus_address = std::env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
     plan_at(
         workflow,
         stage,
         paths,
         detected,
         home,
-        Path::new(WSL_INTEROP_DIR),
-        &mounts,
+        &Host {
+            interop: Path::new(WSL_INTEROP_DIR),
+            mounts: &mounts,
+            runtime: &runtime,
+            bus_address: bus_address.as_encoded_bytes(),
+            tmp: Path::new("/tmp"),
+        },
     )
 }
 
-/// `plan_with`, hiding `interop` when it is a directory (see
-/// `WSL_INTEROP_DIR`) and reading the mount table from `mounts`
-/// (`/proc/self/mountinfo`).
+/// What a plan reads from the machine it runs on.
+struct Host<'a> {
+    /// `WSL_INTEROP_DIR`: hidden when it is a directory.
+    interop: &'a Path,
+    /// `/proc/self/mountinfo`.
+    mounts: &'a [u8],
+    /// Runtime directories (`/run/user/<uid>`, `$XDG_RUNTIME_DIR`), where the
+    /// session bus socket (`bus`) and the systemd user manager's directory
+    /// (`systemd`) are.
+    runtime: &'a [PathBuf],
+    /// `$DBUS_SESSION_BUS_ADDRESS`.
+    bus_address: &'a [u8],
+    /// The directory the private `/tmp` empties.
+    tmp: &'a Path,
+}
+
 fn plan_at(
     workflow: &Workflow,
     stage: &Stage,
     paths: &Paths<'_>,
     detected: Detected,
     home: Option<&Path>,
-    interop: &Path,
-    mounts: &[u8],
+    host: &Host<'_>,
 ) -> Result<Option<Plan>> {
+    let (interop, mounts) = (host.interop, host.mounts);
     let mode = stage.effective_sandbox(workflow);
     if mode == Sandbox::Off {
         return Ok(None);
@@ -277,6 +318,16 @@ fn plan_at(
         ),
     };
     let private_tmp = backend == Some(Backend::Bubblewrap);
+    // A second mount of the filesystem holding /tmp shows the real /tmp
+    // again (WSLg mounts the distribution's root at /mnt/wslg/distro), with
+    // every socket in it: another session bus, X11.
+    let mut tmp_aliases: Vec<PathBuf> = mount_aliases(mounts, host.tmp)
+        .into_iter()
+        .filter(|alias| private_tmp && crate::storage::same_entry(alias, host.tmp))
+        .collect();
+    tidy(&mut tmp_aliases);
+    let in_private_tmp =
+        |p: &Path| p.starts_with(host.tmp) || tmp_aliases.iter().any(|alias| p.starts_with(alias));
     // A link here, left by an earlier stage, would grant wherever it leads.
     // Nothing is granted when no backend sandboxes the stage.
     for dir in [paths.attempt_dir, paths.handoff_dir]
@@ -389,8 +440,7 @@ fn plan_at(
     }
     tidy(&mut protected);
     // Only paths hidden by the private /tmp need re-exposing.
-    readable
-        .retain(|p| private_tmp && p.starts_with("/tmp") && !all.iter().any(|w| p.starts_with(w)));
+    readable.retain(|p| private_tmp && in_private_tmp(p) && !all.iter().any(|w| p.starts_with(w)));
     tidy(&mut readable);
     // Create this mr's socket directory now, so a host started after the
     // stage cannot appear in it. Those under a private /tmp are hidden too:
@@ -412,10 +462,45 @@ fn plan_at(
         .collect();
     // On WSL, the interop sockets too: with none to connect to, the stage
     // itself starts no Windows program, whatever `WSL_INTEROP` in its
-    // environment names. A service outside the sandbox that runs commands
-    // for it (the systemd user manager, over the session bus) still can.
+    // environment names.
     if backend.is_some() && fs::symlink_metadata(interop).is_ok_and(|meta| meta.is_dir()) {
         hidden.push(interop.to_path_buf());
+    }
+    // A service outside the sandbox runs commands for whoever asks it: the
+    // systemd user manager, on the session bus (`systemd-run --user`) and on
+    // its own socket in `systemd/private` (`systemctl --user`). The bus also
+    // starts any service it can activate. A stage keeps both only when it
+    // asks to (a harness with its login in the desktop keyring needs the
+    // bus). Mounts hide them, so bubblewrap only.
+    let session_bus = stage.sandbox_session_bus && backend == Some(Backend::Bubblewrap);
+    let mut masked: Vec<PathBuf> = vec![];
+    if backend == Some(Backend::Bubblewrap) && !stage.sandbox_session_bus {
+        use std::os::unix::fs::FileTypeExt;
+        let runtime: Vec<PathBuf> = host.runtime.iter().map(|dir| canonical(dir)).collect();
+        hidden.extend(
+            runtime
+                .iter()
+                .map(|dir| dir.join("systemd"))
+                .filter(|dir| fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir())),
+        );
+        // Wherever the name leads: covering a socket takes nothing else away.
+        masked = runtime
+            .iter()
+            .map(|dir| dir.join("bus"))
+            .chain(bus_sockets(host.bus_address))
+            .map(|path| canonical(&path))
+            .filter(|path| fs::metadata(path).is_ok_and(|meta| meta.file_type().is_socket()))
+            .collect();
+        let aliases: Vec<PathBuf> = masked
+            .iter()
+            .flat_map(|socket| {
+                mount_aliases(mounts, socket)
+                    .into_iter()
+                    .filter(move |alias| crate::storage::same_entry(alias, socket))
+            })
+            .collect();
+        masked.extend(aliases);
+        tidy(&mut masked);
     }
     // A filesystem mounted twice gives a hidden directory a second path:
     // WSLg mounts the runtime directory at /mnt/wslg/run/user/<uid> too.
@@ -445,12 +530,15 @@ fn plan_at(
         writable,
         writable_if_present: optional,
         private_tmp,
+        tmp_aliases,
         network: stage.sandbox_network,
+        session_bus,
         warning,
         protected,
         readable,
         pinned,
         hidden,
+        masked,
         git_locked,
         git_pinned,
         orch: None,
@@ -625,6 +713,24 @@ fn git_config_sources(output: &[u8], cwd: &Path, home: Option<&Path>) -> Vec<Pat
     sources.sort();
     sources.dedup();
     sources
+}
+
+/// The socket paths in a D-Bus address list, such as
+/// `unix:path=/run/user/7/bus,guid=0123;unix:path=/tmp/dbus%2Dab`. A bus on
+/// an abstract socket (`unix:abstract=`) or TCP has no path to cover.
+fn bus_sockets(address: &[u8]) -> Vec<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    address
+        .split(|&b| b == b';')
+        .filter_map(|server| server.strip_prefix(b"unix:"))
+        .flat_map(|options| options.split(|&b| b == b','))
+        .filter_map(|option| option.strip_prefix(b"path="))
+        .map(|path| {
+            let decoded: Vec<u8> = percent_encoding::percent_decode(path).collect();
+            PathBuf::from(std::ffi::OsString::from_vec(decoded))
+        })
+        .filter(|path| path.is_absolute())
+        .collect()
 }
 
 /// Where else `dir` appears, going by `mountinfo` (the contents of
@@ -978,6 +1084,9 @@ impl Plan {
             .to_vec();
         if self.private_tmp {
             args.extend(["--tmpfs".into(), "/tmp".into()]);
+            for alias in &self.tmp_aliases {
+                args.extend(["--tmpfs".into(), alias.display().to_string()]);
+            }
         }
         if !self.network {
             args.push("--unshare-net".into());
@@ -1007,6 +1116,16 @@ impl Plan {
             let path = path.display().to_string();
             args.extend(["--ro-bind".to_owned(), path.clone(), path]);
         }
+        // After every grant, so none of them exposes these again; before
+        // the directories hidden below, where a socket inside one would no
+        // longer be there to cover.
+        for path in &self.masked {
+            args.extend([
+                "--ro-bind".into(),
+                "/dev/null".into(),
+                path.display().to_string(),
+            ]);
+        }
         // After every bind, so none of them exposes these again.
         for path in &self.hidden {
             args.extend(["--tmpfs".into(), path.display().to_string()]);
@@ -1018,7 +1137,10 @@ impl Plan {
             let token = orch.token_file.display().to_string();
             args.extend(["--bind".into(), sock.clone(), sock]);
             args.extend(["--ro-bind".into(), token.clone(), token]);
-            if self.private_tmp && orch.program.starts_with("/tmp") {
+            if self.private_tmp
+                && (orch.program.starts_with("/tmp")
+                    || self.tmp_aliases.iter().any(|a| orch.program.starts_with(a)))
+            {
                 let program = orch.program.display().to_string();
                 args.extend(["--ro-bind".into(), program.clone(), program]);
             }
@@ -1145,6 +1267,9 @@ impl Plan {
         if !self.network {
             text.push_str(", no network");
         }
+        if self.session_bus {
+            text.push_str(", session bus");
+        }
         text
     }
 }
@@ -1181,6 +1306,9 @@ pub fn preview(workflow: &Workflow, stage: &Stage) -> Option<String> {
     }
     if !stage.sandbox_network {
         text.push_str("; no network");
+    }
+    if stage.sandbox_session_bus && detect().is_ok_and(|(b, _)| b == Backend::Bubblewrap) {
+        text.push_str("; session bus");
     }
     Some(text)
 }
@@ -1656,6 +1784,9 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
             writable: vec![PathBuf::from("/tmp/a")],
             writable_if_present: vec![],
             private_tmp: false,
+            tmp_aliases: vec![],
+            session_bus: false,
+            masked: vec![],
             network: true,
             warning: None,
             protected: vec![],
@@ -2106,8 +2237,13 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
                 },
                 detected,
                 Some(&d.home),
-                &interop,
-                &[],
+                &Host {
+                    interop: &interop,
+                    mounts: &[],
+                    runtime: &[],
+                    bus_address: b"",
+                    tmp: Path::new("/tmp"),
+                },
             )
             .unwrap()
             .unwrap()
@@ -2248,8 +2384,13 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
                 },
                 bwrap(),
                 Some(&d.home),
-                &sockets,
-                table.as_bytes(),
+                &Host {
+                    interop: &sockets,
+                    mounts: table.as_bytes(),
+                    runtime: &[],
+                    bus_address: b"",
+                    tmp: Path::new("/tmp"),
+                },
             )
             .unwrap()
             .unwrap()
@@ -2285,5 +2426,256 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
             .iter()
             .rposition(|arg| arg.starts_with("--") && arg.contains("bind"));
         assert!(last_bind.is_none_or(|bind| bind < hide), "{argv:?}");
+    }
+
+    #[test]
+    fn bus_sockets_reads_d_bus_addresses() {
+        let sockets = |address: &str| -> Vec<String> {
+            bus_sockets(address.as_bytes())
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect()
+        };
+        assert_eq!(sockets("unix:path=/run/user/7/bus"), ["/run/user/7/bus"]);
+        // Several servers, other keys, and escaped bytes.
+        assert_eq!(
+            sockets("unix:guid=01ab,path=/tmp/dbus%2Dab%20c;tcp:host=h,port=1;unix:path=/x,guid=2"),
+            ["/tmp/dbus-ab c", "/x"]
+        );
+        // Nothing a mount can cover.
+        for address in [
+            "",
+            "unix:abstract=/tmp/dbus-ab",
+            "unix:path=relative",
+            "autolaunch:",
+        ] {
+            assert!(sockets(address).is_empty(), "{address}");
+        }
+    }
+
+    #[test]
+    fn stages_cannot_reach_the_session_bus() {
+        // The systemd user manager runs commands for whoever asks, on the
+        // session bus (`systemd-run --user`) and on its own socket
+        // (`systemctl --user`): a read-only stage ran a command outside its
+        // sandbox through each. Covering only one leaves the other.
+        use std::os::unix::net::UnixListener;
+        let d = dirs();
+        let runtime = d.root.join("run/user/7");
+        let (bus, systemd) = (runtime.join("bus"), runtime.join("systemd"));
+        // A second bus, known only from the address.
+        let other = d.root.join("other bus");
+        fs::create_dir_all(&systemd).unwrap();
+        let _listeners =
+            [&bus, &systemd.join("private"), &other].map(|path| UnixListener::bind(path).unwrap());
+        let address = format!(
+            "unix:path={},guid=01ab",
+            other.display().to_string().replace(' ', "%20")
+        );
+        let stage = Stage {
+            sandbox: Some(Sandbox::ReadOnly),
+            ..Stage::default()
+        };
+        let plan = |stage: &Stage, detected: Detected, runtime: &Path, mounts: &str| {
+            plan_at(
+                &workflow(Sandbox::Off),
+                stage,
+                &Paths {
+                    workspace: &d.workspace,
+                    attempt_dir: &d.attempt,
+                    handoff_dir: &d.handoff,
+                    program: "sh",
+                },
+                detected,
+                Some(&d.home),
+                &Host {
+                    interop: &d.root.join("no interop"),
+                    mounts: mounts.as_bytes(),
+                    runtime: &[runtime.to_path_buf()],
+                    bus_address: address.as_bytes(),
+                    tmp: Path::new("/tmp"),
+                },
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let hiding = plan(&stage, bwrap(), &runtime, "");
+        assert_eq!(hiding.masked, [other.clone(), bus.clone()]);
+        assert!(hiding.hidden.contains(&systemd), "{:?}", hiding.hidden);
+        assert!(!hiding.session_bus && !hiding.describe().contains("session bus"));
+        // Each socket is covered after every grant and before the hidden
+        // directories; the systemd directory is hidden after every bind.
+        let argv = hiding.bwrap_args();
+        let covers: Vec<usize> = [&bus, &other]
+            .iter()
+            .map(|socket| {
+                argv.windows(3)
+                    .position(|w| {
+                        w[0] == "--ro-bind"
+                            && w[1] == "/dev/null"
+                            && w[2] == socket.display().to_string()
+                    })
+                    .expect("the socket is covered")
+            })
+            .collect();
+        let last_grant = argv
+            .windows(3)
+            .rposition(|w| w[0].contains("bind") && w[1] != "/dev/null" && w[1] == w[2])
+            .unwrap();
+        let hide = argv
+            .windows(2)
+            .position(|w| w[0] == "--tmpfs" && w[1] == systemd.display().to_string())
+            .expect("the systemd directory is hidden");
+        assert!(
+            covers
+                .iter()
+                .all(|&cover| last_grant < cover && cover < hide),
+            "{argv:?}"
+        );
+        // A stage that asks keeps both, and its plan says so.
+        let keeps = Stage {
+            sandbox_session_bus: true,
+            ..stage.clone()
+        };
+        let keeping = plan(&keeps, bwrap(), &runtime, "");
+        assert!(keeping.masked.is_empty() && !keeping.hidden.contains(&systemd));
+        assert!(keeping.session_bus && keeping.describe().ends_with(", session bus"));
+        // Seatbelt has no mounts to hide them with, and an unsandboxed
+        // stage has nothing.
+        let seatbelt = plan(
+            &stage,
+            Ok((Backend::SandboxExec, PathBuf::from("/usr/bin/sandbox-exec"))),
+            &runtime,
+            "",
+        );
+        assert!(seatbelt.masked.is_empty() && !seatbelt.hidden.contains(&systemd));
+        let unsandboxed = Stage {
+            sandbox_fallback: SandboxFallback::Warn,
+            ..stage.clone()
+        };
+        let unsandboxed = plan(&unsandboxed, Err("no backend".into()), &runtime, "");
+        assert!(unsandboxed.masked.is_empty() && unsandboxed.hidden.is_empty());
+        // Only a socket is covered, and a link named `systemd` does not
+        // hide where it leads.
+        let plain = d.root.join("run/user/8");
+        fs::create_dir_all(&plain).unwrap();
+        fs::write(plain.join("bus"), "").unwrap();
+        std::os::unix::fs::symlink(&d.home, plain.join("systemd")).unwrap();
+        let nothing = plan(&stage, bwrap(), &plain, "");
+        assert_eq!(nothing.masked, std::slice::from_ref(&other));
+        assert!(!nothing.hidden.iter().any(|dir| dir.starts_with(&plain)));
+        // A second mount of the runtime directory (WSLg) is another path to
+        // both. /proc/self/root is the root directory again: a second path
+        // without a mount, which a test cannot make.
+        if cfg!(target_os = "linux") {
+            let table = "1 0 8:1 / / rw - ext4 /dev/root rw\n2 1 8:1 / /proc/self/root rw - ext4 /dev/root rw\n";
+            let again =
+                |path: &Path| Path::new("/proc/self/root").join(path.strip_prefix("/").unwrap());
+            let twice = plan(&stage, bwrap(), &runtime, table);
+            assert!(twice.masked.contains(&again(&bus)), "{:?}", twice.masked);
+            assert!(
+                twice.hidden.contains(&again(&systemd)),
+                "{:?}",
+                twice.hidden
+            );
+        }
+        // bubblewrap, end to end: each socket answers until the plan hides it.
+        let Ok((Backend::Bubblewrap, program)) = detect() else {
+            return;
+        };
+        let connects = |plan: &Plan, socket: &Path| {
+            let script = format!(
+                "import socket; socket.socket(socket.AF_UNIX).connect({:?})",
+                socket.display().to_string()
+            );
+            let (program, args) = plan.wrap("python3", &["-c".into(), script]);
+            std::process::Command::new(program)
+                .args(args)
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        // Without the private /tmp, which would hide this test's directory.
+        let detected = || Ok((Backend::Bubblewrap, program.clone()));
+        let mut hiding = plan(&stage, detected(), &runtime, "");
+        let mut keeping = plan(&keeps, detected(), &runtime, "");
+        hiding.private_tmp = false;
+        keeping.private_tmp = false;
+        for socket in [&bus, &systemd.join("private"), &other] {
+            assert!(connects(&keeping, socket), "the probe itself must work");
+            assert!(!connects(&hiding, socket), "a stage reached {socket:?}");
+        }
+    }
+
+    #[test]
+    fn the_private_tmp_empties_other_mounts_of_tmp() {
+        // WSLg mounts the distribution's root at /mnt/wslg/distro, where
+        // the real /tmp showed under the private one: a session bus socket
+        // in it answered a read-only stage.
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        let d = dirs();
+        let stage = Stage {
+            sandbox: Some(Sandbox::ReadOnly),
+            ..Stage::default()
+        };
+        let tmp = d.root.join("tmp");
+        let stale = d.home.join("mounted");
+        fs::create_dir_all(&tmp).unwrap();
+        fs::create_dir_all(stale.join(tmp.strip_prefix("/").unwrap())).unwrap();
+        // /proc/self/root is the root directory again (a second path a
+        // test can make); the other entry names a directory that is not
+        // this one.
+        let table = format!(
+            "1 0 8:1 / / rw - ext4 /dev/root rw\n2 1 8:1 / /proc/self/root rw - ext4 /dev/root rw\n3 1 8:1 / {} rw - ext4 /dev/root rw\n",
+            stale.display().to_string().replace(' ', "\\040"),
+        );
+        let plan = |detected: Detected| {
+            plan_at(
+                &workflow(Sandbox::Off),
+                &stage,
+                &Paths {
+                    workspace: &d.workspace,
+                    attempt_dir: &d.attempt,
+                    handoff_dir: &d.handoff,
+                    program: "sh",
+                },
+                detected,
+                Some(&d.home),
+                &Host {
+                    interop: &d.root.join("no interop"),
+                    mounts: table.as_bytes(),
+                    runtime: &[],
+                    bus_address: b"",
+                    tmp: &tmp,
+                },
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let alias = Path::new("/proc/self/root").join(tmp.strip_prefix("/").unwrap());
+        let private = plan(bwrap());
+        assert_eq!(private.tmp_aliases, std::slice::from_ref(&alias));
+        // Emptied with /tmp, before the binds that put paths back.
+        let argv = private.bwrap_args();
+        let empty = argv
+            .windows(2)
+            .position(|w| w[0] == "--tmpfs" && w[1] == alias.display().to_string())
+            .expect("the second path is emptied");
+        assert_eq!(&argv[empty - 2..empty], ["--tmpfs", "/tmp"]);
+        let first_bind = argv
+            .iter()
+            .skip(3)
+            .position(|arg| arg.contains("bind"))
+            .map(|at| at + 3);
+        assert!(first_bind.is_none_or(|bind| empty < bind), "{argv:?}");
+        // Seatbelt has no private /tmp.
+        let seatbelt = plan(Ok((
+            Backend::SandboxExec,
+            PathBuf::from("/usr/bin/sandbox-exec"),
+        )));
+        assert!(seatbelt.tmp_aliases.is_empty());
     }
 }

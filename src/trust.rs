@@ -310,8 +310,9 @@ fn dangerous_parts(
 }
 
 /// Sandbox settings that weaken the router sandbox: a stage mode looser than
-/// its workflow's default, extra writable paths, and running unsandboxed when
-/// no backend works. Tighter settings (a stricter mode, no network) are safe.
+/// its workflow's default, extra writable paths, keeping the session bus, and
+/// running unsandboxed when no backend works. Tighter settings (a stricter
+/// mode, no network) are safe.
 fn sandbox_loosening(workflow: &Workflow, stage: &Stage, at: &str) -> Vec<String> {
     let mut items = vec![];
     if downgrades_sandbox(workflow.sandbox_default, stage) {
@@ -326,6 +327,9 @@ fn sandbox_loosening(workflow: &Workflow, stage: &Stage, at: &str) -> Vec<String
             "sandbox writable paths in {at}: {}",
             quoted(&stage.sandbox_writable)
         ));
+    }
+    if stage.sandbox_session_bus {
+        items.push(format!("sandbox_session_bus = true in {at}"));
     }
     if stage.sandbox_fallback == SandboxFallback::Warn {
         items.push(format!("sandbox_fallback = warn in {at}"));
@@ -816,6 +820,7 @@ struct IgnoredStage {
     settings: BTreeMap<String, String>,
     sandbox: Option<Sandbox>,
     sandbox_writable: Vec<String>,
+    sandbox_session_bus: bool,
     sandbox_fallback: SandboxFallback,
     /// A ship stage's `confirm = false`, forced on while untrusted.
     ship_unconfirmed: bool,
@@ -904,6 +909,7 @@ pub fn ignore(settings: &mut Settings) {
                 && escalated.is_empty()
                 && !downgraded
                 && stage.sandbox_writable.is_empty()
+                && !stage.sandbox_session_bus
                 && stage.sandbox_fallback == SandboxFallback::Refuse
                 && !ship_unconfirmed
                 && !ship_no_secret_scan
@@ -942,6 +948,7 @@ pub fn ignore(settings: &mut Settings) {
                         None
                     },
                     sandbox_writable: std::mem::take(&mut stage.sandbox_writable),
+                    sandbox_session_bus: std::mem::take(&mut stage.sandbox_session_bus),
                     sandbox_fallback: std::mem::take(&mut stage.sandbox_fallback),
                     ship_unconfirmed,
                     ship_no_secret_scan,
@@ -1026,6 +1033,9 @@ pub(crate) fn restore_cow(settings: &Settings) -> Cow<'_, Settings> {
             }
             if stage.sandbox_writable.is_empty() {
                 stage.sandbox_writable = original.sandbox_writable.clone();
+            }
+            if original.sandbox_session_bus {
+                stage.sandbox_session_bus = true;
             }
             if stage.sandbox_fallback == SandboxFallback::Refuse {
                 stage.sandbox_fallback = original.sandbox_fallback;
@@ -1327,6 +1337,7 @@ mod tests {
             let stage = &mut settings.workflows[0].stages[0];
             stage.sandbox = Some(Sandbox::Off);
             stage.sandbox_writable = vec!["~/.ssh".into()];
+            stage.sandbox_session_bus = true;
             stage.sandbox_fallback = SandboxFallback::Warn;
             settings.clone()
         };
@@ -1334,6 +1345,7 @@ mod tests {
         for part in [
             "sandbox = off in Feature development / research (workflow default: read-only)",
             "sandbox writable paths in Feature development / research: '~/.ssh'",
+            "sandbox_session_bus = true in Feature development / research",
             "sandbox_fallback = warn in Feature development / research",
         ] {
             assert!(text.contains(part), "{part}: {text}");
@@ -1365,6 +1377,7 @@ mod tests {
             Sandbox::ReadOnly
         );
         assert!(stage.sandbox_writable.is_empty());
+        assert!(!stage.sandbox_session_bus);
         assert_eq!(stage.sandbox_fallback, SandboxFallback::Refuse);
         assert_eq!(
             settings.workflows[0].stages[1].sandbox,

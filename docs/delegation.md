@@ -624,7 +624,7 @@ tasks`).
 | | `shared` | `worktree` |
 | --- | --- | --- |
 | Checkout | Parent's, read-only | Detached worktree from a snapshot of the parent's checkout, uncommitted edits included (`fanout::base_commit`, `add_worktree`, `core.hooksPath=/dev/null`) |
-| Enforcement | Its own read-only `sandbox::Plan`, whatever the parent's mode, plus the target's native read-only setting when it has one; network as the parent's `sandbox_network` | Its own workspace-write `sandbox::Plan` rooted at the worktree; refused without a backend (`isolation_unavailable`) |
+| Enforcement | Its own read-only `sandbox::Plan`, whatever the parent's mode, plus the target's native read-only setting when it has one; network and session bus as the parent's `sandbox_network` and `sandbox_session_bus` | Its own workspace-write `sandbox::Plan` rooted at the worktree; refused without a backend (`isolation_unavailable`) |
 | Result | Handoff | Handoff, `changes`, sealed patch |
 | Reaches parent | Never | Only through `task_apply` |
 | Path | — | `.model-router/delegates/RUN_ID/STAGE_ID/aNNN-TASK_ID` |

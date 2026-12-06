@@ -316,7 +316,7 @@ fn saved_replay_cannot_weaken_the_effective_sandbox_or_network_policy() {
     fs::write(&config, source).unwrap();
     let (id, path) = failed_run(dir.path());
     let original: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    for field in ["default", "stage", "network"] {
+    for field in ["default", "stage", "network", "session bus"] {
         let mut saved = original.clone();
         match field {
             "default" => saved["workflow"]["sandbox_default"] = "off".into(),
@@ -327,6 +327,7 @@ fn saved_replay_cannot_weaken_the_effective_sandbox_or_network_policy() {
                 saved["workflow"]["stages"][0]["sandbox"] = "off".into();
             }
             "network" => saved["workflow"]["stages"][0]["sandbox_network"] = true.into(),
+            "session bus" => saved["workflow"]["stages"][0]["sandbox_session_bus"] = true.into(),
             _ => unreachable!(),
         }
         for args in [vec!["resume", &id, "--retry"], vec!["rerun", &id]] {

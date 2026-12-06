@@ -196,6 +196,7 @@ pub fn delegate_stage(id: &str, delegate: &Delegate, parent: &Stage, role: Role)
             .or(parent.stall_timeout_seconds),
         billing: delegate.billing,
         sandbox_network: parent.sandbox_network,
+        sandbox_session_bus: parent.sandbox_session_bus,
         ..Stage::default()
     }
 }

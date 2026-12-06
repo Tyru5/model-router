@@ -21,7 +21,8 @@ These sections take effect only after you trust the file:
   `bypassPermissions`, `yolo`, Cursor sandbox `disabled`, Aider `yes-always`,
   Goose `auto`, Copilot `allow-all-tools`);
 - router sandbox loosening: a stage `sandbox` weaker than the workflow
-  default would give it, `sandbox_writable` paths, `sandbox_fallback = "warn"`;
+  default would give it, `sandbox_writable` paths, `sandbox_session_bus = true`,
+  `sandbox_fallback = "warn"`;
 - ship stages with `confirm = false` (while untrusted, ship stages ask first),
   `secret_scan = false` (forced on while untrusted), or a `secret_scanner`
   command;
@@ -124,6 +125,7 @@ id = "review"
 sandbox = "read-only"           # unset inherits sandbox_default
 sandbox_writable = ["~/.npm"]   # extra writable paths
 sandbox_network = false         # default true: harnesses need their APIs
+sandbox_session_bus = true      # default false: keeps the D-Bus session bus
 sandbox_fallback = "warn"       # default "refuse"
 ```
 
@@ -284,8 +286,30 @@ On WSL, bubblewrap also hides `/run/WSL`, the directory of WSL's interop
 sockets. A program that connects to one starts a Windows program (`cmd.exe`,
 `powershell.exe`), which runs as the Windows user outside every sandbox
 mount. With the directory hidden, a sandboxed stage cannot start one that
-way; stages with the sandbox off still can. The session bus is not hidden
-(see [Not enforced](#not-enforced)).
+way; stages with the sandbox off still can.
+
+bubblewrap hides the D-Bus session bus and the systemd user manager from a
+sandboxed stage. Either runs commands outside the sandbox for whoever
+connects: `systemd-run --user` over the bus, `systemctl --user` over the
+manager's own socket. The bus socket is covered with `/dev/null`:
+`/run/user/<uid>/bus`, `$XDG_RUNTIME_DIR/bus`, and each `unix:path=` socket in
+`DBUS_SESSION_BUS_ADDRESS`. The manager's directory (`systemd` in the same
+runtime directories) is hidden. Both are also hidden at every other path their
+filesystem is mounted at. The rest of the runtime directory (Wayland, audio)
+stays.
+
+`sandbox_session_bus = true` keeps both for a stage, and needs trust in a
+project config. A harness that keeps its login in the desktop keyring (Secret
+Service: GNOME Keyring, KWallet) reaches it over the session bus and is
+logged out without it. Where a keyring runs, that is Goose, Copilot CLI,
+Cursor CLI, Antigravity, and Codex with `cli_auth_credentials_store =
+"keyring"`. Set it for that stage, or give the harness a login that needs no
+keyring (an API key variable, or its file-based credential store). `preview`
+and `command.json` (`session_bus`) show a stage that keeps the bus.
+
+The private `/tmp` also empties every other path the real `/tmp` is mounted
+at: WSLg mounts the distribution's root again at `/mnt/wslg/distro`, where a
+stage could reach the sockets in `/tmp` (another session bus, X11).
 
 - Linux: [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`).
   macOS: `sandbox-exec` with a generated profile.
@@ -524,7 +548,7 @@ Some guarantees depend on the harness or OS rather than the router itself:
 | Native harness permissions | Passing `--sandbox`, `--permission-mode`, etc. relies on the harness honoring its own flags. |
 | Harness state directories | Under router sandboxing, harness config/cache directories stay writable so the CLI can run; a sandboxed harness could modify its own config. |
 | Detached processes | The router sandbox has no PID namespace. A process a harness detaches into a new session outlives the stage's process group and keeps its sandbox permissions. |
-| Session bus | The router sandbox restricts files, not which local services a stage can talk to. A stage can connect to the D-Bus session bus, and where a systemd user manager runs, `systemd-run --user` has it run any command outside the sandbox (on WSL, Windows programs too). |
+| Local services | The router sandbox restricts files, not which local services a stage can talk to. bubblewrap hides the session bus and the systemd user manager's socket (see [Sandboxing](#sandboxing)); Seatbelt hides neither. Still reachable under both: the system bus, the accessibility bus (`at-spi/bus`), Wayland and audio sockets, SSH and GPG agents, the keyring daemon's control socket and other sockets in the runtime directory (such as snapd's session agent), a session bus on an abstract socket (`unix:abstract=`) unless `sandbox_network = false`, and one at an address `mr`'s environment does not name. A stage with `sandbox_session_bus = true` can have the systemd user manager run any command outside the sandbox (on WSL, Windows programs too). |
 | Custom `TMPDIR` / `XDG_RUNTIME_DIR` | Terminal-host socket hiding covers standard runtime/temp socket paths; a concurrent `mr` launched with a custom `TMPDIR` or `XDG_RUNTIME_DIR` puts its sockets elsewhere. |
 | Built-in secret scan | Pattern matching catches high-confidence token formats only; pair with an external `secret_scanner` (e.g. `gitleaks`) when broader coverage is required. |
 | Unsandboxed delegating stages | With `sandbox = "off"`, any process of your user can read a running turn's token file and reach its broker, as it could anything else you run. |

@@ -196,6 +196,12 @@ pub struct Stage {
     /// False cuts the sandboxed harness off the network.
     #[serde(skip_serializing_if = "is_true")]
     pub sandbox_network: bool,
+    /// True leaves the sandboxed harness the D-Bus session bus and the
+    /// systemd user manager's sockets, which bubblewrap hides otherwise: a
+    /// harness that keeps its login in the desktop keyring needs the bus,
+    /// and whoever reaches either can run commands outside the sandbox.
+    #[serde(skip_serializing_if = "is_false")]
+    pub sandbox_session_bus: bool,
     #[serde(skip_serializing_if = "is_refuse")]
     pub sandbox_fallback: SandboxFallback,
     /// Caps on this stage's spend across its attempts; see `cost`.
@@ -363,6 +369,7 @@ impl Default for Stage {
             sandbox: None,
             sandbox_writable: vec![],
             sandbox_network: true,
+            sandbox_session_bus: false,
             sandbox_fallback: SandboxFallback::Refuse,
             budget: Budget::default(),
             ship: None,
@@ -2077,7 +2084,7 @@ checks = [
             )
             .replace(
                 "role = \"test\"",
-                "role = \"test\"\nsandbox = \"read-only\"\nsandbox_writable = [\"~/.npm\", \"/opt/cache dir\"]\nsandbox_network = false\nsandbox_fallback = \"warn\"",
+                "role = \"test\"\nsandbox = \"read-only\"\nsandbox_writable = [\"~/.npm\", \"/opt/cache dir\"]\nsandbox_network = false\nsandbox_session_bus = true\nsandbox_fallback = \"warn\"",
             );
         let settings = parse(&text).unwrap();
         settings.validate().unwrap();
@@ -2088,7 +2095,9 @@ checks = [
         assert_eq!(stage.sandbox, Some(Sandbox::ReadOnly));
         assert_eq!(stage.sandbox_writable, ["~/.npm", "/opt/cache dir"]);
         assert!(!stage.sandbox_network && stage.sandbox_fallback == SandboxFallback::Warn);
+        assert!(stage.sandbox_session_bus);
         let saved = toml::to_string_pretty(&settings).unwrap();
+        assert!(parse(&saved).unwrap().workflows[0].stages[0].sandbox_session_bus);
         assert_eq!(
             parse(&saved).unwrap().workflows[0].stages[0]
                 .sandbox_writable

@@ -137,6 +137,7 @@ comma-separated ranges (`">=0.160.0, <0.200.0"`).
 | `sandbox` | unset | Overrides `sandbox_default` (same values). |
 | `sandbox_writable` | `[]` | Extra writable paths (absolute or `~/`). |
 | `sandbox_network` | `true` | `false` cuts the sandboxed harness off the network. |
+| `sandbox_session_bus` | `false` | `true` leaves the sandboxed harness the D-Bus session bus and the systemd user manager's socket, which bubblewrap hides otherwise. A harness that keeps its login in the desktop keyring needs it. Needs trust in a project config. See [safety.md](safety.md#sandboxing). |
 | `sandbox_fallback` | `"refuse"` | `refuse` fails the stage if no sandbox backend works; `warn` runs unsandboxed. |
 | `budget` | none | `{ max_usd, max_tokens, on_exceed }` across this stage's attempts. |
 | `ship` | defaults | Ship options; `ship` role only. Below. |
