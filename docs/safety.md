@@ -25,7 +25,9 @@ These sections take effect only after you trust the file:
 - ship stages with `confirm = false` (while untrusted, ship stages ask first),
   `secret_scan = false` (forced on while untrusted), or a `secret_scanner`
   command;
-- providers with their own `base_url`, or a key variable other than the preset's.
+- providers with their own `base_url`, or a key variable other than the preset's;
+- stage `attachments` that fetch a Git repository or read a file outside the
+  project (a relative file inside it needs no trust).
 
 ```sh
 model-router trust          # list the sections and confirm
@@ -73,7 +75,9 @@ the saved workflow (stage order, `when_changed`, roles, `enabled`, checks and
 policies, ship options) invalidates that approval. A stage's `mode` and models
 are left out: retry, take-over, and `--unattended` change them, and they grant
 no permission. Raising a budget (`resume --budget-usd`/`--budget-tokens`, `[B]`)
-moves the approval to the raised caps. A receipt written by v0.4.0 or earlier
+moves the approval to the raised caps. The approval also covers the run's
+attachment copies (name, source, size, SHA-256, commit), and prompts read only
+copies inside the run's `attachments/` directory whose hash still matches. A receipt written by v0.4.0 or earlier
 covered only commands and permissions; it is accepted while those still match
 and is rewritten on first use to cover the whole workflow (new receipts start
 with `v2 `). A config cannot reapprove a run whose digest no longer matches;

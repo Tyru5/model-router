@@ -70,6 +70,11 @@ pub(super) fn prompt_for(
             }
         }
     }
+    text.push_str(&crate::attachments::prompt_section(
+        &run.directory,
+        &run.attachments,
+        &stage.id,
+    ));
     let context_views = if collect_views { context.views } else { vec![] };
     let mut views = vec![];
     let total_budget = run.workflow.effective_handoff_budget_bytes();

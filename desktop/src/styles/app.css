@@ -643,3 +643,29 @@ button.mr-col.is-selected { background: var(--surface); box-shadow: inset 0 0 0 
 @media (prefers-reduced-motion: reduce) {
   .mr-hovercard { transform: none; transition: opacity 100ms linear; }
 }
+
+/* ── attachments (task box, stage instructions) ──────── */
+.mr-attach { display: flex; flex-direction: column; gap: 8px; }
+.mr-attach-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mr-attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 3px 4px 3px 9px;
+  border: 1px solid var(--rule-2);
+  border-radius: 7px;
+  background: var(--raise);
+  color: var(--sub);
+  font-size: 12.5px;
+}
+.mr-attach-name { overflow: hidden; font-family: var(--mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mr-attach-chip button { display: inline-flex; padding: 3px; border-radius: 5px; color: var(--faint); }
+.mr-attach-chip button:hover { background: var(--surface); color: var(--ink); }
+.mr-attach-hint { color: var(--faint); font-size: 12.5px; }
+.mr-attach-repo { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto auto; gap: 6px; }
+@container (max-width: 720px) {
+  .mr-attach-repo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+/* A file dragged over a box that takes it. */
+[data-dropping="true"] { outline: 2px dashed var(--water); outline-offset: 4px; border-radius: 12px; }

@@ -28,6 +28,24 @@ export interface ProjectInfo {
   save_path: string;
 }
 
+/** `attachments::Attachment`: a file, an upload, or a Git repository attached to instructions. */
+export type Attachment =
+  | { kind: "file"; path: string }
+  | { kind: "upload"; name: string; data: string }
+  | { kind: "repo"; url: string; rev?: string; path?: string };
+
+/** `attachments::Resolved`: what a run copied when it started. */
+export interface ResolvedAttachment {
+  stage?: string | null;
+  kind: "file" | "upload" | "repo";
+  source: string;
+  name: string;
+  bytes?: number;
+  rev?: string;
+  commit?: string;
+  path?: string;
+}
+
 export interface StageConfig {
   id: string;
   name: string;
@@ -40,6 +58,8 @@ export interface StageConfig {
   enabled?: boolean;
   sandbox?: string | null;
   instructions?: string;
+  /** Files and Git repositories copied into each run for this stage. */
+  attachments?: Attachment[];
   execution?: string | null;
   after?: string[];
   /** `config::FanOut`: several models run the stage; the best result continues. */
@@ -163,6 +183,7 @@ export interface RunDto {
   updated_at: string;
   workflow: WorkflowConfig;
   stages: StageStateDto[];
+  attachments?: ResolvedAttachment[];
   error?: string | null;
   [key: string]: unknown;
 }

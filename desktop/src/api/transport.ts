@@ -4,6 +4,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
+  Attachment,
   ApplyPlanDto,
   ApplyResultDto,
   CatalogDto,
@@ -126,6 +127,8 @@ export interface DesktopTransport {
   listRecentProjects(): Promise<ProjectInfo[]>;
   openProject(project: string): Promise<ProjectSettingsDto>;
   pickFolder(): Promise<string | null>;
+  /** Absolute paths of files the user picked, or null where there is no native dialog. */
+  pickFiles(): Promise<string[] | null>;
   trustReview(project: string): Promise<TrustReviewDto | null>;
   trustApprove(project: string, digest: string): Promise<ProjectSettingsDto>;
   trustRevoke(project: string): Promise<ProjectSettingsDto>;
@@ -133,7 +136,13 @@ export interface DesktopTransport {
   previewRun(project: string, workflow: string, task: string): Promise<PreviewDto>;
   listRuns(project: string): Promise<RunListItem[]>;
   getRun(project: string, runId: string): Promise<RunDetailDto>;
-  startRun(req: { project: string; workflow: string; task: string; worktree: boolean }): Promise<RunDetailDto>;
+  startRun(req: {
+    project: string;
+    workflow: string;
+    task: string;
+    worktree: boolean;
+    attachments: Attachment[];
+  }): Promise<RunDetailDto>;
   adoptDetached(project: string, cols: number, rows: number): Promise<string[]>;
   cancelRun(runId: string): Promise<boolean>;
   confirmStage(project: string, runId: string): Promise<RunDetailDto>;
@@ -219,6 +228,11 @@ function createTauriTransport(): DesktopTransport {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({ directory: true, multiple: false, title: "Open Project Folder" });
       return typeof selected === "string" ? selected : null;
+    },
+    async pickFiles() {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({ directory: false, multiple: true, title: "Attach Files" });
+      return Array.isArray(selected) ? selected : typeof selected === "string" ? [selected] : [];
     },
     trustReview: (project) => invoke("trust_review", { project }),
     trustApprove: (project, digest) => invoke("trust_approve", { project, digest }),
@@ -340,6 +354,9 @@ function createHttpTransport(): DesktopTransport {
     openProject: (project) => httpCmd("open_project", { project }),
     async pickFolder() {
       return window.prompt("Enter absolute project directory path:");
+    },
+    async pickFiles() {
+      return null;
     },
     trustReview: (project) => httpCmd("trust_review", { project }),
     trustApprove: (project, digest) => httpCmd("trust_approve", { project, digest }),

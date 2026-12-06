@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { transport } from "../api/transport";
 import { needsYou } from "../runStatus";
 import type {
+  Attachment,
   ApplyPlanDto,
   CatalogDto,
   DoctorBundleDto,
@@ -56,6 +57,8 @@ interface AppStore {
   activeProject: ProjectSettingsDto | null;
   selectedWorkflowName: string;
   taskDraft: string;
+  /** Files, uploads, and repositories attached to the task draft. */
+  taskAttachments: Attachment[];
   worktreeMode: boolean;
 
   runs: RunListItem[];
@@ -103,6 +106,7 @@ interface AppStore {
   setRunTab: (tab: RunTab) => void;
   setSelectedWorkflow: (name: string) => void;
   setTaskDraft: (text: string) => void;
+  setTaskAttachments: (items: Attachment[]) => void;
   setWorktreeMode: (v: boolean) => void;
   clearToast: () => void;
   notify: (kind: "info" | "error" | "success", text: string) => void;
@@ -201,6 +205,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   activeProject: null,
   selectedWorkflowName: "",
   taskDraft: "",
+  taskAttachments: [],
   worktreeMode: false,
 
   runs: [],
@@ -325,6 +330,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setRunTab: (runTab) => set({ runTab }),
   setSelectedWorkflow: (selectedWorkflowName) => set({ selectedWorkflowName }),
   setTaskDraft: (taskDraft) => set({ taskDraft }),
+  setTaskAttachments: (taskAttachments) => set({ taskAttachments }),
   setWorktreeMode: (worktreeMode) => set({ worktreeMode }),
   clearToast: () => set({ toast: null }),
   notify: (kind, text) => set({ toast: { kind, text } }),
@@ -506,13 +512,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   async startRun() {
-    const { activeProject, selectedWorkflowName, taskDraft, worktreeMode } = get();
+    const { activeProject, selectedWorkflowName, taskDraft, taskAttachments, worktreeMode } = get();
     if (!activeProject) return;
     if (!taskDraft.trim()) {
       get().notify("error", "Enter a task description before starting a run.");
       return;
     }
-    set({ busy: "Starting run…" });
+    set({ busy: taskAttachments.length ? "Copying attachments and starting run…" : "Starting run…" });
     const project = activeProject.project.path;
     try {
       const detail = await transport.startRun({
@@ -520,6 +526,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         workflow: selectedWorkflowName,
         task: taskDraft.trim(),
         worktree: worktreeMode,
+        attachments: taskAttachments,
       });
       if (!isProject(get, project)) {
         set({ busy: null });
@@ -535,6 +542,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         applyModal: null,
         shipModal: null,
         taskDraft: "",
+        taskAttachments: [],
         view: "runs",
         runTab: "feed",
         busy: null,

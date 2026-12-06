@@ -571,6 +571,15 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
               <span className="mr-num">${activeRun.cost_summary.usd.toFixed(2)}</span>
             )}
             <span>{run.workspace !== run.project ? "worktree" : "in your checkout"}</span>
+            {run.attachments?.length ? (
+              <span
+                title={run.attachments
+                  .map((a) => `${a.source}${a.commit ? ` @ ${a.commit.slice(0, 12)}` : ""}${a.stage ? ` (stage ${a.stage})` : ""}`)
+                  .join("\n")}
+              >
+                {run.attachments.length} {run.attachments.length === 1 ? "attachment" : "attachments"}
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="mr-seg is-small" role="group" aria-label="Axis">

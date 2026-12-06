@@ -298,6 +298,9 @@ pub struct StartRunRequest {
     pub task: String,
     #[serde(default)]
     pub worktree: bool,
+    /// Files, uploads, and Git repositories attached to the task.
+    #[serde(default)]
+    pub attachments: Vec<model_router::attachments::Attachment>,
 }
 
 /// Retry-stage request payload.

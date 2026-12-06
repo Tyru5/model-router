@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod attachments;
 pub mod bench;
 pub mod catalog;
 pub mod checks;

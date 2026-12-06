@@ -35,7 +35,41 @@ impl Run {
         source: Option<&Run>,
     ) -> Result<Self> {
         Self::create_inner(
-            project, settings, workflow, task, placement, source, None, true, true,
+            project,
+            settings,
+            workflow,
+            task,
+            placement,
+            source,
+            None,
+            true,
+            true,
+            &[],
+        )
+    }
+
+    /// `create_at` with files, uploads, and Git repositories attached to the
+    /// task. They and the stages' attachments are copied into the run before
+    /// it is approved; see `attachments`.
+    pub fn create_with_attachments(
+        project: &Path,
+        settings: &Settings,
+        workflow: &Workflow,
+        task: String,
+        placement: Placement,
+        attachments: &[crate::attachments::Attachment],
+    ) -> Result<Self> {
+        Self::create_inner(
+            project,
+            settings,
+            workflow,
+            task,
+            placement,
+            None,
+            None,
+            true,
+            true,
+            attachments,
         )
     }
 
@@ -58,6 +92,7 @@ impl Run {
             Some(rerun_of),
             true,
             true,
+            &[],
         )
     }
 
@@ -78,6 +113,7 @@ impl Run {
             None,
             false,
             false,
+            &[],
         )
     }
 
@@ -92,6 +128,7 @@ impl Run {
         rerun_of: Option<String>,
         capture_baseline: bool,
         persist: bool,
+        attachments: &[crate::attachments::Attachment],
     ) -> Result<Self> {
         crate::config::validate_task(&task)?;
         // A new run in the checkout (`run`, `rerun`, the TUI, `serve`) must
@@ -226,6 +263,15 @@ impl Run {
         let directory = storage::metadata_dir(&project)?.join("runs").join(&id);
         fs::create_dir_all(&directory)?;
         rollback.directory = Some(directory.clone());
+        // A rerun or fork reads its source's copies; a new run copies the
+        // task's attachments and its stages' now.
+        let attachments = match source {
+            Some(source) => {
+                crate::attachments::copy_from(&source.directory, &directory, &source.attachments)?;
+                source.attachments.clone()
+            }
+            None => crate::attachments::materialize(&project, &directory, attachments, workflow)?,
+        };
         // A private worktree is ours already. An in-place run may still be
         // queued behind another writer; drive snapshots it under the lock.
         let baseline = if capture_baseline && worktree {
@@ -248,6 +294,7 @@ impl Run {
             directory,
             worktree,
             task,
+            attachments,
             rerun_of,
             fork_of: None,
             workflow: workflow.clone(),

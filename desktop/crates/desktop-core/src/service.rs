@@ -405,7 +405,19 @@ impl DesktopService {
         let wf = find_workflow(&settings, &req.workflow)?;
         // Creating a run can add a worktree: quitting halfway would leave it.
         let _write = self.begin_checkout_write()?;
-        let run = Run::create(&path, &settings, wf, req.task, req.worktree)?;
+        let placement = if req.worktree {
+            engine::Placement::Worktree
+        } else {
+            engine::Placement::Project
+        };
+        let run = Run::create_with_attachments(
+            &path,
+            &settings,
+            wf,
+            req.task,
+            placement,
+            &req.attachments,
+        )?;
         let id = run.id.clone();
         self.hub.drive_run(run, explicit)?;
         self.get_run(&path.display().to_string(), &id)
