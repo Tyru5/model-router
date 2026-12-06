@@ -67,7 +67,8 @@ pub struct Plan {
     pinned: Vec<PathBuf>,
     /// Terminal-host socket directories, hidden last: a stage that reached
     /// another run's host could type into a harness outside its sandbox.
-    /// On WSL, the interop socket directory as well.
+    /// On WSL, the interop socket directory as well. Each with the other
+    /// paths its filesystem is mounted at.
     #[serde(skip)]
     hidden: Vec<PathBuf>,
     /// Git config and hooks (and a linked worktree's `.git` file and
@@ -226,6 +227,11 @@ pub fn plan_with(
     detected: Detected,
     home: Option<&Path>,
 ) -> Result<Option<Plan>> {
+    // Only bubblewrap hides paths with mounts.
+    let mounts = match &detected {
+        Ok((Backend::Bubblewrap, _)) => fs::read("/proc/self/mountinfo").unwrap_or_default(),
+        _ => vec![],
+    };
     plan_at(
         workflow,
         stage,
@@ -233,11 +239,13 @@ pub fn plan_with(
         detected,
         home,
         Path::new(WSL_INTEROP_DIR),
+        &mounts,
     )
 }
 
 /// `plan_with`, hiding `interop` when it is a directory (see
-/// `WSL_INTEROP_DIR`).
+/// `WSL_INTEROP_DIR`) and reading the mount table from `mounts`
+/// (`/proc/self/mountinfo`).
 fn plan_at(
     workflow: &Workflow,
     stage: &Stage,
@@ -245,6 +253,7 @@ fn plan_at(
     detected: Detected,
     home: Option<&Path>,
     interop: &Path,
+    mounts: &[u8],
 ) -> Result<Option<Plan>> {
     let mode = stage.effective_sandbox(workflow);
     if mode == Sandbox::Off {
@@ -408,6 +417,19 @@ fn plan_at(
     if backend.is_some() && fs::symlink_metadata(interop).is_ok_and(|meta| meta.is_dir()) {
         hidden.push(interop.to_path_buf());
     }
+    // A filesystem mounted twice gives a hidden directory a second path:
+    // WSLg mounts the runtime directory at /mnt/wslg/run/user/<uid> too.
+    // The mount table says where; only a path that is the same directory
+    // is hidden, so a stale or shadowed entry hides nothing else.
+    let aliases: Vec<PathBuf> = hidden
+        .iter()
+        .flat_map(|dir| {
+            mount_aliases(mounts, dir)
+                .into_iter()
+                .filter(move |alias| crate::storage::same_entry(alias, dir))
+        })
+        .collect();
+    hidden.extend(aliases);
     tidy(&mut hidden);
     let (mut git_pinned, mut git_locked) = if backend.is_some() {
         git_locks(stage, mode, paths.workspace)?
@@ -603,6 +625,68 @@ fn git_config_sources(output: &[u8], cwd: &Path, home: Option<&Path>) -> Vec<Pat
     sources.sort();
     sources.dedup();
     sources
+}
+
+/// Where else `dir` appears, going by `mountinfo` (the contents of
+/// `/proc/self/mountinfo`): the filesystem holding it may be mounted at
+/// other points, whole or from a subdirectory. Candidates only; a later
+/// mount may cover one.
+fn mount_aliases(mountinfo: &[u8], dir: &Path) -> Vec<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    // Spaces, tabs, newlines, and backslashes in a path are `\ooo`.
+    fn unescape(field: &[u8]) -> PathBuf {
+        let mut out = Vec::with_capacity(field.len());
+        let mut rest = field;
+        while let Some((&byte, tail)) = rest.split_first() {
+            let octal = tail
+                .get(..3)
+                .filter(|_| byte == b'\\')
+                .and_then(|digits| std::str::from_utf8(digits).ok())
+                .and_then(|digits| u8::from_str_radix(digits, 8).ok());
+            match octal {
+                Some(decoded) => {
+                    out.push(decoded);
+                    rest = &tail[3..];
+                }
+                None => {
+                    out.push(byte);
+                    rest = tail;
+                }
+            }
+        }
+        PathBuf::from(std::ffi::OsString::from_vec(out))
+    }
+    // Per line: ID, parent ID, device, root within the filesystem, mount point.
+    let mounts: Vec<(&[u8], PathBuf, PathBuf)> = mountinfo
+        .split(|&b| b == b'\n')
+        .filter_map(|line| {
+            let mut fields = line.split(|&b| b == b' ').skip(2);
+            Some((
+                fields.next()?,
+                unescape(fields.next()?),
+                unescape(fields.next()?),
+            ))
+        })
+        .collect();
+    // The mount holding `dir` has the deepest mount point above it; of
+    // several at one point, the last listed is on top.
+    let Some((device, root, point)) = mounts
+        .iter()
+        .filter(|(_, _, point)| dir.starts_with(point))
+        .max_by_key(|(_, _, point)| point.components().count())
+    else {
+        return vec![];
+    };
+    let Ok(below) = dir.strip_prefix(point) else {
+        return vec![];
+    };
+    let inside = root.join(below);
+    mounts
+        .iter()
+        .filter(|(other, _, _)| other == device)
+        .filter_map(|(_, root, point)| Some(point.join(inside.strip_prefix(root).ok()?)))
+        .filter(|alias| alias != dir)
+        .collect()
 }
 
 fn tidy(paths: &mut Vec<PathBuf>) {
@@ -2023,6 +2107,7 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
                 detected,
                 Some(&d.home),
                 &interop,
+                &[],
             )
             .unwrap()
             .unwrap()
@@ -2084,5 +2169,121 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
         exposed.hidden.retain(|dir| *dir != interop);
         assert!(connect(&exposed), "the probe itself must work");
         assert!(!connect(&hiding), "a stage reached a WSL interop socket");
+    }
+
+    #[test]
+    fn mount_aliases_follow_the_mount_table() {
+        let aliases = |table: &str, dir: &str| -> Vec<String> {
+            mount_aliases(table.as_bytes(), Path::new(dir))
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect()
+        };
+        // WSLg: the runtime directory's tmpfs is mounted twice.
+        let wslg = "\
+20 1 8:32 / / rw,relatime - ext4 /dev/sdc rw
+27 20 0:23 / /run rw,nosuid - tmpfs none rw
+93 20 0:93 / /mnt/wslg/run/user/1000 rw,nosuid - tmpfs tmpfs rw
+94 27 0:93 / /run/user/1000 rw,nosuid - tmpfs tmpfs rw
+";
+        assert_eq!(
+            aliases(wslg, "/run/user/1000/model-router"),
+            ["/mnt/wslg/run/user/1000/model-router"]
+        );
+        assert_eq!(
+            aliases(wslg, "/mnt/wslg/run/user/1000/model-router"),
+            ["/run/user/1000/model-router"]
+        );
+        // /run itself is another filesystem, mounted once.
+        assert!(aliases(wslg, "/run/WSL").is_empty());
+        // A subdirectory mounted elsewhere, in both directions; a mount of
+        // an unrelated subdirectory, or of another device, is no alias.
+        let subdirectory = "\
+20 1 8:1 / / rw - ext4 /dev/root rw
+27 20 0:23 / /run rw - tmpfs tmpfs rw
+39 20 0:23 /user/7 /srv/run\\040time rw - tmpfs tmpfs rw
+40 20 0:23 /lock /srv/lock rw - tmpfs tmpfs rw
+41 20 0:24 / /srv/other rw - tmpfs tmpfs rw
+";
+        assert_eq!(
+            aliases(subdirectory, "/run/user/7/model-router"),
+            ["/srv/run time/model-router"]
+        );
+        assert_eq!(
+            aliases(subdirectory, "/srv/run time/model-router"),
+            ["/run/user/7/model-router"]
+        );
+        // Of two mounts at one point, the last listed holds the directory.
+        let stacked = "\
+20 1 8:1 / / rw - ext4 /dev/root rw
+27 20 0:23 / /run rw - tmpfs tmpfs rw
+28 20 0:23 / /srv/under rw - tmpfs tmpfs rw
+29 27 0:29 / /run rw - tmpfs tmpfs rw
+";
+        assert!(aliases(stacked, "/run/model-router").is_empty());
+        assert!(aliases("", "/run/user/7/model-router").is_empty());
+        assert!(aliases("garbage\n1 2\n", "/run/user/7/model-router").is_empty());
+    }
+
+    #[test]
+    fn stages_cannot_reach_hidden_sockets_through_another_mount() {
+        // Under WSLg /mnt/wslg/run/user/<uid> is the runtime directory
+        // again, so a terminal host's sockets had a path nothing hid.
+        let d = dirs();
+        let stage = Stage {
+            sandbox: Some(Sandbox::ReadOnly),
+            ..Stage::default()
+        };
+        let sockets = d.root.join("run/WSL");
+        fs::create_dir_all(&sockets).unwrap();
+        let plan = |table: String| {
+            plan_at(
+                &workflow(Sandbox::Off),
+                &stage,
+                &Paths {
+                    workspace: &d.workspace,
+                    attempt_dir: &d.attempt,
+                    handoff_dir: &d.handoff,
+                    program: "sh",
+                },
+                bwrap(),
+                Some(&d.home),
+                &sockets,
+                table.as_bytes(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let escaped = |path: &Path| path.display().to_string().replace(' ', "\\040");
+        // A mount table naming a directory that is not the hidden one
+        // (stale, or covered by a later mount) hides nothing more.
+        let elsewhere = d.home.join("mounted");
+        fs::create_dir_all(elsewhere.join("WSL")).unwrap();
+        let table = format!(
+            "1 0 8:1 / / rw - ext4 /dev/root rw\n2 1 8:1 {} {} rw - ext4 /dev/root rw\n",
+            escaped(sockets.parent().unwrap()),
+            escaped(&elsewhere),
+        );
+        let hidden = plan(table).hidden;
+        assert!(hidden.contains(&sockets), "{hidden:?}");
+        assert!(!hidden.contains(&elsewhere.join("WSL")), "{hidden:?}");
+        // /proc/self/root is the root directory again: a second path to
+        // the same directory without a mount, which a test cannot make.
+        if !cfg!(target_os = "linux") {
+            return;
+        }
+        let table = "1 0 8:1 / / rw - ext4 /dev/root rw\n2 1 8:1 / /proc/self/root rw - ext4 /dev/root rw\n";
+        let alias = Path::new("/proc/self/root").join(sockets.strip_prefix("/").unwrap());
+        let plan = plan(table.to_owned());
+        assert!(plan.hidden.contains(&alias), "{:?}", plan.hidden);
+        let argv = plan.bwrap_args();
+        let hide = argv
+            .windows(2)
+            .position(|w| w[0] == "--tmpfs" && w[1] == alias.display().to_string())
+            .expect("the second path is hidden");
+        let last_bind = argv
+            .iter()
+            .rposition(|arg| arg.starts_with("--") && arg.contains("bind"));
+        assert!(last_bind.is_none_or(|bind| bind < hide), "{argv:?}");
     }
 }

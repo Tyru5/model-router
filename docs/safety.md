@@ -273,6 +273,9 @@ the sandbox, through the usual socket directories: `$XDG_RUNTIME_DIR/model-route
 `/run/user/<uid>/model-router`, `/tmp/model-router-<uid>`, and the temp
 directory's `model-router-<uid>`. bubblewrap hides them; Seatbelt denies
 connecting to or writing in them, and renaming the directories above them.
+bubblewrap also hides each one at every other path its filesystem is mounted
+at, read from `/proc/self/mountinfo`: under WSLg the runtime directory is
+mounted at `/mnt/wslg/run/user/<uid>` as well.
 An `mr` that ran with another `TMPDIR` or a custom `XDG_RUNTIME_DIR` put its
 sockets elsewhere, which stay reachable, as does a socket directory first
 created after the stage started.
@@ -521,7 +524,7 @@ Some guarantees depend on the harness or OS rather than the router itself:
 | Native harness permissions | Passing `--sandbox`, `--permission-mode`, etc. relies on the harness honoring its own flags. |
 | Harness state directories | Under router sandboxing, harness config/cache directories stay writable so the CLI can run; a sandboxed harness could modify its own config. |
 | Detached processes | The router sandbox has no PID namespace. A process a harness detaches into a new session outlives the stage's process group and keeps its sandbox permissions. |
-| Session bus | The router sandbox restricts files, not which local services a stage can talk to. A stage can connect to the D-Bus session bus, and where a systemd user manager runs, `systemd-run --user` has it run any command outside the sandbox (on WSL, Windows programs too). Under WSLg, `/mnt/wslg/run/user/<uid>` is a second path to `$XDG_RUNTIME_DIR`, so the terminal-host and delegation socket directories hidden there stay reachable through it. |
+| Session bus | The router sandbox restricts files, not which local services a stage can talk to. A stage can connect to the D-Bus session bus, and where a systemd user manager runs, `systemd-run --user` has it run any command outside the sandbox (on WSL, Windows programs too). |
 | Custom `TMPDIR` / `XDG_RUNTIME_DIR` | Terminal-host socket hiding covers standard runtime/temp socket paths; a concurrent `mr` launched with a custom `TMPDIR` or `XDG_RUNTIME_DIR` puts its sockets elsewhere. |
 | Built-in secret scan | Pattern matching catches high-confidence token formats only; pair with an external `secret_scanner` (e.g. `gitleaks`) when broader coverage is required. |
 | Unsandboxed delegating stages | With `sandbox = "off"`, any process of your user can read a running turn's token file and reach its broker, as it could anything else you run. |

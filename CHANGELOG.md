@@ -28,6 +28,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
+- A sandboxed stage can no longer reach a terminal host's or another turn's delegation sockets through a second mount of their directory: bubblewrap hides the hidden socket directories at every path `/proc/self/mountinfo` gives them. Under WSLg the runtime directory is also mounted at `/mnt/wslg/run/user/<uid>`, where a `read-only` stage could list the sockets.
 - On WSL, a sandboxed stage can no longer reach WSL's interop sockets: bubblewrap hides `/run/WSL`. A `read-only` stage could run `cmd.exe` through them, and that program wrote files as the Windows user, outside the sandbox. A stage that reaches the systemd user manager over the session bus can still have it run a command outside the sandbox (docs/safety.md, Not enforced).
 - A Codex file change that failed to apply now reads `✎ ✗ update path` in stage output, and a command Codex declined reads as a failed result (`↳ ✗`), instead of both looking successful.
 - A saved run's output in the TUI is read beneath the run directory without following links, so a sandboxed stage can't point the attempt's `stdout.log` at another file; an attempt directory outside the run directory shows no saved output. A `stdout.log` whose last 256 KiB start at a line (or that is exactly 256 KiB) no longer loses that line.
