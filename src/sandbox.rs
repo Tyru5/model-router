@@ -67,6 +67,7 @@ pub struct Plan {
     pinned: Vec<PathBuf>,
     /// Terminal-host socket directories, hidden last: a stage that reached
     /// another run's host could type into a harness outside its sandbox.
+    /// On WSL, the interop socket directory as well.
     #[serde(skip)]
     hidden: Vec<PathBuf>,
     /// Git config and hooks (and a linked worktree's `.git` file and
@@ -213,12 +214,37 @@ fn home() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Where WSL keeps its interop sockets. Whoever connects to one can start
+/// a Windows program, which runs as the Windows user outside every mount
+/// the sandbox set up. A directory only on WSL.
+const WSL_INTEROP_DIR: &str = "/run/WSL";
+
 pub fn plan_with(
     workflow: &Workflow,
     stage: &Stage,
     paths: &Paths<'_>,
     detected: Detected,
     home: Option<&Path>,
+) -> Result<Option<Plan>> {
+    plan_at(
+        workflow,
+        stage,
+        paths,
+        detected,
+        home,
+        Path::new(WSL_INTEROP_DIR),
+    )
+}
+
+/// `plan_with`, hiding `interop` when it is a directory (see
+/// `WSL_INTEROP_DIR`).
+fn plan_at(
+    workflow: &Workflow,
+    stage: &Stage,
+    paths: &Paths<'_>,
+    detected: Detected,
+    home: Option<&Path>,
+    interop: &Path,
 ) -> Result<Option<Plan>> {
     let mode = stage.effective_sandbox(workflow);
     if mode == Sandbox::Off {
@@ -375,6 +401,13 @@ pub fn plan_with(
         .filter(|dir| crate::process::host::is_private_dir(dir))
         .filter_map(|dir| Some(canonical(dir.parent()?).join(dir.file_name()?)))
         .collect();
+    // On WSL, the interop sockets too: with none to connect to, the stage
+    // itself starts no Windows program, whatever `WSL_INTEROP` in its
+    // environment names. A service outside the sandbox that runs commands
+    // for it (the systemd user manager, over the session bus) still can.
+    if backend.is_some() && fs::symlink_metadata(interop).is_ok_and(|meta| meta.is_dir()) {
+        hidden.push(interop.to_path_buf());
+    }
     tidy(&mut hidden);
     let (mut git_pinned, mut git_locked) = if backend.is_some() {
         git_locks(stage, mode, paths.workspace)?
@@ -1965,5 +1998,91 @@ file:/h/.gitconfig\0includeIf.gitdir:/w/.path\n~/more.cfg\0command line:\0core.x
         assert!(connect(&plan), "the probe itself must work");
         plan.hidden = vec![sockets.clone()];
         assert!(!connect(&plan), "a stage reached a terminal host's socket");
+    }
+
+    #[test]
+    fn stages_cannot_reach_wsl_interop_sockets() {
+        // On WSL a socket in /run/WSL starts Windows programs for whoever
+        // connects: a read-only stage ran cmd.exe, which wrote to C:\.
+        let d = dirs();
+        let stage = Stage {
+            sandbox: Some(Sandbox::ReadOnly),
+            ..Stage::default()
+        };
+        let interop = d.root.join("run/WSL");
+        let plan = |stage: &Stage, detected: Detected| {
+            plan_at(
+                &workflow(Sandbox::Off),
+                stage,
+                &Paths {
+                    workspace: &d.workspace,
+                    attempt_dir: &d.attempt,
+                    handoff_dir: &d.handoff,
+                    program: "sh",
+                },
+                detected,
+                Some(&d.home),
+                &interop,
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let hides = |plan: &Plan| {
+            let argv = plan.bwrap_args();
+            let hide = argv
+                .windows(2)
+                .position(|w| w[0] == "--tmpfs" && w[1] == interop.display().to_string());
+            // After every bind, or a later one would bring the sockets back.
+            let last_bind = argv
+                .iter()
+                .rposition(|arg| arg.starts_with("--") && arg.contains("bind"));
+            hide.is_some_and(|hide| last_bind.is_none_or(|bind| bind < hide))
+        };
+        // Not WSL: there is nothing to hide.
+        assert!(!hides(&plan(&stage, bwrap())));
+        // A link at that name must not hide where it leads.
+        fs::create_dir(d.root.join("run")).unwrap();
+        std::os::unix::fs::symlink(&d.home, &interop).unwrap();
+        assert!(!hides(&plan(&stage, bwrap())));
+        fs::remove_file(&interop).unwrap();
+        fs::create_dir(&interop).unwrap();
+        let hiding = plan(&stage, bwrap());
+        assert!(hides(&hiding), "{:?}", hiding.bwrap_args());
+        // A stage that runs unsandboxed has no mounts to hide it with.
+        let unsandboxed = Stage {
+            sandbox_fallback: SandboxFallback::Warn,
+            ..stage.clone()
+        };
+        assert!(
+            plan(&unsandboxed, Err("no backend".into()))
+                .hidden
+                .is_empty()
+        );
+        // bubblewrap, end to end: the socket is there until the plan hides it.
+        let Ok((Backend::Bubblewrap, program)) = detect() else {
+            return;
+        };
+        let socket = interop.join("2_interop");
+        let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let connect = |plan: &Plan| {
+            let script = format!(
+                "import socket; socket.socket(socket.AF_UNIX).connect({:?})",
+                socket.display().to_string()
+            );
+            let (program, args) = plan.wrap("python3", &["-c".into(), script]);
+            std::process::Command::new(program)
+                .args(args)
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        // Without the private /tmp, which would hide this test's directory.
+        let mut hiding = plan(&stage, Ok((Backend::Bubblewrap, program)));
+        hiding.private_tmp = false;
+        let mut exposed = hiding.clone();
+        exposed.hidden.retain(|dir| *dir != interop);
+        assert!(connect(&exposed), "the probe itself must work");
+        assert!(!connect(&hiding), "a stage reached a WSL interop socket");
     }
 }
