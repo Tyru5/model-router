@@ -3,6 +3,7 @@
 // HTTP + SSE + WebSocket when running in a browser for dev or automated QA.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { createDemoTransport } from "./demoTransport";
 import type {
   Attachment,
   ApplyPlanDto,
@@ -518,6 +519,10 @@ function createHttpTransport(): DesktopTransport {
   };
 }
 
-export const transport: DesktopTransport = isTauriRuntime()
-  ? createTauriTransport()
-  : createHttpTransport();
+// `vite build --mode demo` is the website's recorded demo; other builds drop it.
+export const transport: DesktopTransport =
+  import.meta.env.MODE === "demo"
+    ? createDemoTransport()
+    : isTauriRuntime()
+      ? createTauriTransport()
+      : createHttpTransport();

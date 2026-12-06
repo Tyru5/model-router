@@ -1,0 +1,78 @@
+# Workflows for the website's desktop demo recording (desktop/demo/record.mjs).
+# Every adapter runs desktop/demo/harness.py, which makes no model requests.
+version = 2
+
+[adapters.demo-codex]
+command = "python3"
+args = ["{harness}", "--role", "research", "--model", "{model}", "--prompt-file", "{prompt_file}", "--handoff-file", "{handoff_file}", "--seconds", "7"]
+output = "claude-stream"
+
+[adapters.demo-claude]
+command = "python3"
+args = ["{harness}", "--role", "implementation", "--model", "{model}", "--prompt-file", "{prompt_file}", "--handoff-file", "{handoff_file}", "--seconds", "14"]
+output = "claude-stream"
+
+[adapters.demo-amp]
+command = "python3"
+args = ["{harness}", "--role", "review", "--model", "{model}", "--prompt-file", "{prompt_file}", "--handoff-file", "{handoff_file}", "--seconds", "5"]
+output = "claude-stream"
+
+[adapters.demo-pi]
+command = "python3"
+args = ["{harness}", "--role", "summary", "--model", "{model}", "--prompt-file", "{prompt_file}", "--handoff-file", "{handoff_file}", "--seconds", "4"]
+output = "claude-stream"
+
+[[workflows]]
+name = "Feature development"
+max_repair_passes = 2
+
+[[workflows.stages]]
+id = "investigate"
+name = "Investigate"
+role = "research"
+harness = "demo-codex"
+model = "gpt-5.6-sol"
+
+[[workflows.stages]]
+id = "implement"
+name = "Implement"
+role = "implementation"
+harness = "demo-claude"
+model = "opus-5.5"
+
+[[workflows.stages]]
+id = "review"
+name = "Review"
+role = "review"
+harness = "demo-amp"
+model = "smart"
+
+[[workflows.stages]]
+id = "summary"
+name = "Review summary"
+role = "summary"
+harness = "demo-pi"
+model = "kimi-k3"
+
+[[workflows.stages]]
+id = "ship"
+name = "Ship"
+role = "ship"
+
+[[workflows]]
+name = "Quick fix"
+max_repair_passes = 1
+
+[[workflows.stages]]
+id = "implement"
+name = "Implement"
+role = "implementation"
+harness = "demo-claude"
+model = "sonnet-5.5"
+
+[[workflows.stages]]
+id = "review"
+name = "Review"
+role = "review"
+harness = "demo-amp"
+model = "smart"

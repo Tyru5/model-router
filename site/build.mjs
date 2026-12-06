@@ -1,5 +1,6 @@
 // Builds the site into dist/: copies the landing page and its assets, and
 // renders ../docs/*.md into /docs pages. Vercel runs this (`npm run build`).
+import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,6 +159,19 @@ for (const f of readdirSync(site, { withFileTypes: true })) {
     cpSync(join(site, f.name), join(out, f.name));
   }
 }
+// The hero's interactive app: the real desktop frontend on a recorded run
+// (desktop/demo/README.md), built into dist/app.
+// pnpm 10, as desktop CI uses: Vercel picks a pnpm version only for a project
+// root with a pnpm-lock.yaml, and site/ has npm's. CI=true lets it replace a
+// node_modules another pnpm version made instead of prompting.
+const pnpm = (args) =>
+  execFileSync("npx", ["--yes", "pnpm@10", ...args], {
+    cwd: join(site, "..", "desktop"),
+    stdio: "inherit",
+    env: { ...process.env, CI: "true" },
+  });
+pnpm(["install", "--frozen-lockfile"]);
+pnpm(["build:demo"]);
 for (const name of names) {
   writeFileSync(join(out, "docs", name === "index" ? "index.html" : `${name}.html`), page(name));
 }

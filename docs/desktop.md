@@ -123,6 +123,8 @@ just desktop-dev         # desktop-dev-server against examples/demo.toml (port 4
 cd desktop && pnpm dev   # Vite dev UI on port 5173, proxying /api to 4789
 cd desktop && pnpm tauri dev    # native Tauri v2 window (requires Linux WebKitGTK / macOS Xcode)
 cd desktop && pnpm tauri build  # package .dmg (macOS) or .AppImage/.deb (Linux)
+cd desktop && pnpm build:demo   # website demo on desktop/demo/fixture.json → site/dist/app
+node desktop/demo/record.mjs    # re-record that fixture through desktop-dev-server (offline)
 ```
 
 `desktop-dev-server` prints `Open http://127.0.0.1:5173/#token=<token>`:

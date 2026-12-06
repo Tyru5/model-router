@@ -17,4 +17,6 @@
 
 ## Website
 
+The [Model Router homepage](https://model-router.dev/) embeds the desktop app running on a recorded offline run (`desktop/demo/README.md`). Runs, clips, inspector tabs, the ship plan, Workflows, and Harnesses respond as in the app; starting, retrying, saving, or shipping shows a notice instead. It makes no model requests.
+
 Click or tap the orb on the [Model Router homepage](https://model-router.dev/), or focus the hero logo and press Enter or Space to send a ripple around its surface. With reduced motion enabled, the orb stays still.

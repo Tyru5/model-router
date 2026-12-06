@@ -138,13 +138,14 @@ h1 span{display:block;color:var(--slate)}
 .intro>*:not(.orb){position:relative}
 [data-theme=light] .intro .orb{mix-blend-mode:multiply}
 .intro .orb.on{opacity:.66}
-.stage-in{position:relative;width:100%;max-width:1060px;aspect-ratio:16/10.6}
-.mac{position:absolute;right:0;top:0;width:88%;border-radius:8px;overflow:hidden;background:#111a22;box-shadow:var(--shadow)}
-.mac .bar,.mini .bar{position:relative}
-.mac img{width:100%;height:auto}
+.stage-in{position:relative;width:100%;max-width:1060px}
+.mac{position:relative;width:100%;border-radius:8px;overflow:hidden;background:#111a22;box-shadow:var(--shadow)}
+.mac .bar{position:relative}
+.mac .app{position:relative;height:calc(760px * var(--s,.75));overflow:hidden}
+.mac iframe{position:absolute;left:0;top:0;width:calc(100% / var(--s,.75));height:760px;border:0;transform:scale(var(--s,.75));transform-origin:0 0;background:#131613}
+.mac .bar em{font-style:normal;position:absolute;right:14px;color:var(--t-acc)}
+@media (max-width:700px){.mac .bar em{display:none}}
 .mac,.shot.img{background:#131613}
-.mini{position:absolute;left:0;bottom:0;width:54%;border-radius:8px;overflow:hidden;background:var(--t-bg);box-shadow:0 40px 80px -24px rgba(0,0,0,.75),0 0 0 1px rgba(0,0,0,.35)}
-.mini .tui{padding:10px 8px 12px}
 .tag{position:absolute;z-index:1;font:500 12.5px "Geist",sans-serif;color:#fff;background:rgba(10,18,26,.7);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:3px 11px}
 
 /* ---------- TUI frames ---------- */
@@ -329,8 +330,6 @@ footer a:hover{color:var(--ink)}
   .pad,.showcase,.drive,.feat,.safety .copy,.harness,.notes{padding-top:52px;padding-bottom:48px}
   .box{grid-template-columns:1fr;padding-top:52px;padding-bottom:52px;gap:36px}
   .stage{padding:28px 12px}
-  .stage-in{aspect-ratio:auto;display:flex;flex-direction:column;gap:12px}
-  .mac,.mini{position:relative;width:100%}
   .way .vis,.feat .vis{min-height:0;margin:0 0 32px}
   .rules,.docs{grid-template-columns:1fr}
   .pick{padding:32px 24px}
@@ -378,23 +377,8 @@ footer a:hover{color:var(--ink)}
     <canvas class="orb" aria-hidden="true"></canvas>
     <div class="stage-in">
       <div class="mac">
-        <div class="bar"><i></i><i></i><i></i><span>Model Router</span></div>
-        <img src="app-lanes.jpg" width="1360" height="860" alt="The Model Router desktop app. The sidebar lists runs under Needs you and Finished. The open run shows Ship is blocked with Retry Ship, then lanes on a time ruler: Investigate on codex, Implement on claude with a second attempt after a repair, Review on amp twice, Summary on pi, and a failed Ship clip, above the selected attempt's handoff.">
-      </div>
-      <div class="mini" role="img" aria-label="The Model Router TUI in a terminal: Investigate done on codex, Implement on claude sonnet needs you, Review and Review summary waiting.">
-        <div class="bar"><i></i><i></i><i></i><span>mr ~/src/payments-api</span></div>
-        <div class="fit"><div class="tui">
-<pre> <span class="m">model-router</span>   <span class="m">workflow</span>   <span class="bold">runs</span>   <span class="m">harnesses</span>          <span class="w">● 3 changed</span>
-
- <span class="a">✓</span>   Investigate     <span class="m">codex · default</span>              <span class="m">1m 12s</span>
- <span class="w bold">◆</span>   <span class="bold">Implement     </span>  claude · sonnet   <span class="w">needs you</span>  4m 03s
- <span class="a">│</span>   <span class="w">╭ </span><span class="w bold">◆ Implement needs you</span><span class="w"> ─────────────────╮</span>
- <span class="a">│</span>   <span class="w">│</span> 3 files changed   <span class="a">✓ 1 passed</span>           <span class="w">│</span>
- <span class="a">│</span>   <span class="w">│</span> <span class="inv">[a]</span><span class="bold"> accept</span>   <span class="a bold">[t]</span> reopen   <span class="a bold">[y]</span> retry  <span class="w">│</span>
- <span class="a">│</span>   <span class="w">╰────────────────────────────────────────╯</span>
- <span class="m">○</span>   <span class="m">Review          amp · default</span>
- <span class="m">○</span>   <span class="m">Review summary  codex · default</span></pre>
-        </div></div>
+        <div class="bar"><i></i><i></i><i></i><span>Model Router</span><em>Recorded offline run · try it</em></div>
+        <div class="app"><iframe src="/app/" width="1180" height="760" title="The Model Router desktop app, running on a recorded offline run. Click runs, clips, and tabs; Workflows and Harnesses work too."></iframe></div>
       </div>
     </div>
   </div>
@@ -900,6 +884,8 @@ document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',(
 /* scale each TUI frame to its container, like a screenshot */
 function fit(){document.querySelectorAll('.fit').forEach(f=>{const t=f.firstElementChild;t.style.zoom=1;const s=Math.max(.5,Math.min(1.15,f.clientWidth/t.scrollWidth));t.style.zoom=s;});}
 addEventListener('resize',fit);document.fonts.ready.then(fit);fit();
+/* the hero app renders as a 1180×760 window scaled to its frame; on phones the window narrows instead of dropping below 55% */
+const appFrame=document.querySelector('.mac .app');new ResizeObserver(()=>appFrame.style.setProperty('--s',Math.max(.55,appFrame.clientWidth/1180))).observe(appFrame);
 /* hero window pages */
 const app=document.getElementById('app'),tabs=[...app.querySelectorAll('[role=tab]')],views=[...app.querySelectorAll('.view')];
 function show(i){tabs.forEach((t,j)=>t.setAttribute('aria-selected',i===j));views.forEach((v,j)=>v.classList.toggle('on',i===j));}
