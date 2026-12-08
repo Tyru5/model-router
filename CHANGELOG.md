@@ -42,6 +42,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 - Desktop: on macOS, `Cmd` shortcuts pressed in a terminal (`Cmd+Q`, `Cmd+N`, `Cmd+B`, `Cmd+,`) reach the app instead of typing the bare letter into the harness.
 - Desktop: the macOS app menu has **Show All** after **Hide Others**.
+- serde_json 1.0.157 in the CLI and desktop app, for RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659.
 - Desktop: the app's own version (`tauri.conf.json`, `package.json`, its crates) follows each release, so a local build reports the release it came from instead of 0.4.0. `scripts/release.py prepare` sets it, and `verify` checks a stable release publishes the updater feed.
 - Saving a workflow in a project without a `.model-router.toml` (desktop Workflows page or TUI editor) no longer copies global `[adapters]`, `[providers]`, `[delegates]`, and `[pricing]` into the new project file, so those definitions no longer make the project need `model-router trust`. Global workflows are still copied whole, so one with checks or a looser sandbox still does. Later saves merge into that file. In such projects, schedules approved before this change need approving once more when the global config defines adapters, providers, or delegates, because global entries no longer count toward the approval, as they already didn't in projects with a `.model-router.toml`.
 
