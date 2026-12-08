@@ -361,7 +361,7 @@ footer a:hover{color:var(--ink)}
   <div class="tile intro">
     <canvas class="orb" aria-hidden="true"></canvas>
     <button class="mark" type="button" aria-label="Send a ripple through the orb" title="Send a ripple through the orb" disabled><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mr-icon"/></svg></button>
-    <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.5.0</b><span>A Mac desktop app that draws each run as lanes.</span><em>Release notes</em></a>
+    <a class="rel" href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md"><b>0.6.0</b><span>Attach files and repos to a task, and watch each agent work live.</span><em>Release notes</em></a>
     <h1>Meet Model Router.<span>One coding task, run through several agents.</span></h1>
     <div class="btns">
       <a class="btn solid" href="#get"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>Download</a>
@@ -818,10 +818,10 @@ Cost: cost unknown
       <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></svg>Desktop app for Mac</h3>
       <p class="sub">One notarized disk image for Apple Silicon and Intel, macOS 13 or later. Open it and drag Model Router into Applications.</p>
       <div class="btns">
-        <a class="btn solid" href="https://github.com/Tyru5/model-router/releases/download/v0.5.0/model-router-desktop-0.5.0-macos-universal.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>Download for Mac</a>
+        <a class="btn solid" href="https://github.com/Tyru5/model-router/releases/download/v0.6.0/model-router-desktop-0.6.0-macos-universal.dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>Download for Mac</a>
         <a class="btn soft" href="/docs/desktop">About the app</a>
       </div>
-      <p class="fine">Version <span class="dmg-v">0.5.0</span> · <a href="https://github.com/Tyru5/model-router/releases/download/v0.5.0/model-router-desktop-0.5.0-macos-universal.dmg.sha256">SHA-256</a> · <a href="https://github.com/Tyru5/model-router/releases">All releases</a>. Install and log in to your harnesses the same way as for the CLI.</p>
+      <p class="fine">Version <span class="dmg-v">0.6.0</span> · <a href="https://github.com/Tyru5/model-router/releases/download/v0.6.0/model-router-desktop-0.6.0-macos-universal.dmg.sha256">SHA-256</a> · <a href="https://github.com/Tyru5/model-router/releases">All releases</a>. Install and log in to your harnesses the same way as for the CLI.</p>
     </div>
   </section>
 
@@ -830,6 +830,7 @@ Cost: cost unknown
       <h2 class="say">Release notes</h2>
       <p class="say" style="font-size:19px"><span>Every release lists its changes in the changelog.</span></p>
       <ol class="releases">
+        <li><div class="v">0.6.0<span>8 December 2026</span></div><p>Attach files, uploads, and Git repositories to a task or a stage's instructions (<code>⌘U</code>). The desktop app adds an Activity tab that draws a run as a live flow graph you can scrub, Settings, in-app updates, provider logos, and full-window layouts. Sandboxed stages no longer reach WSL interop, the session bus, or the systemd user manager; harnesses that log in through the keyring need <code>sandbox_session_bus = true</code>.</p></li>
         <li><div class="v">0.5.0<span>5 December 2026</span></div><p>A desktop app for macOS, built on Tauri with a Ghostty terminal: each run is drawn as lanes, with live forecasts from past runs, scrub and replay, and a hover card per run, in the Daydream palette. Apply and ship are bound to the change you previewed, and a saved run's approval covers its whole workflow.</p></li>
         <li><div class="v">0.4.0<span>3 December 2026</span></div><p>Checks-only test stages run existing commands without a model request. MCP prompts, completion, and Streamable HTTP on <code>serve</code>. One-key finish for interactive handoffs. Antigravity replaces the Gemini harness. A quieter one-column TUI.</p></li>
         <li><div class="v">0.3.1<span>28 November 2026</span></div><p>Security: repository-local Git hooks, filters, merge drivers, and diff tools can no longer run from router or TUI Git commands. Ship plans name any repository Git config a push would follow.</p></li>
@@ -871,7 +872,7 @@ Cost: cost unknown
 </main>
 
 <footer>
-  <span>Model Router 0.5.0. MIT licensed.</span>
+  <span>Model Router 0.6.0. MIT licensed.</span>
   <span class="line"></span>
   <span><a href="https://github.com/Tyru5/model-router">GitHub</a><a href="https://github.com/Tyru5/model-router/releases">Releases</a><a href="https://github.com/Tyru5/model-router/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/Tyru5/model-router/issues">Issues</a></span>
 </footer>
