@@ -248,7 +248,9 @@ for a stable release, the latest tag for a prerelease): pull requests merged
 in that range, from GitHub's release notes API (`POST
 /repos/{owner}/{repo}/releases/generate-notes`, as `gh release create
 --generate-notes` uses), and commits pushed straight to `main`. It bumps
-`Cargo.toml`, `Cargo.lock`, and `desktop/Cargo.lock`; a stable version also
+`Cargo.toml`, `Cargo.lock`, and `desktop/Cargo.lock`, and sets the desktop
+app's versions (`desktop/src-tauri/tauri.conf.json`, `desktop/package.json`,
+and its crates) to the release; a stable version also
 moves CHANGELOG's `[Unreleased]` section under `## [X.Y.Z] - <date>`, updates
 its compare links, and adds the release to `site/index.html` with a headline
 and paragraph made from those changes (`--headline`, `--notes` override them).
@@ -258,8 +260,9 @@ adds a "What's Changed" section (pull requests, commits, new contributors,
 full changelog link) above dist's install instructions; `just release-notes
 X.Y.Z` writes or refreshes it later (`--print` previews it). `just
 release-verify X.Y.Z` checks the release has the CLI archives, that section,
-and the DMG, that the DMG matches its `.sha256`, and that the notes say it is
-notarized; on macOS it also runs `stapler validate`, `spctl`, and `codesign`
+and the DMG, that the DMG matches its `.sha256`, that the notes say it is
+notarized, and for a stable release that `latest.json` points at its signed
+`.app.tar.gz`; on macOS it also runs `stapler validate`, `spctl`, and `codesign`
 on the DMG and the app.
 
 Signing uses the same secret names as Agendex. With none set, the app is

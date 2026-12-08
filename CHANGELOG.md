@@ -7,6 +7,11 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+**Before you upgrade:**
+
+- Sandboxed stages no longer reach the D-Bus session bus. A harness that keeps its login in the desktop keyring (Goose, Copilot CLI, Cursor CLI, Antigravity where a keyring runs) is logged out in a sandboxed stage until the stage sets `sandbox_session_bus = true` (needs `model-router trust` in a project config). See Fixed below.
+- The desktop app updates itself from this release on. v0.5.0 has no updater, so install this release's DMG by hand once; later releases arrive in the app.
+
 ### Added
 
 - Website: the homepage hero runs the real desktop app on a recorded offline run in place of a screenshot. Switch runs, select clips, and read output, handoffs, changes, the ship plan, Workflows, and Harnesses; actions that would start, change, or ship something say it's a recording. `pnpm build:demo` builds it into `site/dist/app/` from `desktop/demo/fixture.json`, which `desktop/demo/record.mjs` records through `desktop-dev-server` with a scripted harness and no model requests. See `desktop/demo/README.md`.
@@ -37,6 +42,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 - Desktop: on macOS, `Cmd` shortcuts pressed in a terminal (`Cmd+Q`, `Cmd+N`, `Cmd+B`, `Cmd+,`) reach the app instead of typing the bare letter into the harness.
 - Desktop: the macOS app menu has **Show All** after **Hide Others**.
+- Desktop: the app's own version (`tauri.conf.json`, `package.json`, its crates) follows each release, so a local build reports the release it came from instead of 0.4.0. `scripts/release.py prepare` sets it, and `verify` checks a stable release publishes the updater feed.
 - Saving a workflow in a project without a `.model-router.toml` (desktop Workflows page or TUI editor) no longer copies global `[adapters]`, `[providers]`, `[delegates]`, and `[pricing]` into the new project file, so those definitions no longer make the project need `model-router trust`. Global workflows are still copied whole, so one with checks or a looser sandbox still does. Later saves merge into that file. In such projects, schedules approved before this change need approving once more when the global config defines adapters, providers, or delegates, because global entries no longer count toward the approval, as they already didn't in projects with a `.model-router.toml`.
 
 ## [0.5.0] - 2026-12-05

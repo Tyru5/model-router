@@ -10,7 +10,8 @@
 the previous tag: pull requests merged in that range (GitHub's release notes
 API, as `gh release create --generate-notes` uses) and commits pushed straight
 to main. It bumps Cargo.toml and the model-router entry in Cargo.lock and
-desktop/Cargo.lock. A stable version also moves CHANGELOG's [Unreleased]
+desktop/Cargo.lock, and sets the desktop app's versions (tauri.conf.json,
+package.json, its crates and their desktop/Cargo.lock entries). A stable version also moves CHANGELOG's [Unreleased]
 section under a dated heading, updates its compare links, and adds the release
 to site/index.html, with a headline and paragraph made from those changes
 (--headline/--notes override them). It commits "Prepare vX.Y.Z release", makes
@@ -23,7 +24,8 @@ tag of any kind for a prerelease, so 0.5.0 lists everything since 0.4.0 and
 0.5.0-rc.2 lists what changed since 0.5.0-rc.1.
 
 `verify` checks the release has the CLI archives and the desktop DMG, that the
-DMG matches its .sha256, and on macOS that Gatekeeper accepts the DMG and the
+DMG matches its .sha256, that a stable release has the updater feed
+(latest.json pointing at its signed .app.tar.gz), and on macOS that Gatekeeper accepts the DMG and the
 app inside it.
 
 Standard library only. Commands run as argument lists, never through a shell.
@@ -250,6 +252,28 @@ def bump_cargo(old: str, new: str) -> None:
         )
 
 
+def bump_desktop(new: str) -> None:
+    """Set the desktop app's own versions, so local builds report the release."""
+    desktop = ROOT / "desktop"
+    targets = [
+        (desktop / "src-tauri" / "tauri.conf.json", r'(?m)^(  "version": )"[^"]+"'),
+        (desktop / "package.json", r'(?m)^(  "version": )"[^"]+"'),
+        (desktop / "src-tauri" / "Cargo.toml", r'(?m)^(version = )"[^"]+"'),
+        (desktop / "crates" / "desktop-core" / "Cargo.toml", r'(?m)^(version = )"[^"]+"'),
+        (desktop / "Cargo.lock", r'(name = "model-router-desktop"\nversion = )"[^"]+"'),
+        (desktop / "Cargo.lock", r'(name = "desktop-core"\nversion = )"[^"]+"'),
+    ]  # fmt: skip
+    for path, pattern in targets:
+        path.write_text(
+            replace_once(
+                path.read_text(),
+                pattern,
+                rf'\g<1>"{new}"',
+                f"the version in {path.relative_to(ROOT)}",
+            )
+        )
+
+
 def move_changelog(version: str, date: dt.date) -> None:
     path = ROOT / "CHANGELOG.md"
     text = path.read_text()
@@ -396,6 +420,7 @@ def prepare(args: argparse.Namespace) -> None:
     date = args.date or dt.date.today()
     try:
         bump_cargo(old, version)
+        bump_desktop(version)
         if stable:
             headline, notes = site_text(changes)
             headline = args.headline or html_escape(headline)
@@ -534,6 +559,36 @@ def verify(args: argparse.Namespace) -> None:
                 print(
                     "Gatekeeper: skipped (run verify on a Mac to check the signature)"
                 )
+
+    # Installed apps poll releases/latest/download/latest.json, which skips
+    # prereleases, so only a stable release needs the feed.
+    if "-" not in args.version:
+        archive = f"model-router-desktop-{args.version}-macos-universal.app.tar.gz"
+        missing = [
+            name
+            for name in ("latest.json", archive, f"{archive}.sig")
+            if name not in names
+        ]
+        if missing:
+            problems.append(f"no updater feed: missing {', '.join(missing)}")
+        else:
+            with tempfile.TemporaryDirectory() as tmp:
+                run(
+                    "gh", "release", "download", tag, "--repo", REPO,
+                    "--dir", tmp, "--pattern", "latest.json",
+                )  # fmt: skip
+                feed = json.loads((Path(tmp) / "latest.json").read_text())
+            urls = {p.get("url") for p in feed.get("platforms", {}).values()}
+            expected_url = (
+                f"https://github.com/{REPO}/releases/download/{tag}/{archive}"
+            )
+            ok = feed.get("version") == args.version and urls == {expected_url}
+            print(
+                f"Updater feed: {'ok' if ok else 'WRONG'} ({feed.get('version')}, "
+                f"{', '.join(sorted(feed.get('platforms', {})))})"
+            )
+            if not ok:
+                problems.append(f"latest.json does not point at {archive}")
 
     if problems:
         sys.exit("\n".join(["FAILED:"] + [f"  - {p}" for p in problems]))
