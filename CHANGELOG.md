@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop builds skip the terminal UI dependencies. The CLI still builds with the default `tui` Cargo feature.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**

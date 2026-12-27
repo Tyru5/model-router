@@ -6,6 +6,10 @@ Cargo workspace (`desktop/Cargo.toml`), leaving the root CLI/TUI crate,
 needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
 (`tauri-plugin-dialog`). CI builds it on stable.
 
+Both desktop crates disable the root library's default `tui` feature. They
+still build the PTY and session code, but skip Ratatui and the CLI's shell
+completions. Leave default features enabled to build or test the CLI.
+
 ## Architecture
 
 - **`desktop/crates/desktop-core`**: UI-agnostic Rust backend linking the root
