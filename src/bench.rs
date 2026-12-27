@@ -508,7 +508,7 @@ pub fn run(
     progress: &(dyn Fn(String) + Sync),
 ) -> Result<Results> {
     ensure!(
-        storage::repo_info(project).is_some(),
+        storage::git_worktree_root(project).is_some(),
         "Benchmarks run each cell in its own Git worktree; {} is not a Git repository",
         project.display()
     );
