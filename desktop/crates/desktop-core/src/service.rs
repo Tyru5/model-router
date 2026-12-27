@@ -665,11 +665,11 @@ impl DesktopService {
             });
         };
 
-        let files = snapshot::changes(&run.workspace, from, to)?
+        let files = snapshot::change_statuses(&run.workspace, from, to)?
             .into_iter()
-            .map(|c| DiffFileDto {
-                status: c.status.letter().to_string(),
-                path: c.path,
+            .map(|(status, path)| DiffFileDto {
+                status: status.letter().to_string(),
+                path,
             })
             .collect();
         let patch = snapshot::patch(&run.workspace, from, to, MAX_DIFF_BYTES)?;

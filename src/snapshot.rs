@@ -2025,6 +2025,31 @@ pub fn changed_paths(dir: &Path, from: &str, to: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+fn name_status(names: &[u8]) -> impl Iterator<Item = (ChangeKind, &[u8])> {
+    let mut fields = names.split(|&b| b == 0);
+    std::iter::from_fn(move || {
+        let status = match fields.next()?.first()? {
+            b'A' => ChangeKind::Added,
+            b'D' => ChangeKind::Deleted,
+            b'T' => ChangeKind::TypeChanged,
+            _ => ChangeKind::Modified,
+        };
+        Some((status, fields.next()?))
+    })
+}
+
+/// File status and path only, without asking Git to count changed lines.
+pub fn change_statuses(dir: &Path, from: &str, to: &str) -> Result<Vec<(ChangeKind, String)>> {
+    let names = git_sanitized(
+        dir,
+        None,
+        &["diff", "--no-renames", "-z", "--name-status", from, to],
+    )?;
+    Ok(name_status(&names)
+        .map(|(status, path)| (status, String::from_utf8_lossy(path).into_owned()))
+        .collect())
+}
+
 /// Files that differ between two snapshot trees.
 pub fn changes(dir: &Path, from: &str, to: &str) -> Result<Vec<FileChange>> {
     let sanitized = SanitizedGitDir::new(dir)?;
@@ -2054,16 +2079,8 @@ pub fn changes(dir: &Path, from: &str, to: &str) -> Result<Vec<FileChange>> {
             Some((path, (number(added), number(removed))))
         })
         .collect();
-    let mut fields = names.split(|&b| b == 0);
     let mut files = vec![];
-    while let (Some(code), Some(path)) = (fields.next(), fields.next()) {
-        let status = match code.first() {
-            Some(b'A') => ChangeKind::Added,
-            Some(b'D') => ChangeKind::Deleted,
-            Some(b'T') => ChangeKind::TypeChanged,
-            Some(_) => ChangeKind::Modified,
-            None => break,
-        };
+    for (status, path) in name_status(&names) {
         let (added, removed) = counts.get(path).copied().unwrap_or_default();
         files.push(FileChange {
             path: String::from_utf8_lossy(path).into_owned(),
@@ -2421,6 +2438,13 @@ mod tests {
                 ("new.txt", ChangeKind::Added, Some(1), Some(0)),
                 ("tracked.txt", ChangeKind::Modified, Some(2), Some(1)),
             ]
+        );
+        assert_eq!(
+            change_statuses(workspace, &base, &after).unwrap(),
+            files
+                .iter()
+                .map(|f| (f.status, f.path.clone()))
+                .collect::<Vec<_>>()
         );
         let text = patch(workspace, &base, &after, PATCH_LIMIT).unwrap();
         assert!(text.contains("+fresh") && text.contains("-two") && !text.contains("noise"));
