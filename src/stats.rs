@@ -654,7 +654,10 @@ impl Tradeoff {
     }
     /// Mean known cost per sample; None without any known.
     pub fn mean_cost(&self) -> Option<f64> {
-        (self.cost_known > 0).then(|| self.cost_usd / self.cost_known as f64)
+        match self.cost_known {
+            0 => None,
+            count => Some(self.cost_usd / count as f64),
+        }
     }
 }
 impl From<&Metrics> for Tradeoff {
