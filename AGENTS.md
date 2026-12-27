@@ -25,6 +25,11 @@ on stable and fail the MSRV job.
 Smoke tests need Python 3 and `uv`. Before finishing a TUI change, run the
 smoke scripts that cover it (`scripts/smoke_*.py`).
 
+## Parallel reviews
+
+- When assigning reviews of the same changes, name one agent per environment to run the full checks and share the revision, uncommitted changes tested, commands and results. Rerun affected checks after edits.
+- While that agent runs the checks, review independently and run focused reproductions. Repeat a shared suite only if the inputs differ, the owner couldn't verify it, the result looks suspect or the user requests it. `just desktop-test` already typechecks the frontend via `pnpm build`.
+
 ## No model requests
 
 Tests, smoke tests, and the demo run offline against `examples/mock_harness.py`
