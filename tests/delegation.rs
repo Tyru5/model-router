@@ -181,6 +181,7 @@ open(sys.argv[1], "w").write(json.dumps({"schema_version": 2, "summary": "done",
 fn cumulative_asker() -> CustomAdapter {
     let code = r#"import json, sys, time
 handoff, resumed = sys.argv[1], "--resume" in sys.argv
+print(json.dumps({"type": "thread.started", "thread_id": "other" if resumed else "original"}))
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1100 if resumed else 600, "output_tokens": 0}}), flush=True)
 if resumed:
     time.sleep(2)
@@ -197,8 +198,8 @@ open(handoff, "w").write(json.dumps(result))
         args,
         output: Some(CustomOutput::CodexJsonl),
         session: Some(CustomSession {
-            assign: Some("--session-id".into()),
-            reported: false,
+            assign: None,
+            reported: true,
         }),
         follow_up_args: Some(follow),
         ..CustomAdapter::default()
@@ -497,6 +498,9 @@ fn a_task_follow_up_counts_only_its_own_spend_against_the_cap() {
         .map(|t| t.usage.and_then(|u| u.input_tokens))
         .collect();
     assert_eq!(tokens, [Some(600), Some(500)]);
+    // The first turn reports the session. The second keeps the ID it resumed.
+    assert_eq!(task.turns[0].session.as_deref(), Some("original"));
+    assert_eq!(task.turns[1].session.as_deref(), Some("original"));
 }
 
 #[test]
