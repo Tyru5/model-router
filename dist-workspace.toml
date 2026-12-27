@@ -22,3 +22,7 @@ install-updater = false
 # Homebrew formula is attached to each release. Tap publishing lives in
 # .github/workflows/homebrew.yml (runs only when HOMEBREW_TAP_TOKEN is set).
 formula = "model-router"
+
+# Build the Intel archive on a separate Apple Silicon runner alongside the native one.
+[dist.github-custom-runners]
+x86_64-apple-darwin = "macos-15"
