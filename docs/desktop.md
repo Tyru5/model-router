@@ -73,6 +73,7 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   from its first attempt. Below the lanes, the selected attempt's inspector:
   Terminal, Activity, Output (that attempt's section, or all of it), Changes
   (that stage's latest attempt, or the whole run's), and Handoff.
+  Changes loads only the selected scope's patch while the tab is open.
 - **Activity** (`AgentGraph.tsx`, `activity.ts`): the run as a flow graph,
   after [zoetrope](https://github.com/furkankly/zoetrope) (MIT; its approach,
   not its code). One column per enabled stage, one card per stage attempt or

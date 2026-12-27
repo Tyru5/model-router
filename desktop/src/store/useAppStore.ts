@@ -11,7 +11,6 @@ import type {
   ProjectSettingsDto,
   QuitStatusDto,
   RunDetailDto,
-  RunDiffDto,
   RunListItem,
   RunStreamFrame,
   ScheduleDto,
@@ -64,7 +63,7 @@ interface AppStore {
   runs: RunListItem[];
   activeRunId: string | null;
   activeRun: RunDetailDto | null;
-  runDiff: RunDiffDto | null;
+  artifactsSeq: number;
   runHandoffs: StageHandoffDto[];
 
   preview: PreviewDto | null;
@@ -115,7 +114,7 @@ interface AppStore {
   openProject: (path: string, startupProjects?: ProjectInfo[]) => Promise<void>;
   refreshRuns: () => Promise<void>;
   selectRun: (runId: string) => Promise<void>;
-  /** Resolves true when both reads succeeded and their results now show. */
+  /** Refresh handoffs and signal the whole-run diff if visible. Returns whether handoffs are current. */
   refreshRunArtifacts: (runId: string) => Promise<boolean>;
 
   requestPreview: () => Promise<void>;
@@ -177,8 +176,6 @@ function isProject(get: () => AppStore, project: string): boolean {
 /** Whether `project` and `runId` are still what the user has open. */
 /** Bumped per refreshRuns call: only the newest one applies its result. */
 let runsSeq = 0;
-/** The same for refreshRunArtifacts: an older, slower read mustn't overwrite a newer one. */
-let artifactsSeq = 0;
 
 function isCurrent(get: () => AppStore, project: string, runId: string): boolean {
   return isProject(get, project) && get().activeRunId === runId;
@@ -215,7 +212,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   runs: [],
   activeRunId: null,
   activeRun: null,
-  runDiff: null,
+  artifactsSeq: 0,
   runHandoffs: [],
 
   preview: null,
@@ -384,7 +381,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         activeRunId: null,
         activeRun: null,
         runs: [],
-        runDiff: null,
         runHandoffs: [],
         // Everything below belongs to the previous project.
         preview: null,
@@ -440,7 +436,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         ? {
             activeRunId: runId,
             activeRun: null,
-            runDiff: null,
             runHandoffs: [],
             applyModal: null,
             shipModal: null,
@@ -475,21 +470,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // A read for a run no longer shown takes no turn: it would supersede the
     // shown run's read and then be dropped itself.
     if (!project || !isCurrent(get, project, runId)) return false;
-    const seq = ++artifactsSeq;
-    let ok = true;
-    const [diff, handoffs] = await Promise.all([
-      transport.getRunDiff(project, runId).catch((): RunDiffDto => {
-        ok = false;
-        return { run_id: runId, files: [], patch: "", note: "Couldn't load this run's changes." };
-      }),
-      transport.getHandoffs(project, runId).catch(() => {
-        ok = false;
-        return [] as StageHandoffDto[];
-      }),
-    ]);
-    if (seq !== artifactsSeq || !isCurrent(get, project, runId)) return false;
-    set({ runDiff: diff, runHandoffs: handoffs });
-    return ok;
+    const seq = get().artifactsSeq + 1;
+    set({ artifactsSeq: seq });
+    const handoffs = await transport.getHandoffs(project, runId).catch(() => null);
+    if (seq !== get().artifactsSeq || !isCurrent(get, project, runId)) return false;
+    set({ runHandoffs: handoffs ?? [] });
+    return handoffs !== null;
   },
 
   async requestPreview() {
@@ -554,7 +540,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
       set({
         activeRunId: detail.run.id,
         activeRun: detail,
-        runDiff: null,
         runHandoffs: [],
         applyModal: null,
         shipModal: null,
@@ -731,7 +716,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         set({
           activeRunId: detail.run.id,
           activeRun: detail,
-          runDiff: null,
           runHandoffs: [],
           applyModal: null,
           shipModal: null,

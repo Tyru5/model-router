@@ -471,7 +471,7 @@ export function RunView() {
 type Tab = "activity" | "output" | "terminal" | "changes" | "handoff";
 
 function RunScreen({ project, activeRun }: { project: string; activeRun: RunDetailDto }) {
-  const { runTab, setRunTab, runDiff, cancelRun, refreshRuns, refreshRunArtifacts } = useAppStore();
+  const { runTab, setRunTab, artifactsSeq, cancelRun, refreshRuns, refreshRunArtifacts } = useAppStore();
   const [sel, setSel] = useState<LaneSelection>(() => defaultSelection(activeRun));
   const [tab, setTab] = useState<Tab>(() => (runTab === "terminal" ? "terminal" : "output"));
   const [editing, setEditing] = useState(false);
@@ -480,8 +480,7 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
   const [replayKey, setReplayKey] = useState(0);
   const [allOutput, setAllOutput] = useState(false);
   const [changeScope, setChangeScope] = useState<"stage" | "run">("stage");
-  // Tagged with the stage it was fetched for, so another stage's diff never shows.
-  const [stageDiffFor, setStageDiff] = useState<{ stage: string; diff: RunDiffDto } | null>(null);
+  const [diffFor, setDiff] = useState<{ project: string; stage: string | null; diff: RunDiffDto } | null>(null);
   const [history, setHistory] = useState<StatsDto | null>(null);
   // Every attempt's output, for Activity; read from disk so it's whole whoever drove the run.
   const [activity, setActivity] = useState<ActivityAttemptDto[] | null>(null);
@@ -553,23 +552,22 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
     return ms == null ? null : formatDuration(ms);
   })();
 
-  // A stage's own changes come from the router's tree snapshots for that stage.
+  // Whole-run refreshes include reselecting the run, even with the same timestamp.
+  const diffStage = changeScope === "stage" ? stage?.id : null;
+  const diffRevision = changeScope === "stage" ? run.updated_at : artifactsSeq;
   useEffect(() => {
-    if (shown !== "changes" || changeScope !== "stage" || !stage) return;
+    if (shown !== "changes" || diffStage === undefined) return;
     let gone = false;
-    const id = stage.id;
     transport
-      .getRunDiff(project, run.id, id)
-      .then((d) => !gone && setStageDiff({ stage: id, diff: d }))
-      .catch(
-        () =>
-          !gone &&
-          setStageDiff({ stage: id, diff: { run_id: run.id, files: [], patch: "", note: "Couldn't load this stage's changes." } }),
-      );
+      .getRunDiff(project, run.id, diffStage)
+      .catch(() => ({ run_id: run.id, files: [], patch: "", note: `Couldn't load this ${changeScope}'s changes.` }))
+      .then((diff) => {
+        if (!gone) setDiff({ project, stage: diffStage, diff });
+      });
     return () => {
       gone = true;
     };
-  }, [shown, changeScope, stage?.id, run.id, project, run.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, changeScope, diffStage, run.id, project, diffRevision]);
 
   // Poll while this app drives the run, while the attempts read last time
   // show one still going, or while the run reads as going or pending: the
@@ -643,7 +641,7 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
           // and banner should know (an attempt started or ended, or the run
           // ended, a failed hook included). Reads go on, backing off, until
           // the detail catches up: a refresh can fail.
-          // The detail and the artifacts (handoffs, whole-run changes) are
+          // The detail and the handoffs are
           // each checked against this save: a refresh for another run can
           // bring this run's detail up to date without its artifacts.
           const detailBehind = !ownedRef.current && r.updated_at !== runRef.current.updated_at;
@@ -698,9 +696,8 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
   const attempt = sel.attempt >= 0 ? run.stages[sel.stage]?.attempts[sel.attempt] : undefined;
   const section = stage && sel.attempt >= 0 ? attemptLines(activeRun.logs, stage.name, sel.attempt) : null;
   const lines = (allOutput || !section ? activeRun.logs : section).map(displayLine);
-  // A live update keeps showing this stage's last diff until the new one lands.
-  const stageDiff = stageDiffFor && stage && stageDiffFor.stage === stage.id ? stageDiffFor.diff : null;
-  const diff = changeScope === "stage" ? stageDiff : runDiff;
+  // Keep the previous patch during refresh only within the same scope.
+  const diff = diffFor?.project === project && diffFor.stage === diffStage ? diffFor.diff : null;
 
   return (
     <div className="mr-run-screen">
@@ -856,7 +853,7 @@ function RunScreen({ project, activeRun }: { project: string; activeRun: RunDeta
               </div>
               <span className="mr-faint">{diff ? `${diff.files.length} ${diff.files.length === 1 ? "file" : "files"}` : "Loading…"}</span>
             </div>
-            <DiffViewer key={`${run.id}:${changeScope}:${stage?.id}`} files={diff?.files ?? []} patch={diff?.patch ?? ""} note={diff?.note} />
+            {diff && <DiffViewer key={`${run.id}:${changeScope}:${stage?.id}`} files={diff.files} patch={diff.patch} note={diff.note} />}
           </>
         ) : shown === "handoff" ? (
           stage && <StageDetail detail={activeRun} index={sel.stage} editing={editing} setEditing={setEditing} />
