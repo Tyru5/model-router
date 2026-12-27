@@ -81,16 +81,15 @@ pub(super) const OFFER: &str = "New: [F1] opens a tour that walks you to a compl
 /// Decides what this launch does about the tour, recording an offer. Call
 /// it before the project is remembered, which fills the recent projects.
 pub(super) fn on_launch() -> Launch {
-    launch_at(
-        &config::config_dir().join(FILE),
-        crate::storage::recent_projects().is_empty(),
-    )
+    launch_at(&config::config_dir().join(FILE), || {
+        crate::storage::recent_projects().is_empty()
+    })
 }
 
-fn launch_at(path: &Path, no_recent_projects: bool) -> Launch {
+fn launch_at(path: &Path, no_recent_projects: impl FnOnce() -> bool) -> Launch {
     if path.exists() {
         Launch::Quiet
-    } else if no_recent_projects {
+    } else if no_recent_projects() {
         Launch::Open
     } else {
         save(path, Outcome::Offered);
@@ -517,12 +516,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE);
         // Opening does not record anything: finishing or hiding does.
-        assert_eq!(launch_at(&path, true), Launch::Open);
+        assert_eq!(launch_at(&path, || true), Launch::Open);
         assert!(!path.exists());
-        assert_eq!(launch_at(&path, false), Launch::Offer);
+        assert_eq!(launch_at(&path, || false), Launch::Offer);
         assert_eq!(saved(&path), Some(Outcome::Offered));
-        assert_eq!(launch_at(&path, false), Launch::Quiet);
-        assert_eq!(launch_at(&path, true), Launch::Quiet);
+        assert_eq!(
+            launch_at(&path, || panic!("unexpected recent project scan")),
+            Launch::Quiet
+        );
     }
 
     #[test]
