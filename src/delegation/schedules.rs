@@ -117,6 +117,18 @@ fn lock_store(project: &Path) -> Result<crate::storage::FileLock> {
 }
 
 pub fn load(project: &Path) -> Result<Store> {
+    // The server checks every 30 s. Don't initialize storage for a missing
+    // store. Leave links and failed probes to the usual setup and error path.
+    let dir = project.join(".model-router");
+    match dir.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
+        Ok(meta)
+            if meta.is_dir() && matches!(dir.join("schedules.json").try_exists(), Ok(false)) =>
+        {
+            return Ok(Store::default());
+        }
+        _ => {}
+    }
     let path = store_path(project)?;
     if !path.exists() {
         return Ok(Store::default());
