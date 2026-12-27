@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, CircleDashed, RefreshCw } from "lucide-react";
 import { harnessLogo, ProviderLogo } from "../components/ProviderLogo";
 import { useAppStore } from "../store/useAppStore";
@@ -6,9 +6,12 @@ import { useAppStore } from "../store/useAppStore";
 type Tab = "harnesses" | "stats" | "schedules";
 
 export function HarnessesView() {
-  const { doctor, loadingHarnesses, catalogs, stats, schedules, loadHarnessesData, refreshCatalog, approveSchedule } =
+  const { doctor, loadingHarnesses, catalogs, stats, schedules, loadHarnessesData, loadHarnessStats, refreshCatalog, approveSchedule } =
     useAppStore();
   const [tab, setTab] = useState<Tab>("harnesses");
+  useEffect(() => {
+    if (tab === "stats" && stats === "idle") void loadHarnessStats();
+  }, [tab, stats, loadHarnessStats]);
   const reports = doctor?.reports ?? [];
   const installed = reports.filter((r) => r.path).length;
 
@@ -142,7 +145,9 @@ export function HarnessesView() {
       )}
 
       {tab === "stats" &&
-        (stats && stats.rows.length > 0 ? (
+        (stats === "idle" || stats === "loading" ? (
+          <p className="mr-slate">Loading model performance…</p>
+        ) : stats && stats.rows.length > 0 ? (
           <div className="mr-boxed">
             <table className="mr-table">
               <thead>

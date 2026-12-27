@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop: opening Harnesses no longer scans run history for stats until you select **How models performed**.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**
