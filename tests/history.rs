@@ -252,7 +252,10 @@ fn rerun_creates_a_new_run_from_the_snapshot() {
     assert!(ok, "{out}");
     assert!(out.contains(&format!("Rerun of: {}", source.id)), "{out}");
     assert!(out.contains("Completed"), "{out}");
-    assert_eq!(history::list(dir.path()).unwrap().len(), 3);
+    let entries = history::list(dir.path()).unwrap();
+    assert_eq!(entries.len(), 3);
+    // Already unattended: the CLI override should not add a revision.
+    assert_eq!(summary(&entries[0]).revision, rerun.revision);
 }
 
 #[test]
