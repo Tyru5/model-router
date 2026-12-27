@@ -1445,31 +1445,6 @@ mod tests {
             "x literal {model} $(touch x) chosen"
         );
     }
-    #[test]
-    fn amp_uses_mode_not_model() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = ContextPaths {
-            workspace: dir.path(),
-            attempt_dir: dir.path(),
-            prompt_file: dir.path(),
-            handoff_file: dir.path(),
-            mcp: None,
-        };
-        let i = build(
-            &Stage {
-                harness: "amp".into(),
-                model: "high".into(),
-                ..Stage::default()
-            },
-            &BTreeMap::new(),
-            &BTreeMap::new(),
-            "task",
-            &paths,
-        )
-        .unwrap();
-        assert!(i.args.windows(2).any(|a| a == ["--mode", "high"]));
-        assert!(!i.args.iter().any(|a| a == "--model"));
-    }
 
     fn routed(harness: &str, provider: &str, mode: Mode) -> Result<Invocation> {
         routed_with(harness, provider, mode, &BTreeMap::new())

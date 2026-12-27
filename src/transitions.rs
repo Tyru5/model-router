@@ -188,12 +188,13 @@ mod tests {
     fn a_torn_last_line_is_ignored_and_cut_before_the_next_append() {
         let dir = tempfile::tempdir().unwrap();
         assert!(read(dir.path()).unwrap().is_empty());
-        append(dir.path(), &[record(Status::Running)]).unwrap();
+        let original = [record(Status::Running)];
+        append(dir.path(), &original).unwrap();
         let path = dir.path().join(FILE);
         let mut text = fs::read_to_string(&path).unwrap();
         text.push_str("{\"at\":\"2026-");
         fs::write(&path, &text).unwrap();
-        assert_eq!(read(dir.path()).unwrap(), vec![record_like(&path, 0)]);
+        assert_eq!(read(dir.path()).unwrap(), original);
         append(dir.path(), &[record(Status::Failed)]).unwrap();
         let saved = read(dir.path()).unwrap();
         assert_eq!(
@@ -207,10 +208,5 @@ mod tests {
         )
         .unwrap();
         assert!(read(dir.path()).is_err());
-    }
-
-    fn record_like(path: &Path, line: usize) -> Record {
-        let text = fs::read_to_string(path).unwrap();
-        serde_json::from_str(text.lines().nth(line).unwrap()).unwrap()
     }
 }

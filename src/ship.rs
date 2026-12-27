@@ -2229,7 +2229,7 @@ mod tests {
         let run_dir = root.join(".model-router/runs/r-sub");
         fs::create_dir_all(&run_dir).unwrap();
         let baseline = snapshot::current_tree(&sub).unwrap();
-        fs::write(sub.join("tracked.txt"), "two\n").unwrap();
+        fs::write(sub.join("tracked.txt"), "edited\n").unwrap();
         fs::write(sub.join("untracked.txt"), "skip me\n").unwrap();
         let tree_after = snapshot::current_tree(&sub).unwrap();
 
@@ -2284,7 +2284,7 @@ mod tests {
         fs::create_dir_all(&run_dir).unwrap();
         fs::write(root.join(".model-router/.gitignore"), "*\n").unwrap();
         let baseline = snapshot::current_tree(&sub).unwrap();
-        fs::write(sub.join("tracked.txt"), "two\n").unwrap();
+        fs::write(sub.join("tracked.txt"), "edited\n").unwrap();
         fs::write(sub.join("added.txt"), "new\n").unwrap();
         fs::remove_file(sub.join("deleted.txt")).unwrap();
         let tree_after = snapshot::current_tree(&sub).unwrap();

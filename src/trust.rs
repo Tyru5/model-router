@@ -447,6 +447,12 @@ fn lock_at(path: &Path) -> Result<crate::storage::FileLock> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
+    // Unit tests and their worker threads share one scratch store. Queue
+    // contenders instead of making all of them race every 50 ms for 2 s.
+    #[cfg(test)]
+    static QUEUE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    #[cfg(test)]
+    let _turn = QUEUE.lock().unwrap();
     crate::storage::lock_wait(path, std::time::Duration::from_secs(2))
 }
 

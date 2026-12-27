@@ -2,27 +2,13 @@
 //! and real Git repositories.
 mod common;
 
-use common::{count, create, drive, fixture, repository, settings, stage, tempdir, workflow};
+use common::{count, create, drive, fixture, git, repository, settings, stage, tempdir, workflow};
 use model_router::{
     config::{Candidate, Check, FanOut, Role, Stage},
     engine::{self, Action, Attempt, Cmd, Event, Run, Status},
     transitions::{self, Actor, Level},
 };
-use std::{fs, path::Path, process::Command, sync::atomic::AtomicBool};
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
-}
+use std::{fs, path::Path, sync::atomic::AtomicBool};
 
 fn delayed(id: &str, role: Role, after: &[&str], seconds: f32) -> Stage {
     Stage {
@@ -729,9 +715,15 @@ fn a_chosen_candidate_applies_its_tree_not_its_saved_patch_file() {
         &[("implement", "lines-1"), ("implement", "lines-3")],
         "auto",
     );
-    let Some((dir, mut run)) = git_run(vec![implement]) else {
+    let dir = tempdir();
+    if repository(dir.path()).is_none() {
         return;
-    };
+    }
+    // The last finisher is judged before its state is emitted. Finish c1 first
+    // so the callback always gets to tamper with its patch before selection.
+    let mut workflow = workflow(vec![implement]);
+    workflow.max_parallel = 1;
+    let mut run = create(dir.path(), &settings(&workflow), &workflow);
     // changes.diff is in the candidate's attempt directory, which it could
     // write: rewrite the winner's once it is recorded.
     let forged = "diff --git a/out.txt b/out.txt\nnew file mode 100644\n--- /dev/null\n+++ b/out.txt\n@@ -0,0 +1 @@\n+forged\n";

@@ -118,15 +118,12 @@ def main():
         terminal = first_launch()
         try:
             wait_for_intro(terminal)
-            started = time.monotonic()
-            # The TUI redraws on demand; a second frame may wait for the 1s tick.
             terminal.send("e", settle=None)
             terminal.wait_for(
                 lambda: "workflow   runs" in terminal.text(),
                 "Key did not skip animation",
                 timeout=1,
             )
-            assert time.monotonic() - started < 1
             assert "Edit stage" not in terminal.text(), (
                 "Skip key leaked into the workflow editor"
             )

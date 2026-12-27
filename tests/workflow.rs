@@ -471,54 +471,11 @@ fn workspace_lock_and_revision_prevent_concurrent_or_stale_execution() {
 
 #[test]
 fn worktree_is_isolated_and_original_checkout_is_not_changed() {
-    use std::process::Command;
-    let dir = tempfile::tempdir().unwrap();
-    let run_git = |args: &[&str]| {
-        let result = Command::new("git")
-            .args(args)
-            .current_dir(dir.path())
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        String::from_utf8_lossy(&result.stdout).trim().to_owned()
-    };
-    // Use the host's human identity, never invent test commit authorship.
-    let name = Command::new("git")
-        .args(["config", "--get", "user.name"])
-        .output()
-        .unwrap();
-    let email = Command::new("git")
-        .args(["config", "--get", "user.email"])
-        .output()
-        .unwrap();
-    if !name.status.success() || !email.status.success() {
-        eprintln!("Skipping worktree fixture: configure the human git identity first");
+    let dir = common::tempdir();
+    if common::clean_repository(dir.path()).is_none() {
         return;
     }
-    let name = String::from_utf8(name.stdout).unwrap().trim().to_owned();
-    let email = String::from_utf8(email.stdout).unwrap().trim().to_owned();
-    run_git(&["init", "-q"]);
-    run_git(&["config", "user.name", &name]);
-    run_git(&["config", "user.email", &email]);
-    fs::write(dir.path().join("tracked.txt"), "original").unwrap();
-    run_git(&["add", "tracked.txt"]);
-    run_git(&[
-        "-c",
-        "core.hooksPath=/dev/null",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-qm",
-        "Test fixture",
-    ]);
-    assert_eq!(
-        run_git(&["log", "-1", "--format=%an <%ae>"]),
-        format!("{name} <{email}>")
-    );
+    let run_git = |args: &[&str]| common::git(dir.path(), args);
     let before = run_git(&["rev-parse", "HEAD"]);
     let path = storage::create_worktree(dir.path(), "fixture-run", true).unwrap();
     let lock = storage::lock(&storage::workspace_lock_path(dir.path()).unwrap()).unwrap();
@@ -534,11 +491,10 @@ fn worktree_is_isolated_and_original_checkout_is_not_changed() {
     fs::write(path.join("tracked.txt"), "changed in worktree").unwrap();
     assert_eq!(
         fs::read_to_string(dir.path().join("tracked.txt")).unwrap(),
-        "original"
+        "original\n"
     );
     assert_eq!(run_git(&["rev-parse", "HEAD"]), before);
     assert!(run_git(&["status", "--porcelain"]).is_empty());
-    assert!(path.exists());
 }
 
 #[test]

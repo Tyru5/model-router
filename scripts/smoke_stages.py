@@ -42,11 +42,13 @@ def main():
             terminal.send("Keep this task while changing workflows")
             terminal.send(b"\x13")
             terminal.send("a")
+            terminal.wait_for_text("Add stage from preset")
             terminal.snapshot("stage-presets-120x36.txt")
             terminal.send(b"\x1b")
-            assert len(save(terminal, path)[0]["stages"]) == 4
+            terminal.wait_for_gone("Add stage from preset")
             choose_stage(terminal, "Plan implementation")
             terminal.send(b"\x1b")
+            terminal.wait_for_gone("Edit stage")
             assert len(save(terminal, path)[0]["stages"]) == 4, (
                 "Cancelled editor inserted a stage"
             )

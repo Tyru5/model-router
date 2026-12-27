@@ -1853,13 +1853,14 @@ fn http_mcp_endpoint_speaks_json_rpc() {
         for header in extra {
             headers.push_str(&format!("{header}\r\n"));
         }
-        write!(
-            stream,
+        // Send headers and body together. A rejection can close the socket
+        // before a separate body write, resetting the connection on read.
+        let request = format!(
             "POST /mcp HTTP/1.1\r\nHost: {}\r\n{headers}Accept: application/json, text/event-stream\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
             server.addr,
             body.len()
-        )
-        .unwrap();
+        );
+        stream.write_all(request.as_bytes()).unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
         let code: u16 = response[9..12].parse().unwrap();

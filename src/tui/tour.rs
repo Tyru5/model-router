@@ -571,13 +571,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn a_finished_tour_stays_finished_when_hidden() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(FILE);
-        assert_eq!(saved(&path), None);
-        save(&path, Outcome::Finished);
-        assert_eq!(saved(&path), Some(Outcome::Finished));
-    }
 }

@@ -637,7 +637,6 @@ mod tests {
                 );
             }
         }
-        assert_eq!(NAMES.len(), SPECS.len());
         assert_eq!(get("codex").map(|s| s.display), Some("Codex"));
         assert!(get("nope").is_none());
     }

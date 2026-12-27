@@ -1,6 +1,6 @@
 mod common;
 
-use common::{drive, fixture, stage};
+use common::{clean_repository, drive, fixture, git, stage};
 use model_router::{
     config::Role,
     engine::{Action, Run},
@@ -12,61 +12,6 @@ use std::{
     path::Path,
     process::{Command, Output},
 };
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
-}
-
-/// Commits one file with the host's human identity; None when it is unset,
-/// as tests never invent commit authorship.
-fn repository(dir: &Path) -> Option<()> {
-    let identity = |key| {
-        let output = Command::new("git")
-            .args(["config", "--get", key])
-            .output()
-            .unwrap();
-        output
-            .status
-            .success()
-            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-    };
-    let (Some(name), Some(email)) = (identity("user.name"), identity("user.email")) else {
-        eprintln!("Skipping Git fixture: configure the human git identity first");
-        return None;
-    };
-    git(dir, &["init", "-q"]);
-    git(dir, &["config", "user.name", &name]);
-    git(dir, &["config", "user.email", &email]);
-    fs::write(dir.join("tracked.txt"), "original\n").unwrap();
-    git(dir, &["add", "tracked.txt"]);
-    git(
-        dir,
-        &[
-            "-c",
-            "core.hooksPath=/dev/null",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "Test fixture",
-        ],
-    );
-    assert_eq!(
-        git(dir, &["log", "-1", "--format=%an <%ae>"]),
-        format!("{name} <{email}>")
-    );
-    Some(())
-}
 
 fn cli(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_model-router"))
@@ -93,7 +38,7 @@ fn report_lists_files_a_stage_wrote_in_a_git_workspace() {
     let mut implement = stage("implement", Role::Implementation);
     implement.extra_args = vec!["--write-file".into(), "src/new.txt".into()];
     let (dir, settings, _) = fixture(vec![implement]);
-    if repository(dir.path()).is_none() {
+    if clean_repository(dir.path()).is_none() {
         return;
     }
     // A change made before the run starts is not attributed to it.
@@ -195,6 +140,7 @@ fn cli_run_delivers_its_webhook_before_exiting() {
         .arg(dir.path().join("config.toml"))
         .args(["run", "--notify", "--task", "Fail and notify"])
         .env("MODEL_ROUTER_CONFIG_DIR", config.path())
+        .env_remove("MODEL_ROUTER_NOTIFY")
         .env("MODEL_ROUTER_NOTIFY_URL", &url)
         .output()
         .unwrap();
