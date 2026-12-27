@@ -529,6 +529,7 @@ fn candidates(text: &str, rejected: &mut Vec<String>) -> Vec<(String, HandoffSou
     }
     let mut fences = vec![];
     let mut offset = 0usize;
+    let mut may_have_standalone_close = true;
     while offset < text.len() {
         let line_end = text[offset..].find('\n').map_or(text.len(), |i| offset + i);
         let line = &text[offset..line_end];
@@ -543,7 +544,7 @@ fn candidates(text: &str, rejected: &mut Vec<String>) -> Vec<(String, HandoffSou
                 let content_start = next_offset;
                 let mut scan = content_start;
                 let mut close_span: Option<(usize, usize)> = None;
-                while scan < text.len() {
+                while may_have_standalone_close && scan < text.len() {
                     let end = text[scan..].find('\n').map_or(text.len(), |i| scan + i);
                     let candidate_line = text[scan..end].trim();
                     if candidate_line.starts_with("```")
@@ -565,6 +566,8 @@ fn candidates(text: &str, rejected: &mut Vec<String>) -> Vec<(String, HandoffSou
                     offset = after_close;
                     continue;
                 } else if let Some(inline_end) = text[content_start..].find("```") {
+                    // Every later fence body starts on a line we already scanned to EOF.
+                    may_have_standalone_close = false;
                     fences.push((
                         text[content_start..content_start + inline_end]
                             .trim()
@@ -837,6 +840,32 @@ mod tests {
     }
     fn marker(json: &str) -> String {
         format!("<router-handoff>\n{json}\n</router-handoff>")
+    }
+
+    #[test]
+    fn inline_closes_preserve_same_line_openers_and_the_last_valid_fence() {
+        let text = format!(
+            "```json\n{}```  ```JSON\n{}```\n```json\n{{}}```",
+            handoff("first"),
+            handoff("last valid")
+        );
+        assert_eq!(parse(&text, Role::Review).unwrap().summary, "last valid");
+
+        let marked = format!("{}\n{text}", marker(&handoff("marked")));
+        assert_eq!(parse(&marked, Role::Review).unwrap().summary, "marked");
+    }
+
+    #[test]
+    fn standalone_close_takes_precedence_over_inline_ticks() {
+        let body = "{} ```\n```json\n{}";
+        let text = format!("```json\n{body}\n  ````  \n```json\nlast```");
+        assert_eq!(
+            candidates(&text, &mut vec![]),
+            [
+                ("last".into(), HandoffSource::Fence),
+                (body.into(), HandoffSource::Fence),
+            ]
+        );
     }
 
     #[test]
