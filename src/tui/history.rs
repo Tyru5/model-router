@@ -50,26 +50,10 @@ const STATUSES: [(&str, &[StatusFilter]); 6] = [
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SizeStamp {
-    Summary {
-        revision: u64,
-        updated_millis: i64,
-        attempts: usize,
-    },
-    Damaged,
-}
-
-impl SizeStamp {
-    fn of(entry: &Entry) -> Self {
-        match entry {
-            Entry::Summary(summary) => Self::Summary {
-                revision: summary.revision,
-                updated_millis: summary.updated_at.timestamp_millis(),
-                attempts: summary.attempts,
-            },
-            Entry::Damaged { .. } => Self::Damaged,
-        }
-    }
+struct SizeStamp {
+    revision: u64,
+    updated_millis: i64,
+    attempts: usize,
 }
 
 /// The Runs page: a sidebar of this session's runs, then the project's saved
@@ -215,17 +199,32 @@ impl RunsPage {
         self.entries = entries;
         self.loaded_at = Some(std::time::Instant::now());
         self.reselect(selected);
+        self.size_saved(project);
+    }
+    pub(super) fn size_saved(&mut self, project: &std::path::Path) {
         let my_gen = self.size_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let mut next_stamps = HashMap::with_capacity(self.entries.len());
         let mut missing = vec![];
         {
             let mut sizes = self.sizes.lock().unwrap_or_else(|e| e.into_inner());
             for entry in &self.entries {
-                let id = entry.id();
-                let stamp = SizeStamp::of(entry);
+                // Only Saved summaries display sizes. Filters can change without a reload.
+                let Entry::Summary(summary) = entry else {
+                    continue;
+                };
+                let id = &summary.id;
+                if self.open_set.contains(id) {
+                    continue;
+                }
+                let stamp = SizeStamp {
+                    revision: summary.revision,
+                    updated_millis: summary.updated_at.timestamp_millis(),
+                    attempts: summary.attempts,
+                };
                 next_stamps.insert(id.to_owned(), stamp);
                 let unchanged = self.size_stamps.get(id) == Some(&stamp) && sizes.contains_key(id);
                 if !unchanged {
+                    sizes.remove(id);
                     missing.push(entry.clone());
                 }
             }
@@ -250,10 +249,10 @@ impl RunsPage {
                     return;
                 }
                 let bytes = history::run_size(&project, &entry);
-                if size_gen.load(Ordering::Relaxed) != my_gen {
-                    return;
-                }
                 if let Ok(mut sizes) = sizes.lock() {
+                    if size_gen.load(Ordering::Relaxed) != my_gen {
+                        return;
+                    }
                     sizes.insert(entry.id().to_owned(), bytes);
                 }
                 sizes_dirty.store(true, Ordering::Relaxed);
@@ -1914,6 +1913,41 @@ mod tests {
         let footer = &lines[23];
         assert!(footer.contains("[↑↓] runs"), "{footer}");
         assert!(footer.contains("[Space] menu"), "{footer}");
+    }
+
+    #[test]
+    fn only_saved_summaries_get_sizes_even_when_reload_after_close_fails() {
+        use super::super::tasks::Msg;
+        let project = tempfile::tempdir().unwrap();
+        let settings = settings("test-model");
+        let open = create(project.path(), &settings, "Open");
+        let id = open.id.clone();
+        let damaged = create(project.path(), &settings, "Damaged");
+        fs::write(damaged.directory.join("run.json"), "{").unwrap();
+        let mut app = app(project.path(), settings);
+        let generation = app.tasks.generation();
+        let entries = history::list(project.path()).unwrap();
+        app.session.adopt(open);
+        app.update(generation, Msg::Runs(Ok(entries)));
+        assert_eq!(app.runs.visible()[0].id(), damaged.id);
+        assert!(!app.runs.is_sizing());
+        assert!(app.runs.sizes.lock().unwrap().is_empty());
+
+        app.session.dismiss().unwrap();
+        app.update(generation, Msg::Runs(Err("read failed".into())));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.runs.is_sizing() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let entry = app
+            .runs
+            .visible()
+            .into_iter()
+            .find(|e| e.id() == id)
+            .unwrap();
+        let sizes = app.runs.sizes.lock().unwrap();
+        assert_eq!(sizes.len(), 1);
+        assert_eq!(sizes[&id], history::run_size(project.path(), entry));
     }
 
     #[test]
