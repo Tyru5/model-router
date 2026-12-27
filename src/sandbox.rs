@@ -1339,13 +1339,11 @@ mod tests {
         home: PathBuf,
     }
     fn dirs() -> Dirs {
-        let temp = tempfile::Builder::new()
-            .prefix("sandbox test ")
-            .tempdir()
-            .unwrap();
+        // Leave room for run/user/7/systemd/private under macOS's long TMPDIR.
+        let temp = tempfile::tempdir().unwrap();
         let base = fs::canonicalize(temp.path()).unwrap();
         // A writable workspace parent must not also contain ~/ Git includes.
-        let root = base.join("workspaces");
+        let root = base.join("work");
         let workspace = root.join("work space");
         let attempt = workspace.join(".model-router/runs/r/01-a/attempt-001");
         let handoff = workspace.join(".model-router/handoffs/r");
