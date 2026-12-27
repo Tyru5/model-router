@@ -68,7 +68,7 @@ def main():
                 lambda: "workflow   runs" in terminal.text(), "App did not start"
             )
             assert background(terminal) == "0d1421"
-            assert "[Space] menu   [?] keys" in terminal.text()
+            terminal.wait_for_text("[Space] menu   [?] keys")
             terminal.send("tKeep my task")
             terminal.send(b"\x13")
             terminal.send("T")
