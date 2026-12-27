@@ -42,11 +42,20 @@ interface DiffViewerProps {
   note?: string | null;
 }
 
-export function DiffViewer({ files = [], patch, note }: DiffViewerProps) {
+export function DiffViewer({ files, patch, note }: DiffViewerProps) {
   const sections = useMemo(() => splitPatchByFile(patch), [patch]);
+  const hasPatch = sections.length > 0;
+  const filesByPath = useMemo(() => {
+    const index = new Map<string, DiffFileDto>();
+    if (!hasPatch || !files) return index;
+    for (const file of files) {
+      if (!index.has(file.path)) index.set(file.path, file);
+    }
+    return index;
+  }, [files, hasPatch]);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
 
-  if (!patch.trim()) {
+  if (!hasPatch) {
     return (
       <div className="mr-term-placeholder">
         <FileCode2 size={22} />
@@ -61,7 +70,7 @@ export function DiffViewer({ files = [], patch, note }: DiffViewerProps) {
     <div className="mr-diff">
       <div className="mr-diff-files">
         {sections.map((s) => {
-          const meta = files.find((f) => f.path === s.path);
+          const meta = filesByPath.get(s.path);
           const active = selectedFile === s.path;
           return (
             <button
