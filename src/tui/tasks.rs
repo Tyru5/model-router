@@ -486,6 +486,7 @@ impl App {
                 self.ui.redraw = true;
                 self.runs.loading = false;
                 self.sync_runs();
+                self.runs.checked_at = Some(std::time::Instant::now());
                 match result {
                     Ok(entries) => self.runs.show(entries, &self.project),
                     Err(error) => {

@@ -72,7 +72,8 @@ pub(super) struct RunsPage {
     pub(super) loading: bool,
     /// The list needs reading when the page is next shown.
     pub(super) stale: bool,
-    pub(super) loaded_at: Option<std::time::Instant>,
+    /// Last completed read, including errors, for periodic retries.
+    pub(super) checked_at: Option<std::time::Instant>,
     filter: InputField<'static>,
     /// Keys go to the filter field.
     filtering: bool,
@@ -96,7 +97,7 @@ impl Default for RunsPage {
             open_set: HashSet::new(),
             loading: false,
             stale: true,
-            loaded_at: None,
+            checked_at: None,
             filter: InputField::default(),
             filtering: false,
             status: 0,
@@ -118,7 +119,7 @@ impl RunsPage {
         self.selected = 0;
         self.loading = false;
         self.stale = true;
-        self.loaded_at = None;
+        self.checked_at = None;
         self.size_gen.fetch_add(1, Ordering::Relaxed);
         self.sizes = Arc::default();
         self.size_stamps.clear();
@@ -197,7 +198,6 @@ impl RunsPage {
     pub(super) fn show(&mut self, entries: Vec<Entry>, project: &std::path::Path) {
         let selected = self.selected_id();
         self.entries = entries;
-        self.loaded_at = Some(std::time::Instant::now());
         self.reselect(selected);
         self.size_saved(project);
     }

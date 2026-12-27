@@ -19,6 +19,9 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 - Agent-launched and scheduled runs record their creator on the first save. An interruption between saves can no longer leave them marked as user-created.
 - TUI: the model picker checks for a local catalog after 4 ms instead of waiting up to 70 ms on first open.
 - Desktop: load the whole-run patch only when **Changes → Whole run** is visible.
+### Fixed
+
+- TUI: the Runs page no longer queues a second history scan during a slow read or retries a failed read on every poll. Press `r` to retry immediately.
 
 ## [0.6.0] - 2026-12-08
 

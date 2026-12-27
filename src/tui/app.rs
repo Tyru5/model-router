@@ -425,15 +425,12 @@ impl App {
     /// Starts reads that are due: saved runs on the Runs page, Git status,
     /// and stats for the Workflow page's hint.
     fn refresh(&mut self) {
-        if self.ui.page == Page::Runs {
+        if self.ui.page == Page::Runs && !self.runs.loading {
             let due = self
                 .runs
-                .loaded_at
+                .checked_at
                 .is_none_or(|at| at.elapsed() >= RUNS_EVERY);
-            if due && self.session.runs.iter().any(RunSlot::in_progress) {
-                self.runs.stale = true;
-            }
-            if self.runs.stale && !self.runs.loading {
+            if self.runs.stale || (due && self.session.runs.iter().any(RunSlot::in_progress)) {
                 self.load_runs();
             }
         }
