@@ -522,6 +522,44 @@ mod tests {
         }
     }
 
+    #[test]
+    fn capture_waits_for_exit_after_both_pipes_close() {
+        let dir = tempfile::tempdir().unwrap();
+        let outcome = capture(
+            &shell(dir.path(), "exec >&- 2>&-; sleep 0.15; exit 7"),
+            dir.path(),
+            dir.path(),
+            Duration::from_secs(5),
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(outcome.code, Some(7));
+    }
+
+    #[test]
+    fn capture_enforces_deadlines_after_both_pipes_close() {
+        let dir = tempfile::tempdir().unwrap();
+        let inv = shell(dir.path(), "exec sleep 3 >&- 2>&-");
+        let limit = Duration::from_millis(150);
+        for (timeout, stall) in [(limit, None), (Duration::from_secs(5), Some(limit))] {
+            let outcome = capture_with_stall(
+                &inv,
+                dir.path(),
+                dir.path(),
+                timeout,
+                stall,
+                &AtomicBool::new(false),
+                None,
+                |_| Ok(()),
+                |_, _| {},
+            )
+            .unwrap();
+            assert_eq!(outcome.stalled, stall.is_some());
+            assert_eq!(outcome.timed_out, stall.is_none());
+        }
+    }
+
     fn wait_for(what: impl Fn() -> bool) {
         let start = Instant::now();
         while !what() {

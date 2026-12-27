@@ -810,7 +810,16 @@ pub fn check_budget_action(run: &Run) -> BudgetCheck {
     if !has_budget(run) && launcher.is_none() {
         return BudgetCheck::Ok;
     }
-    let pricing = Pricing::load(&run.project);
+    // Token caps count usage independently of price overrides and provider listings.
+    let needs_prices = |r: &Run| {
+        r.workflow.budget.max_usd.is_some()
+            || r.workflow.stages.iter().any(|s| s.budget.max_usd.is_some())
+    };
+    let pricing = if needs_prices(run) || launcher.as_ref().is_some_and(needs_prices) {
+        Pricing::load(&run.project)
+    } else {
+        Pricing::default()
+    };
     let own = if has_budget(run) {
         check_budget_action_with(run, &pricing)
     } else {
@@ -830,10 +839,13 @@ pub fn check_budget_action(run: &Run) -> BudgetCheck {
     }
 }
 
-/// Per-stage spend including the runs each stage's agent launched.
+/// Per-stage budget totals, including launched runs wherever a cap applies.
 fn totals_with_launched(run: &Run, pricing: &Pricing) -> Vec<CostTotal> {
     let mut stages = stage_totals(run, pricing);
     for (index, state) in run.stages.iter().enumerate() {
+        if run.workflow.budget.is_empty() && run.workflow.stages[index].budget.is_empty() {
+            continue;
+        }
         for launched in state.attempts.iter().flat_map(|a| &a.launched_runs) {
             if let Ok(child) = crate::engine::load(&run.project, &launched.id) {
                 stages[index].merge(&run_total(&child, pricing));
@@ -878,7 +890,7 @@ pub fn check_budget_action_with(run: &Run, pricing: &Pricing) -> BudgetCheck {
 
 /// Why the run must stop before its next stage: a stage's or the whole
 /// run's known cost or counted tokens exceed its cap. Unknown costs count
-/// toward token caps only. Reads pricing files; never the network.
+/// toward token caps only. Reads pricing files for USD caps; never the network.
 pub fn check_budget(run: &Run) -> Option<String> {
     match check_budget_action(run) {
         BudgetCheck::Stop(reason) => Some(reason),
@@ -1365,8 +1377,13 @@ pub fn listed_prices(models: &[ModelInfo]) -> BTreeMap<String, Price> {
         .collect()
 }
 
-/// Router providers the run's stages route through.
+/// Router providers the run's stages route through, only while its saved
+/// executable settings remain approved. Inspection may still use cached prices
+/// for an untrusted run, but must not contact its endpoints or read its keys.
 pub fn routed_providers(run: &Run) -> BTreeMap<String, Provider> {
+    if crate::trust::authorize_run(run).is_err() {
+        return BTreeMap::new();
+    }
     run.workflow
         .stages
         .iter()

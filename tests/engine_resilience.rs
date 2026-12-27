@@ -628,6 +628,19 @@ handoff_path.write_text(json.dumps({
     assert_eq!(drive(&mut run_advise), Action::Complete);
     let rev_summary = &run_advise.stages[1].handoff.as_ref().unwrap().summary;
     assert_eq!(rev_summary, "PROMPT_HAS_ADVISORY=True");
+    // Mixed rules need both the path list and the added lines.
+    run_advise.workflow.policies.push(DiffPolicy {
+        name: "alter-table".into(),
+        action: PolicyAction::Advise,
+        pattern: "ALTER TABLE".into(),
+        message: "Check lock duration".into(),
+        ..DiffPolicy::default()
+    });
+    let prompt = engine::inspect_handoffs(&run_advise, Some("rev"))
+        .unwrap()
+        .prompt;
+    assert!(prompt.contains("[migration-advisory] Verify backwards compatibility"));
+    assert!(prompt.contains("[alter-table] Check lock duration (files: migrations/001.sql)"));
     let _ = fs::remove_dir_all(dir.path().join("migrations"));
 
     // 3. Worktree `apply` and `ship::plan` also enforce `block` policies.

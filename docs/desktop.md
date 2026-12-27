@@ -6,6 +6,10 @@ Cargo workspace (`desktop/Cargo.toml`), leaving the root CLI/TUI crate,
 needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
 (`tauri-plugin-dialog`). CI builds it on stable.
 
+Both desktop crates disable the root library's default `tui` feature. They
+still build the PTY and session code, but skip Ratatui and the CLI's shell
+completions. Leave default features enabled to build or test the CLI.
+
 ## Architecture
 
 - **`desktop/crates/desktop-core`**: UI-agnostic Rust backend linking the root
@@ -73,6 +77,7 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   from its first attempt. Below the lanes, the selected attempt's inspector:
   Terminal, Activity, Output (that attempt's section, or all of it), Changes
   (that stage's latest attempt, or the whole run's), and Handoff.
+  Changes loads only the selected scope's patch while the tab is open.
 - **Activity** (`AgentGraph.tsx`, `activity.ts`): the run as a flow graph,
   after [zoetrope](https://github.com/furkankly/zoetrope) (MIT; its approach,
   not its code). One column per enabled stage, one card per stage attempt or
@@ -131,7 +136,9 @@ needs newer Rust: `desktop-core` 1.89 (`uuid`), `src-tauri` 1.94
   least 980 px wide, and the instructions take the remaining height. Picking a model on another harness clears the stage's effort and
   `harness_settings`, as the TUI does.
 - **Harnesses**: `doctor` results with each harness maker's logo (the
-  **Installed** tab counts installed harnesses), routing stats, and schedule approval. Windows at least 1500 px
+  **Installed** tab counts installed harnesses), routing stats, and schedule approval.
+  The app reads routing stats when you open **How models performed** and
+  reuses them until the next Harnesses refresh. Windows at least 1500 px
   wide show the sandbox and tools details beside the table.
 - **Settings** (`Cmd+,` / `Ctrl+,`, **Settings…** in the app menu, or the
   sidebar): General (show sidebar, width, updates), Project (folder, Git

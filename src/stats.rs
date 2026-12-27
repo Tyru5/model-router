@@ -300,13 +300,13 @@ pub fn collect(project: &Path) -> Collected {
     }
     let changed = found.loaded > 0 || !cache.runs.is_empty();
     if changed && project.join(".model-router/runs").is_dir() {
-        let _ = storage::write_json_fast(
-            &path,
-            &Cache {
-                version: CACHE_VERSION,
-                runs: fresh,
-            },
-        );
+        let cache = Cache {
+            version: CACHE_VERSION,
+            runs: fresh,
+        };
+        if let Ok(bytes) = serde_json::to_vec(&cache) {
+            let _ = storage::atomic_write_fast(&path, &bytes);
+        }
     }
     found
 }
@@ -654,7 +654,10 @@ impl Tradeoff {
     }
     /// Mean known cost per sample; None without any known.
     pub fn mean_cost(&self) -> Option<f64> {
-        (self.cost_known > 0).then(|| self.cost_usd / self.cost_known as f64)
+        match self.cost_known {
+            0 => None,
+            count => Some(self.cost_usd / count as f64),
+        }
     }
 }
 impl From<&Metrics> for Tradeoff {

@@ -210,6 +210,17 @@ fn an_idle_schedule_tick_leaves_the_store_untouched() {
     use std::os::unix::fs::MetadataExt;
     let dir = common::tempdir();
     let cfg = common::tempdir();
+    let metadata = dir.path().join(".model-router");
+    assert!(
+        schedules::fire_due(dir.path(), Utc::now(), None)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!metadata.exists());
+    fs::create_dir(&metadata).unwrap();
+    assert!(schedules::load(dir.path()).unwrap().schedules.is_empty());
+    assert!(!metadata.join(".gitignore").exists());
+
     let wf = common::workflow(vec![common::stage("implement", Role::Implementation)]);
     common::settings(&wf)
         .save(&dir.path().join(".model-router.toml"))

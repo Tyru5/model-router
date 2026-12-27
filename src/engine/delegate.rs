@@ -1968,9 +1968,15 @@ impl<'a> Owner<'a> {
             handoff::usage_file(&stdout, job.prepared.invocation.kind),
         )
         .or(live_usage);
-        let session_reported = read_head(&stdout, 64 * 1024)
-            .ok()
-            .and_then(|head| handoff::session_id(&head));
+        let session = self
+            .task(run, id)
+            .and_then(|t| t.turns.last())
+            .and_then(|t| t.session.clone())
+            .or_else(|| {
+                read_head(&stdout, 64 * 1024)
+                    .ok()
+                    .and_then(|head| handoff::session_id(&head))
+            });
         let can_answer = adapters::has_follow_up(&job.stage.harness, &run.adapters);
         let cancelled_by_parent = self.task(run, id).is_some_and(|t| t.cancelled_by_parent);
         // Status and result of this turn.
@@ -2003,11 +2009,6 @@ impl<'a> Owner<'a> {
                             } else {
                                 vec![]
                             };
-                            let session = self
-                                .task(run, id)
-                                .and_then(|t| t.turns.last())
-                                .and_then(|t| t.session.clone())
-                                .or(session_reported.clone());
                             let status = if asks && can_answer && session.is_some() {
                                 TaskStatus::Waiting
                             } else if handoff.verdict == Verdict::Blocked {
@@ -2037,9 +2038,7 @@ impl<'a> Owner<'a> {
             turn.error = error.clone();
             turn.usage = usage;
             turn.set_group(None);
-            if turn.session.is_none() {
-                turn.session = session_reported;
-            }
+            turn.session = session;
             turn.tree_after = tree_after;
         }
         task.status = status;
@@ -2122,8 +2121,7 @@ impl<'a> Owner<'a> {
         for id in ids {
             let task = self
                 .task(run, id)
-                .ok_or_else(|| ToolError::new("task_not_found", format!("No task {id}")))?
-                .clone();
+                .ok_or_else(|| ToolError::new("task_not_found", format!("No task {id}")))?;
             if deliver
                 && !task.status.is_live()
                 && task.queued_messages.is_empty()

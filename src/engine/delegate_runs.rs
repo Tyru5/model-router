@@ -201,22 +201,19 @@ fn launch(
             launched.push(launched_value(&run.project, id));
             continue;
         }
-        let mut created = Run::create_at(
+        let created = Run::create_automated(
             &run.project,
             &loaded.settings,
             &workflow,
             task,
-            Placement::WorktreeFromHead,
+            Some(LaunchedBy {
+                run: run.id.clone(),
+                stage: launcher.stage.id.clone(),
+                attempt: attempt_number,
+            }),
         )
         .map_err(|e| error("worktree_unavailable", format!("{e:#}")))?;
-        created.launched_by = Some(LaunchedBy {
-            run: run.id.clone(),
-            stage: launcher.stage.id.clone(),
-            attempt: attempt_number,
-        });
-        created.creation_source = CreationSource::Agent;
-        created.persist().map_err(internal)?;
-        let id = created.id.clone();
+        let id = created.id;
         if let Some(attempt) = run.stages[launcher.index].attempts.last_mut() {
             attempt.launched_runs.push(LaunchedRun {
                 id: id.clone(),
@@ -485,15 +482,15 @@ fn cancel(
     status(run, &json!({"run_id": id}))
 }
 
-fn schedule_view(project: &Path, schedule: &crate::delegation::schedules::Schedule) -> Value {
+fn schedule_view(
+    project: &Path,
+    schedule: &crate::delegation::schedules::Schedule,
+    settings: Option<&Settings>,
+) -> Value {
     use crate::delegation::schedules;
-    let settings = schedules::trusted_settings(project).ok();
-    let approved = settings
-        .as_ref()
-        .is_some_and(|settings| schedules::approved(project, schedule, settings));
-    let digest = settings
-        .as_ref()
-        .and_then(|settings| schedules::digest(project, schedule, settings).ok());
+    let approved =
+        settings.is_some_and(|settings| schedules::approved(project, schedule, settings));
+    let digest = settings.and_then(|settings| schedules::digest(project, schedule, settings).ok());
     json!({
         "schedule_id": schedule.id,
         "workflow": schedule.workflow,
@@ -522,11 +519,20 @@ fn schedule_view(project: &Path, schedule: &crate::delegation::schedules::Schedu
 }
 
 fn list_schedules(run: &Run) -> std::result::Result<Value, ToolError> {
-    let store = crate::delegation::schedules::load(&run.project).map_err(internal)?;
+    use crate::delegation::schedules;
+    let store = schedules::load(&run.project).map_err(internal)?;
+    // Reuse a successful read only within this list. A transient failure on
+    // one row shouldn't strip the approval pins from the remaining rows.
+    let mut settings = None;
     let views: Vec<Value> = store
         .schedules
         .iter()
-        .map(|s| schedule_view(&run.project, s))
+        .map(|s| {
+            if settings.is_none() {
+                settings = schedules::trusted_settings(&run.project).ok();
+            }
+            schedule_view(&run.project, s, settings.as_ref())
+        })
         .collect();
     Ok(json!({ "schedules": views }))
 }
@@ -600,7 +606,8 @@ fn schedule_task(
                     format!("client_request_id {key} was used for a different request"),
                 ));
             }
-            return Ok(schedule_view(&run.project, earlier));
+            let current = schedules::trusted_settings(&run.project).ok();
+            return Ok(schedule_view(&run.project, earlier, current.as_ref()));
         }
     }
     let schedule = schedules::update_after(
@@ -694,7 +701,8 @@ fn schedule_task(
         |schedule| schedules::revoke(&run.project, &schedule.id),
     )
     .map_err(|e| error("invalid_request", format!("{e:#}")))?;
-    Ok(schedule_view(&run.project, &schedule))
+    let current = schedules::trusted_settings(&run.project).ok();
+    Ok(schedule_view(&run.project, &schedule, current.as_ref()))
 }
 
 #[cfg(test)]

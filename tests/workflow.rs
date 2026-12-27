@@ -1114,6 +1114,28 @@ fn a_retained_group_blocks_new_runs_from_sibling_directories() {
         pgid
     );
 
+    // Legacy records rely on discovery. A HEAD alone is not a boundary,
+    // but a linked worktree's .git file is, even through a symlink.
+    let record = run.directory.join("run.json");
+    let original = fs::read(&record).unwrap();
+    let mut legacy: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    legacy.as_object_mut().unwrap().remove("execution_checkout");
+    storage::write_json(&record, &legacy).unwrap();
+    let blocked = || {
+        let error = engine::refuse_unproven_in_checkout(&right).unwrap_err();
+        assert!(error.to_string().contains(&run.id));
+    };
+    blocked();
+    let marker = ceiling.join(".git");
+    let partial = ceiling.join("partial");
+    fs::rename(&marker, &partial).unwrap();
+    blocked();
+    std::os::unix::fs::symlink(linked.join(".git"), &marker).unwrap();
+    engine::refuse_unproven_in_checkout(&right).unwrap();
+    fs::remove_file(&marker).unwrap();
+    fs::rename(&partial, &marker).unwrap();
+    fs::write(&record, original).unwrap();
+
     let runs = left.join(".model-router/runs");
     let relocated = repo.path().join("relocated-runs");
     fs::rename(&runs, &relocated).unwrap();

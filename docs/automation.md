@@ -161,7 +161,14 @@ for stopped runs too.
 | --- | --- |
 | `--json` | Data instead of text. |
 | `--diff` | Print the patch of changes made during the run. |
-| `--transitions` | Include the status timeline (`transitions.jsonl`): every run, stage, and attempt change with time, cause (engine, user, recovery), and reason. |
+| `--transitions` | Print only the status timeline (`transitions.jsonl`), or include it in the full `--json` report: every run, stage, and attempt change with time, cause (engine, user, recovery), and reason. |
+
+Patch-only and timeline-only reports skip the provider price lookup. Full
+reports, including `--json --transitions`, refresh stale prices only when the
+saved run's executable settings remain approved. `cost`, including
+`--all-projects`, uses the same check. Untrusted runs remain readable with
+cached prices. Text reports, timelines, and verification receipts strip terminal
+control sequences; JSON preserves the original data as escaped strings.
 
 The text and `--json` reports include **verification receipts** (`receipts`)
 for each stage whose latest attempt ran router checks (for a fan-out stage,

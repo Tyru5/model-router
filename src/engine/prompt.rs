@@ -23,20 +23,26 @@ pub fn prompt(run: &Run, handoff_path: &Path, schema_path: &Path) -> String {
         },
         handoff_path,
         schema_path,
-        false,
+        PromptOutput::Prompt,
     )
     .0
 }
 
-/// The prompt, and when `collect_views` is true, what it carried of each
-/// upstream handoff and each configured context file.
+pub(super) enum PromptOutput {
+    Prompt,
+    Report,
+    Both,
+}
+
 pub(super) fn prompt_for(
     run: &Run,
     target: PromptTarget<'_>,
     handoff_path: &Path,
     schema_path: &Path,
-    collect_views: bool,
+    output: PromptOutput,
 ) -> (String, Vec<HandoffView>, Vec<ContextFileView>) {
+    let collect_views = !matches!(output, PromptOutput::Prompt);
+    let report_only = matches!(output, PromptOutput::Report);
     let stage = target.stage;
     let mut text = format!(
         "You are completing stage {:?} (role: {}) in a multi-stage workflow.\n\nORIGINAL USER TASK\n{}\n\nSTAGE INSTRUCTIONS\n{}\n\nWORKING DIRECTORY\n{}\n\nFollow the project's own instructions. Do not commit, merge, or push unless the original task explicitly requests it. Do not change router configuration, run state, or other stages' artifacts.\n",
@@ -51,7 +57,7 @@ pub(super) fn prompt_for(
         &run.workflow.context_files,
         &stage.context_files,
     );
-    if !context.entries.is_empty() {
+    if !report_only && !context.entries.is_empty() {
         text.push_str("\nPROJECT CONTEXT FILES\n");
         for entry in &context.entries {
             if entry.truncated {
@@ -70,11 +76,13 @@ pub(super) fn prompt_for(
             }
         }
     }
-    text.push_str(&crate::attachments::prompt_section(
-        &run.directory,
-        &run.attachments,
-        &stage.id,
-    ));
+    if !report_only {
+        text.push_str(&crate::attachments::prompt_section(
+            &run.directory,
+            &run.attachments,
+            &stage.id,
+        ));
+    }
     let context_views = if collect_views { context.views } else { vec![] };
     let mut views = vec![];
     let total_budget = run.workflow.effective_handoff_budget_bytes();
@@ -147,6 +155,9 @@ pub(super) fn prompt_for(
             directory.display()
         ));
     }
+    if report_only {
+        return (String::new(), views, context_views);
+    }
     // Only the repaired stages and the review that asked see its request.
     let feedback = run.repair_feedback.as_ref().filter(|_| {
         run.repair_review
@@ -191,19 +202,16 @@ pub(super) fn prompt_for(
 /// review stage prompts.
 fn policy_advisories(run: &Run) -> String {
     use crate::policy::{PolicyAction, PolicyScan, advisory_matches};
-    let has_advise = run
+    let mut advisories = run
         .workflow
         .policies
         .iter()
-        .any(|p| p.action == PolicyAction::Advise);
-    if !has_advise {
+        .filter(|p| p.action == PolicyAction::Advise);
+    let needs_paths = advisories.clone().any(|p| p.pattern.is_empty());
+    let needs_diff = advisories.any(|p| !p.pattern.is_empty());
+    if !needs_paths && !needs_diff {
         return String::new();
     }
-    let needs_diff = run
-        .workflow
-        .policies
-        .iter()
-        .any(|p| p.action == PolicyAction::Advise && !p.pattern.is_empty());
     let mut changed_files = vec![];
     let mut diff_hits = vec![];
     if let Some(from) = run.baseline.as_deref() {
@@ -214,8 +222,10 @@ fn policy_advisories(run: &Run) -> String {
                 .or_else(|| run.change_range().ok().map(|(_, t)| t.to_owned()))
                 .unwrap_or_else(|| from.to_owned());
             if from != to {
-                changed_files =
-                    snapshot::changed_paths(&run.workspace, from, &to).unwrap_or_default();
+                if needs_paths {
+                    changed_files =
+                        snapshot::changed_paths(&run.workspace, from, &to).unwrap_or_default();
+                }
                 if needs_diff {
                     let mut scan =
                         PolicyScan::with_action(&run.workflow.policies, PolicyAction::Advise);
@@ -227,7 +237,7 @@ fn policy_advisories(run: &Run) -> String {
                 }
             }
         }
-    } else {
+    } else if needs_paths {
         for state in &run.stages {
             if state.status == Status::Complete
                 && let Some(handoff) = &state.handoff
@@ -774,6 +784,14 @@ pub struct Inspection {
 }
 
 pub fn inspect_handoffs(run: &Run, stage_id: Option<&str>) -> Result<Inspection> {
+    inspect_handoffs_with_prompt(run, stage_id, true)
+}
+
+pub(crate) fn inspect_handoffs_with_prompt(
+    run: &Run,
+    stage_id: Option<&str>,
+    include_prompt: bool,
+) -> Result<Inspection> {
     let index = match stage_id {
         Some(id) => run
             .workflow
@@ -812,7 +830,11 @@ pub fn inspect_handoffs(run: &Run, stage_id: Option<&str>) -> Result<Inspection>
         },
         &handoff,
         &schema,
-        true,
+        if include_prompt {
+            PromptOutput::Both
+        } else {
+            PromptOutput::Report
+        },
     );
     Ok(Inspection {
         stage: stage.name.clone(),

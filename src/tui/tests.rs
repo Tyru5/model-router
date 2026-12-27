@@ -893,6 +893,22 @@ fn harness_model_catalog_restores_draft_on_cancel_error_and_selection() {
     assert_eq!(app.editor.stage().provider, "provider");
 }
 
+#[test]
+fn each_loading_dialog_shortens_only_the_first_input_poll() {
+    use std::time::Duration;
+
+    let project = tempfile::tempdir().unwrap();
+    let mut app = theme_app(project.path());
+    for _ in 0..2 {
+        app.ui.open(Modal::Loading(Loading::new("Reading models")));
+        assert_eq!(app.poll_timeout(), Duration::from_millis(4));
+        assert_eq!(app.poll_timeout(), Duration::from_millis(70));
+        assert_eq!(app.poll_timeout(), Duration::from_millis(70));
+        app.key(key(Key::Esc)).unwrap();
+        assert_eq!(app.poll_timeout(), Duration::from_millis(250));
+    }
+}
+
 /// Choose `id` from the command menu, as a user would.
 fn choose(app: &mut App, id: ActionId) -> bool {
     app.key(key(Key::Char(':'))).unwrap();
@@ -1223,6 +1239,38 @@ fn sample_run(id: &str) -> crate::engine::Run {
     let mut run = crate::report::tests::sample();
     run.id = id.into();
     run
+}
+
+#[test]
+fn runs_timer_waits_for_a_read_to_finish_before_scheduling_the_next() {
+    let project = tempfile::tempdir().unwrap();
+    for failed in [false, true] {
+        let mut app = theme_app(project.path());
+        let mut run = sample_run("active");
+        run.status = Status::Pending;
+        app.session.adopt(run);
+        app.ui.page = Page::Runs;
+        app.runs.stale = false;
+        app.runs.loading = true;
+        app.poll().unwrap();
+        let result = if failed {
+            Err("unreadable".into())
+        } else {
+            Ok(vec![])
+        };
+        app.update(app.tasks.generation(), Msg::Runs(result));
+        app.poll().unwrap();
+        assert!(!app.runs.loading, "timer queued an immediate reread");
+        if failed {
+            assert_eq!(app.ui.alert, "unreadable");
+            app.key(key(Key::Char('r'))).unwrap();
+        } else {
+            app.runs.checked_at =
+                Some(std::time::Instant::now() - std::time::Duration::from_secs(4));
+            app.poll().unwrap();
+        }
+        assert!(app.runs.loading);
+    }
 }
 
 fn session(app: &App) -> String {
@@ -4072,13 +4120,13 @@ fn delegated_tasks_inspector_shows_handoff_questions_patch_and_cancel_prompt() {
     // `d` opens the task's sealed patch diff.
     app.key(key(Key::Char('d'))).unwrap();
     assert!(matches!(app.ui.dialog(), Some(Modal::Diff(_))));
+    // The inspector must pick up a live worker even while the diff covers it.
+    app.slot_mut().worker = Some(Worker::stub());
+    rows(&mut app, 100, 32);
     app.key(key(Key::Esc)).unwrap();
-    assert!(matches!(app.ui.dialog(), Some(Modal::DelegatedTasks(_))));
+    assert!(matches!(app.ui.dialog(), Some(Modal::DelegatedTasks(view)) if view.live));
 
     // `C` when live prompts CancelDelegatedTask without cancelling the parent stage.
-    if let Some(Modal::DelegatedTasks(view)) = app.ui.dialog_mut() {
-        view.live = true;
-    }
     app.key(shift('C')).unwrap();
     assert!(matches!(
         app.ui.dialog(),

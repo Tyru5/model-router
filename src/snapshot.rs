@@ -85,9 +85,26 @@ impl SanitizedGitDir {
     /// Git 2.26+) and materializes a private `0700` shadow `GIT_DIR` with a
     /// fixed, sanitized `config` file.
     pub(crate) fn new(dir: &Path) -> Result<Self> {
-        let git_dir = rev_parse_path(dir, "--git-dir")?;
-        let common_dir = rev_parse_path(dir, "--git-common-dir")?;
-        let top_level = rev_parse_path(dir, "--show-toplevel")?;
+        let flags = ["--git-dir", "--git-common-dir", "--show-toplevel"];
+        let [git_dir, common_dir, top_level] = if let Ok(output) =
+            git_raw(dir, &["rev-parse", flags[0], flags[1], flags[2]])
+            && let Some(paths) = output.strip_suffix(b"\n")
+            && let [git, common, top] = paths.split(|&b| b == b'\n').collect::<Vec<_>>().as_slice()
+            && [git, common, top].iter().all(|p| !p.is_empty())
+        {
+            [
+                resolve_git_path(dir, flags[0], git)?,
+                resolve_git_path(dir, flags[1], common)?,
+                resolve_git_path(dir, flags[2], top)?,
+            ]
+        } else {
+            // A path can contain line breaks. Query separately if framing is ambiguous.
+            [
+                rev_parse_path(dir, flags[0])?,
+                rev_parse_path(dir, flags[1])?,
+                rev_parse_path(dir, flags[2])?,
+            ]
+        };
 
         let inspected = inspect_repo_config(dir, &common_dir)?;
         let shadow = tempfile::Builder::new()
@@ -221,6 +238,7 @@ impl SanitizedGitDir {
         self.changed_merge_default.as_deref()
     }
 
+    #[cfg(feature = "tui")]
     pub(crate) fn into_parts(self) -> (tempfile::TempDir, PathBuf) {
         (self.dir, self.top_level)
     }
@@ -229,18 +247,11 @@ impl SanitizedGitDir {
 /// Queries one `git rev-parse` path flag at a time and strips only its single
 /// trailing line terminator, preserving embedded line breaks in directory paths.
 pub(crate) fn rev_parse_path(dir: &Path, flag: &str) -> Result<PathBuf> {
-    let rev = git_command()
-        .args(["rev-parse", flag])
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .output()
-        .context("Start Git")?;
-    ensure!(
-        rev.status.success(),
-        "git rev-parse {flag}: {}",
-        String::from_utf8_lossy(&rev.stderr).trim()
-    );
-    let raw = rev.stdout.strip_suffix(b"\n").unwrap_or(&rev.stdout);
+    let output = git_raw(dir, &["rev-parse", flag])?;
+    resolve_git_path(dir, flag, output.strip_suffix(b"\n").unwrap_or(&output))
+}
+
+fn resolve_git_path(dir: &Path, flag: &str, raw: &[u8]) -> Result<PathBuf> {
     let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
     ensure!(
         !raw.is_empty(),
@@ -1765,12 +1776,35 @@ pub fn try_tree_with(workspace: &Path, index: &Path, run: &str) -> Result<Option
     let Some(tree) = capture(workspace, &index)? else {
         return Ok(None);
     };
+    keep_snapshot(workspace, run, &tree);
+    Ok(Some(tree))
+}
+
+/// An optional stage baseline can miss a snapshot, but must reject unsupported Git.
+pub(crate) fn optional_baseline(workspace: &Path, run_dir: &Path) -> Result<Option<String>> {
+    if !is_repository(workspace) {
+        return Ok(None);
+    }
+    let sanitized = SanitizedGitDir::new(workspace)?;
+    let Some(run) = run_dir.file_name().and_then(|name| name.to_str()) else {
+        return Ok(None);
+    };
+    let Some(index) = std::path::absolute(run_dir.join("snapshot.index")).ok() else {
+        return Ok(None);
+    };
+    let tree = capture_with(workspace, &index, &sanitized, index.exists()).ok();
+    if let Some(tree) = &tree {
+        keep_snapshot(workspace, run, tree);
+    }
+    Ok(tree)
+}
+
+fn keep_snapshot(workspace: &Path, run: &str, tree: &str) {
     // Best effort: an unkept tree still serves until the next gc.
     let _ = git_raw(
         workspace,
-        &["update-ref", &format!("{}/{tree}", namespace(run)), &tree],
+        &["update-ref", &format!("{}/{tree}", namespace(run)), tree],
     );
-    Ok(Some(tree))
 }
 
 /// The working tree as a Git tree ID. None outside Git or when Git fails; a
@@ -1923,13 +1957,22 @@ fn capture(workspace: &Path, index: &Path) -> Result<Option<String>> {
         return Ok(None);
     }
     let sanitized = SanitizedGitDir::new(workspace)?;
+    capture_with(workspace, index, &sanitized, existed).map(Some)
+}
+
+fn capture_with(
+    workspace: &Path,
+    index: &Path,
+    sanitized: &SanitizedGitDir,
+    existed: bool,
+) -> Result<String> {
     if !existed {
-        seed(workspace, &sanitized, index)?;
+        seed(workspace, sanitized, index)?;
     }
     let drivers = sanitized.local_clean_filters();
     if !drivers.is_empty() {
         let paths = list_index_paths(
-            &sanitized,
+            sanitized,
             Some(index),
             &["--modified", "--others", "--exclude-standard"],
         )?;
@@ -1938,14 +1981,9 @@ fn capture(workspace: &Path, index: &Path) -> Result<Option<String>> {
         // Only the attributes `git add` stages with: the working tree's
         // `.gitattributes`, falling back to the index's where there is none.
         // The snapshot index's own copy can name a filter the user removed.
-        if let Some((path, driver)) = find_suppressed_filter_path_in(
-            &sanitized,
-            top,
-            &reread,
-            Some(index),
-            drivers,
-            &[false],
-        )? {
+        if let Some((path, driver)) =
+            find_suppressed_filter_path_in(sanitized, top, &reread, Some(index), drivers, &[false])?
+        {
             anyhow::bail!(
                 "Cannot snapshot {path}: repo-local Git clean filter `{driver}` is disabled for safety; configure the filter globally instead"
             );
@@ -1980,9 +2018,7 @@ fn capture(workspace: &Path, index: &Path) -> Result<Option<String>> {
         "git write-tree: {}",
         String::from_utf8_lossy(&tree_out.stderr).trim()
     );
-    Ok(Some(
-        String::from_utf8_lossy(&tree_out.stdout).trim().to_owned(),
-    ))
+    Ok(String::from_utf8_lossy(&tree_out.stdout).trim().to_owned())
 }
 
 /// Seeds the private index from the real one, whose stat data keeps the first
@@ -2025,6 +2061,31 @@ pub fn changed_paths(dir: &Path, from: &str, to: &str) -> Result<Vec<String>> {
         .collect())
 }
 
+fn name_status(names: &[u8]) -> impl Iterator<Item = (ChangeKind, &[u8])> {
+    let mut fields = names.split(|&b| b == 0);
+    std::iter::from_fn(move || {
+        let status = match fields.next()?.first()? {
+            b'A' => ChangeKind::Added,
+            b'D' => ChangeKind::Deleted,
+            b'T' => ChangeKind::TypeChanged,
+            _ => ChangeKind::Modified,
+        };
+        Some((status, fields.next()?))
+    })
+}
+
+/// File status and path only, without asking Git to count changed lines.
+pub fn change_statuses(dir: &Path, from: &str, to: &str) -> Result<Vec<(ChangeKind, String)>> {
+    let names = git_sanitized(
+        dir,
+        None,
+        &["diff", "--no-renames", "-z", "--name-status", from, to],
+    )?;
+    Ok(name_status(&names)
+        .map(|(status, path)| (status, String::from_utf8_lossy(path).into_owned()))
+        .collect())
+}
+
 /// Files that differ between two snapshot trees.
 pub fn changes(dir: &Path, from: &str, to: &str) -> Result<Vec<FileChange>> {
     let sanitized = SanitizedGitDir::new(dir)?;
@@ -2054,16 +2115,8 @@ pub fn changes(dir: &Path, from: &str, to: &str) -> Result<Vec<FileChange>> {
             Some((path, (number(added), number(removed))))
         })
         .collect();
-    let mut fields = names.split(|&b| b == 0);
     let mut files = vec![];
-    while let (Some(code), Some(path)) = (fields.next(), fields.next()) {
-        let status = match code.first() {
-            Some(b'A') => ChangeKind::Added,
-            Some(b'D') => ChangeKind::Deleted,
-            Some(b'T') => ChangeKind::TypeChanged,
-            Some(_) => ChangeKind::Modified,
-            None => break,
-        };
+    for (status, path) in name_status(&names) {
         let (added, removed) = counts.get(path).copied().unwrap_or_default();
         files.push(FileChange {
             path: String::from_utf8_lossy(path).into_owned(),
@@ -2421,6 +2474,13 @@ mod tests {
                 ("new.txt", ChangeKind::Added, Some(1), Some(0)),
                 ("tracked.txt", ChangeKind::Modified, Some(2), Some(1)),
             ]
+        );
+        assert_eq!(
+            change_statuses(workspace, &base, &after).unwrap(),
+            files
+                .iter()
+                .map(|f| (f.status, f.path.clone()))
+                .collect::<Vec<_>>()
         );
         let text = patch(workspace, &base, &after, PATCH_LIMIT).unwrap();
         assert!(text.contains("+fresh") && text.contains("-two") && !text.contains("noise"));

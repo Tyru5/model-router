@@ -384,7 +384,7 @@ the counterpart of a T3 thread.
   detached `mr` is spawned. `run_retry` on a run no host drives is refused.
 - Provenance: `Run.launched_by: {run, stage, attempt}` and
   `Run.creation_source: "user" | "agent" | "schedule"`, shown in `history`,
-  the TUI, and `run_list`.
+  the TUI, and `run_list`. The first saved revision records the creator.
 - Shipping: a ship stage in a run with `creation_source` other than `user`
   always waits for user confirmation, whatever `ship.confirm` says
   (`ship.rs:1147`).
@@ -438,6 +438,8 @@ Enabled by `delegation.schedules = true`.
   `--digest` of the definition they report.
 - Firing rechecks approval, trust, and the ceiling. A failed check pauses the
   schedule with the reason.
+- Listing schedules and checking for due work don't create `.model-router`
+  in projects without a schedule store.
 - Executors: `mr serve` runs a scheduler thread and drives fired runs as its
   session runs. `mr schedules tick`, for cron or systemd/launchd timers, is
   its own `RunHost`: it fires due schedules, drives each fired run until it

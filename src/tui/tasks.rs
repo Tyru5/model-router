@@ -485,9 +485,15 @@ impl App {
             Msg::Runs(result) => {
                 self.ui.redraw = true;
                 self.runs.loading = false;
+                self.sync_runs();
+                self.runs.checked_at = Some(std::time::Instant::now());
                 match result {
                     Ok(entries) => self.runs.show(entries, &self.project),
-                    Err(error) => self.ui.error(error),
+                    Err(error) => {
+                        // A closed run may now be visible in the previous list.
+                        self.runs.size_saved(&self.project);
+                        self.ui.error(error);
+                    }
                 }
             }
             Msg::Repo(result) => {

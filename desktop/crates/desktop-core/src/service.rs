@@ -310,12 +310,7 @@ impl DesktopService {
 
     pub fn list_runs(&self, project: &str) -> Result<Vec<RunListItem>> {
         let path = catalog::check_project(Path::new(project))?;
-        let live: HashMap<String, _> = self
-            .hub
-            .snapshots(Some(&path))
-            .into_iter()
-            .map(|s| (s.run.id.clone(), s))
-            .collect();
+        let live = self.hub.list_state(&path);
 
         let entries = history::list(&path)?;
         let mut out = Vec::with_capacity(entries.len());
@@ -332,12 +327,10 @@ impl DesktopService {
                     active: snap.active,
                     interactive_live: snap.interactive_live,
                     has_detached_terminal: engine::detached_terminal(&snap.run).is_some(),
-                    has_ready_handoff: snap.ready_handoff.is_some(),
+                    has_ready_handoff: snap.has_ready_handoff,
                 });
             } else {
-                let has_ready_handoff = live
-                    .get(&summary.id)
-                    .is_some_and(|s| s.ready_handoff.is_some());
+                let has_ready_handoff = live.get(&summary.id).is_some_and(|s| s.has_ready_handoff);
                 let has_detached = summary.status == Status::Running
                     && engine::load(&path, &summary.id)
                         .ok()
@@ -363,7 +356,7 @@ impl DesktopService {
                         active: snap.active,
                         interactive_live: snap.interactive_live,
                         has_detached_terminal: engine::detached_terminal(&snap.run).is_some(),
-                        has_ready_handoff: snap.ready_handoff.is_some(),
+                        has_ready_handoff: snap.has_ready_handoff,
                     },
                 );
             }
@@ -665,11 +658,11 @@ impl DesktopService {
             });
         };
 
-        let files = snapshot::changes(&run.workspace, from, to)?
+        let files = snapshot::change_statuses(&run.workspace, from, to)?
             .into_iter()
-            .map(|c| DiffFileDto {
-                status: c.status.letter().to_string(),
-                path: c.path,
+            .map(|(status, path)| DiffFileDto {
+                status: status.letter().to_string(),
+                path,
             })
             .collect();
         let patch = snapshot::patch(&run.workspace, from, to, MAX_DIFF_BYTES)?;

@@ -90,6 +90,44 @@ fn listing_reads_summaries_without_run_json() {
 }
 
 #[test]
+fn full_history_orders_by_record_timestamps_then_ids() {
+    let (dir, settings, run) = fixture(vec![stage("research", Role::Research)]);
+    let mut runs = [
+        run,
+        create(dir.path(), &settings, "Second"),
+        create(dir.path(), &settings, "Third"),
+    ];
+    runs.sort_by(|a, b| a.id.cmp(&b.id));
+    let time = runs[0].created_at;
+    for (i, run) in runs.iter_mut().enumerate() {
+        run.created_at = time + chrono::Duration::seconds(i64::from(i == 0));
+        run.persist().unwrap();
+        let path = run.directory.join("summary.json");
+        let mut summary: history::RunSummary = storage::read_json(&path).unwrap();
+        summary.created_at = time + chrono::Duration::seconds(i as i64 + 2);
+        storage::write_json(&path, &summary).unwrap();
+    }
+    let ids =
+        |order: &[usize]| -> Vec<&str> { order.iter().map(|&i| runs[i].id.as_str()).collect() };
+    assert_eq!(
+        history::list(dir.path())
+            .unwrap()
+            .iter()
+            .map(Entry::id)
+            .collect::<Vec<_>>(),
+        ids(&[2, 1, 0])
+    );
+    assert_eq!(
+        engine::history(dir.path())
+            .unwrap()
+            .iter()
+            .map(|run| run.id.as_str())
+            .collect::<Vec<_>>(),
+        ids(&[0, 2, 1])
+    );
+}
+
+#[test]
 fn damaged_records_are_listed() {
     let (dir, settings, run) = fixture(vec![stage("research", Role::Research)]);
     let runs = dir.path().join(".model-router/runs");
@@ -252,7 +290,10 @@ fn rerun_creates_a_new_run_from_the_snapshot() {
     assert!(ok, "{out}");
     assert!(out.contains(&format!("Rerun of: {}", source.id)), "{out}");
     assert!(out.contains("Completed"), "{out}");
-    assert_eq!(history::list(dir.path()).unwrap().len(), 3);
+    let entries = history::list(dir.path()).unwrap();
+    assert_eq!(entries.len(), 3);
+    // Already unattended: the CLI override should not add a revision.
+    assert_eq!(summary(&entries[0]).revision, rerun.revision);
 }
 
 #[test]
@@ -436,6 +477,53 @@ fn cleanup_selects_and_removes_only_the_plan() {
     .unwrap();
     assert!(protected.items.is_empty());
     assert_eq!(protected.skipped[0].0, newest.id);
+}
+
+#[test]
+fn cleanup_ids_follow_history_order_and_keep_counts_all_runs() {
+    let (dir, _, _newest) = fixture(vec![stage("research", Role::Research)]);
+    let runs = dir.path().join(".model-router/runs");
+    let older = "20000102-000000-damaged0";
+    let oldest = "20000101-000000-damaged1";
+    for id in [older, oldest, "unselected"] {
+        fs::create_dir(runs.join(id)).unwrap();
+    }
+    std::os::unix::fs::symlink(dir.path(), runs.join("link")).unwrap();
+    let mut criteria = Criteria {
+        ids: [oldest, older, older, "missing", "link", ".."]
+            .map(String::from)
+            .into(),
+        ..Criteria::default()
+    };
+    for (keep, expected) in [
+        (0, vec![older, oldest]),
+        (1, vec![older, oldest]),
+        (2, vec![oldest]),
+    ] {
+        criteria.keep = keep;
+        let plan = history::cleanup_plan(dir.path(), &criteria).unwrap();
+        let ids: Vec<_> = plan.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, expected, "keep={keep}");
+        assert!(plan.skipped.is_empty());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cleanup_by_lossy_id_keeps_the_damaged_directory_path() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = common::tempdir();
+    let name = std::ffi::OsStr::from_bytes(b"bad-\xff");
+    let path = dir.path().join(".model-router/runs").join(name);
+    fs::create_dir_all(&path).unwrap();
+    let criteria = Criteria {
+        ids: vec![name.to_string_lossy().into_owned()],
+        ..Criteria::default()
+    };
+    let plan = history::cleanup_plan(dir.path(), &criteria).unwrap();
+    assert_eq!(plan.items.len(), 1);
+    assert_eq!(plan.items[0].status, "damaged");
+    assert_eq!(plan.items[0].paths[0].0, path);
 }
 
 #[test]

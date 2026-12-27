@@ -11,7 +11,6 @@ import type {
   ProjectSettingsDto,
   QuitStatusDto,
   RunDetailDto,
-  RunDiffDto,
   RunListItem,
   RunStreamFrame,
   ScheduleDto,
@@ -64,7 +63,7 @@ interface AppStore {
   runs: RunListItem[];
   activeRunId: string | null;
   activeRun: RunDetailDto | null;
-  runDiff: RunDiffDto | null;
+  artifactsSeq: number;
   runHandoffs: StageHandoffDto[];
 
   preview: PreviewDto | null;
@@ -85,7 +84,7 @@ interface AppStore {
   catalogs: Record<string, CatalogDto>;
   /** Harnesses whose model list is being read, or why it failed. */
   catalogState: Record<string, "loading" | { error: string }>;
-  stats: StatsDto | null;
+  stats: StatsDto | "idle" | "loading" | null;
   schedules: ScheduleDto[];
   shellEnv: ShellEnvStatus | null;
 
@@ -112,10 +111,10 @@ interface AppStore {
   notify: (kind: "info" | "error" | "success", text: string) => void;
 
   bootstrap: () => Promise<void>;
-  openProject: (path: string) => Promise<void>;
+  openProject: (path: string, startupProjects?: ProjectInfo[]) => Promise<void>;
   refreshRuns: () => Promise<void>;
   selectRun: (runId: string) => Promise<void>;
-  /** Resolves true when both reads succeeded and their results now show. */
+  /** Refresh handoffs and signal the whole-run diff if visible. Returns whether handoffs are current. */
   refreshRunArtifacts: (runId: string) => Promise<boolean>;
 
   requestPreview: () => Promise<void>;
@@ -145,6 +144,7 @@ interface AppStore {
   confirmShipStage: (digest: string) => Promise<void>;
 
   loadHarnessesData: () => Promise<void>;
+  loadHarnessStats: () => Promise<void>;
   refreshCatalog: (harness: string) => Promise<void>;
   approveSchedule: (id: string) => Promise<void>;
   refreshShellEnv: () => Promise<void>;
@@ -176,8 +176,6 @@ function isProject(get: () => AppStore, project: string): boolean {
 /** Whether `project` and `runId` are still what the user has open. */
 /** Bumped per refreshRuns call: only the newest one applies its result. */
 let runsSeq = 0;
-/** The same for refreshRunArtifacts: an older, slower read mustn't overwrite a newer one. */
-let artifactsSeq = 0;
 
 function isCurrent(get: () => AppStore, project: string, runId: string): boolean {
   return isProject(get, project) && get().activeRunId === runId;
@@ -214,7 +212,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   runs: [],
   activeRunId: null,
   activeRun: null,
-  runDiff: null,
+  artifactsSeq: 0,
   runHandoffs: [],
 
   preview: null,
@@ -351,7 +349,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const initialPath =
         ("default_project" in health && health.default_project) || recent[0]?.path;
       if (initialPath) {
-        await get().openProject(initialPath);
+        await get().openProject(initialPath, recent);
         // Open straight onto a run that is waiting on the user.
         const waiting = get().runs.find(needsYou);
         if (waiting) await get().selectRun(waiting.summary.id);
@@ -361,12 +359,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  async openProject(path) {
+  async openProject(path, startupProjects) {
     const ticket = ++openTicket;
     set({ busy: "Opening project…" });
     try {
       const opened = await transport.openProject(path);
-      const recent = await transport.listRecentProjects().catch(() => get().recentProjects);
+      // Opening moves this project to the front. If it was already first at
+      // startup, avoid checking Git and config in every recent project again.
+      const recent =
+        startupProjects?.[0]?.path === opened.project.path
+          ? startupProjects
+          : await transport.listRecentProjects().catch(() => get().recentProjects);
       // A later click on another project wins, whichever answers first.
       if (ticket !== openTicket) return;
       const firstWf = opened.settings.workflows[0]?.name ?? "";
@@ -378,7 +381,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         activeRunId: null,
         activeRun: null,
         runs: [],
-        runDiff: null,
         runHandoffs: [],
         // Everything below belongs to the previous project.
         preview: null,
@@ -434,7 +436,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         ? {
             activeRunId: runId,
             activeRun: null,
-            runDiff: null,
             runHandoffs: [],
             applyModal: null,
             shipModal: null,
@@ -469,21 +470,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // A read for a run no longer shown takes no turn: it would supersede the
     // shown run's read and then be dropped itself.
     if (!project || !isCurrent(get, project, runId)) return false;
-    const seq = ++artifactsSeq;
-    let ok = true;
-    const [diff, handoffs] = await Promise.all([
-      transport.getRunDiff(project, runId).catch((): RunDiffDto => {
-        ok = false;
-        return { run_id: runId, files: [], patch: "", note: "Couldn't load this run's changes." };
-      }),
-      transport.getHandoffs(project, runId).catch(() => {
-        ok = false;
-        return [] as StageHandoffDto[];
-      }),
-    ]);
-    if (seq !== artifactsSeq || !isCurrent(get, project, runId)) return false;
-    set({ runDiff: diff, runHandoffs: handoffs });
-    return ok;
+    const seq = get().artifactsSeq + 1;
+    set({ artifactsSeq: seq });
+    const handoffs = await transport.getHandoffs(project, runId).catch(() => null);
+    if (seq !== get().artifactsSeq || !isCurrent(get, project, runId)) return false;
+    set({ runHandoffs: handoffs ?? [] });
+    return handoffs !== null;
   },
 
   async requestPreview() {
@@ -548,7 +540,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
       set({
         activeRunId: detail.run.id,
         activeRun: detail,
-        runDiff: null,
         runHandoffs: [],
         applyModal: null,
         shipModal: null,
@@ -725,7 +716,6 @@ export const useAppStore = create<AppStore>((set, get) => ({
         set({
           activeRunId: detail.run.id,
           activeRun: detail,
-          runDiff: null,
           runHandoffs: [],
           applyModal: null,
           shipModal: null,
@@ -839,11 +829,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!project) return;
     const ticket = ++harnessesTicket;
     const epoch = catalogEpoch;
-    set({ loadingHarnesses: true });
+    set({ loadingHarnesses: true, stats: "idle" });
     try {
-      const [doctor, stats, schedules, shellEnv] = await Promise.all([
+      const [doctor, schedules, shellEnv] = await Promise.all([
         transport.doctor(project).catch(() => null),
-        transport.getStats(project, false).catch(() => null),
         transport.listSchedules(project).catch(() => [] as ScheduleDto[]),
         transport.shellEnvStatus().catch(() => null),
       ]);
@@ -853,10 +842,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
         if (ticket === harnessesTicket) set({ loadingHarnesses: false });
         return;
       }
-      set({ doctor, stats, schedules, shellEnv, loadingHarnesses: false });
+      set({ doctor, schedules, shellEnv, loadingHarnesses: false });
     } catch {
       if (ticket === harnessesTicket) set({ loadingHarnesses: false });
     }
+  },
+
+  async loadHarnessStats() {
+    const project = get().activeProject?.project.path;
+    if (!project || get().stats !== "idle") return;
+    const ticket = harnessesTicket;
+    const epoch = catalogEpoch;
+    set({ stats: "loading" });
+    const stats = await transport.getStats(project, false).catch(() => null);
+    if (ticket === harnessesTicket && epoch === catalogEpoch && isProject(get, project)) set({ stats });
   },
 
   async refreshCatalog(harness) {
@@ -947,6 +946,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // frames' counts span every project.
     const state = get();
     if (frame.type === "state") {
+      if (frame.run.project !== state.activeProject?.project.path) return;
       if (state.activeRunId === frame.run_id && state.activeRun) {
         set({ activeRun: { ...state.activeRun, run: frame.run } });
         void get().refreshRunArtifacts(frame.run_id);

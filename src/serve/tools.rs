@@ -594,10 +594,20 @@ fn start_run(server: &Server, a: StartArgs) -> Result<Value> {
         run.id,
         run.workspace.display()
     ));
-    let mut value = status_value(&run, &server.runs.info(&run.id));
-    value["artifacts"] = json!(run.directory);
+    let mut value = creation_status(server, &run);
     value["busy_checkout"] = json!(holder);
     Ok(value)
+}
+
+fn creation_status(server: &Server, run: &Run) -> Value {
+    // The driver gets a clone. Even a fork inherits handoffs, not attempts to price.
+    let mut value = status_value_with(
+        run,
+        &server.runs.info(&run.id),
+        &crate::cost::Pricing::default(),
+    );
+    value["artifacts"] = json!(run.directory);
+    value
 }
 
 fn workflow_name(settings: &crate::config::Settings, name: Option<&str>) -> String {
@@ -730,7 +740,11 @@ fn stage_index(run: &Run, stage: &str) -> Result<usize> {
 
 fn get_handoff(server: &Server, a: HandoffArgs) -> Result<Value> {
     let (run, _) = load(server, a.project.as_deref(), &a.run_id)?;
-    let index = stage_index(&run, &a.stage)?;
+    handoff_value(&run, &a.stage)
+}
+
+pub(super) fn handoff_value(run: &Run, stage: &str) -> Result<Value> {
+    let index = stage_index(run, stage)?;
     let stage = &run.workflow.stages[index];
     let state = &run.stages[index];
     Ok(json!({
@@ -912,8 +926,7 @@ fn fork_run(server: &Server, a: ForkArgs) -> Result<Value> {
             run.workspace.display()
         ));
     }
-    let mut value = status_value(&run, &server.runs.info(&run.id));
-    value["artifacts"] = json!(run.directory);
+    let mut value = creation_status(server, &run);
     value["fork_of"] = json!(run.fork_of);
     value["started"] = json!(!a.no_run);
     Ok(value)
@@ -975,7 +988,8 @@ fn get_handoffs(server: &Server, a: HandoffsArgs) -> Result<Value> {
         }
         None => None,
     };
-    let inspection = engine::inspect_handoffs(&run, stage_id.as_deref())?;
+    let inspection =
+        engine::inspect_handoffs_with_prompt(&run, stage_id.as_deref(), a.include_prompt)?;
     let mut value = serde_json::to_value(&inspection)?;
     if !a.include_prompt
         && let Some(obj) = value.as_object_mut()

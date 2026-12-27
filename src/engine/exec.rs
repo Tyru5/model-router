@@ -164,9 +164,6 @@ pub(super) fn prepare(run: &mut Run) -> Result<Prepared> {
 fn baseline(run: &Run) -> Result<(Option<String>, Option<String>)> {
     let check_protected = !run.workflow.protected_paths.is_empty();
     let check_policies = crate::policy::has_block_policies(&run.workflow.policies);
-    if !check_protected && !check_policies && snapshot::is_repository(&run.workspace) {
-        snapshot::ensure_supported_git(&run.workspace)?;
-    }
     let tree_before = if check_protected || check_policies {
         let what = match (check_protected, check_policies) {
             (true, true) => "workflow protected_paths and policies",
@@ -186,7 +183,7 @@ fn baseline(run: &Run) -> Result<(Option<String>, Option<String>)> {
         );
         tree
     } else {
-        snapshot::tree(&run.workspace, &run.directory)
+        snapshot::optional_baseline(&run.workspace, &run.directory)?
     };
     // Snapshots skip files Git ignores, so protected ones are compared apart.
     let ignored_protected_before = if check_protected {

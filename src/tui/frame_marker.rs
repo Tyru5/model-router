@@ -14,8 +14,8 @@ use std::{
 static FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 
-/// Call after each completed draw of the main TUI loop.
-pub(super) fn frame_drawn() {
+/// Only acknowledge keyboard input after its redraw, never on a timer tick.
+pub(super) fn frame_drawn(after_input: bool) {
     let file = FILE.get_or_init(|| {
         let enabled = std::env::var("MODEL_ROUTER_FRAME_MARKER").is_ok_and(|v| v == "1");
         enabled
@@ -23,7 +23,11 @@ pub(super) fn frame_drawn() {
             .flatten()
     });
     if let Some(file) = file {
-        write(file, FRAMES.fetch_add(1, Ordering::Relaxed) + 1);
+        let frame = FRAMES.fetch_add(1, Ordering::Relaxed) + 1;
+        write(file, frame);
+        if after_input && let Some(input) = std::env::var_os("MODEL_ROUTER_INPUT_FRAME_FILE") {
+            write(Path::new(&input), frame);
+        }
     }
 }
 

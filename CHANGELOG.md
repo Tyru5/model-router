@@ -7,6 +7,21 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Changed
+
+- `report --diff` and text-only `report --transitions` no longer wait for a provider's `/models` price listing.
+- Desktop builds skip the terminal UI dependencies. The CLI still builds with the default `tui` Cargo feature.
+
+### Fixed
+
+- Reports and cost summaries never refresh provider prices from unapproved saved-run settings. Text reports, timelines, and verification receipts strip terminal control sequences from saved data.
+- Checking for schedules no longer creates `.model-router` in projects without a schedule store.
+- Desktop: opening Harnesses no longer scans run history for stats until you select **How models performed**.
+- Agent-launched and scheduled runs record their creator on the first save. An interruption between saves can no longer leave them marked as user-created.
+- TUI: the model picker checks for a local catalog after 4 ms instead of waiting up to 70 ms on first open.
+- Desktop: load the whole-run patch only when **Changes → Whole run** is visible.
+- TUI: the Runs page no longer queues a second history scan during a slow read or retries a failed read on every poll. Press `r` to retry immediately.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**

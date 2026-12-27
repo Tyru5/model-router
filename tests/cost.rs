@@ -174,6 +174,40 @@ fn distinct_qualified_prices_use_their_own_rates_under_a_stop_budget() {
 }
 
 #[test]
+fn token_caps_still_respect_the_launchers_stage_price_override() {
+    let mut first = stage("a", "project-only");
+    first.budget.max_usd = Some(3.0);
+    let (dir, mut launcher) = create(vec![first], Budget::default());
+    fs::write(
+        dir.path().join(".model-router.toml"),
+        "[pricing]\nproject-only = { input = 8.0, output = 0.0 }\n",
+    )
+    .unwrap();
+    assert_eq!(drive(&mut launcher), Action::Stopped);
+    let workflow = Workflow::new("Child", vec![stage("child", "tokens-600")]);
+    let mut child = Run::create(
+        dir.path(),
+        &Settings::default(),
+        &workflow,
+        "Task".into(),
+        false,
+    )
+    .unwrap();
+    child.workflow.budget.max_tokens = Some(1000);
+    child.launched_by = Some(engine::LaunchedBy {
+        run: launcher.id.clone(),
+        stage: "a".into(),
+        attempt: 1,
+    });
+    let reason = cost::check_budget(&child).unwrap();
+    assert!(
+        reason.contains(&format!("launcher run {}", launcher.id)),
+        "{reason}"
+    );
+    assert!(reason.contains("$8.00 of $3.00"), "{reason}");
+}
+
+#[test]
 fn a_cap_also_blocks_stages_of_a_dependency_graph() {
     let budget = Budget {
         max_usd: Some(3.0),
@@ -225,6 +259,19 @@ fn unknown_costs_count_only_toward_the_token_cap() {
     let total = report::build(&run).usage.cost;
     assert_eq!((total.attempts, total.unknown), (2, 2));
     assert_eq!(total.text(), "cost unknown");
+    let mut token_only = run.clone();
+    token_only.workflow.budget.max_usd = None;
+    let pricing = cost::Pricing::load(dir.path());
+    for action in [
+        model_router::config::BudgetAction::Stop,
+        model_router::config::BudgetAction::Warn,
+    ] {
+        token_only.workflow.budget.on_exceed = action;
+        assert_eq!(
+            cost::check_budget_action(&token_only),
+            cost::check_budget_action_with(&token_only, &pricing)
+        );
+    }
     // Raising the wrong cap does not help; the gate checks again.
     cost::raise_budget(&mut run, Some(5.0), None).unwrap();
     assert_eq!(drive(&mut run), Action::Stopped);
@@ -280,6 +327,47 @@ fn stage_caps_and_table_prices_gate_too() {
         summary.total.text(),
         "~$1.15 (reported $1.00 + table $0.15)"
     );
+}
+
+#[test]
+fn launched_spend_counts_against_the_launching_stage_and_workflow_only() {
+    use cost::BudgetCheck;
+    let (dir, mut parent) = create(
+        vec![stage("a", "tokens-10"), stage("b", "tokens-20")],
+        Budget::default(),
+    );
+    assert_eq!(drive(&mut parent), Action::Complete);
+    let workflow = Workflow::new("Child", vec![stage("child", "tokens-600")]);
+    let settings = Settings {
+        workflows: vec![workflow.clone()],
+        ..Settings::default()
+    };
+    let mut child = Run::create(dir.path(), &settings, &workflow, "Task".into(), false).unwrap();
+    assert_eq!(drive(&mut child), Action::Complete);
+    parent.stages[0].attempts[0].launched_runs.push(
+        model_router::delegation::records::LaunchedRun {
+            id: child.id,
+            client_request_id: "test".into(),
+            fingerprint: "test".into(),
+            offset: 0,
+        },
+    );
+
+    // Only the child's 600 tokens put stage A or the workflow over 500.
+    parent.workflow.stages[1].budget.max_tokens = Some(500);
+    assert_eq!(cost::check_budget_action(&parent), BudgetCheck::Ok);
+    parent.workflow.stages[0].budget.max_tokens = Some(500);
+    parent.workflow.stages[0].budget.on_exceed = model_router::config::BudgetAction::Warn;
+    assert!(matches!(
+        cost::check_budget_action(&parent),
+        BudgetCheck::Warn(_)
+    ));
+    parent.workflow.stages[0].budget = Budget::default();
+    parent.workflow.budget.max_tokens = Some(500);
+    assert!(matches!(
+        cost::check_budget_action(&parent),
+        BudgetCheck::Stop(_)
+    ));
 }
 
 #[test]

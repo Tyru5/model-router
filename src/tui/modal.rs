@@ -483,12 +483,14 @@ impl Ask {
 pub(super) struct Loading {
     pub(super) text: String,
     pub(super) ticket: u64,
+    pub(super) first_poll: bool,
 }
 impl Loading {
     pub(super) fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             ticket: super::tasks::ticket(),
+            first_poll: true,
         }
     }
 }

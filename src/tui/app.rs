@@ -425,15 +425,12 @@ impl App {
     /// Starts reads that are due: saved runs on the Runs page, Git status,
     /// and stats for the Workflow page's hint.
     fn refresh(&mut self) {
-        if self.ui.page == Page::Runs {
+        if self.ui.page == Page::Runs && !self.runs.loading {
             let due = self
                 .runs
-                .loaded_at
+                .checked_at
                 .is_none_or(|at| at.elapsed() >= RUNS_EVERY);
-            if due && self.session.runs.iter().any(RunSlot::in_progress) {
-                self.runs.stale = true;
-            }
-            if self.runs.stale && !self.runs.loading {
+            if self.runs.stale || (due && self.session.runs.iter().any(RunSlot::in_progress)) {
                 self.load_runs();
             }
         }
@@ -831,7 +828,13 @@ impl App {
                 && self.session.runs.iter().any(RunSlot::in_progress))
     }
     /// Shorter event poll while work or animation is active; relaxed when idle.
-    pub(super) fn poll_timeout(&self) -> Duration {
+    pub(super) fn poll_timeout(&mut self) -> Duration {
+        // Check once for quick results like a local model catalog before waiting a full tick.
+        if let Some(Modal::Loading(loading)) = self.ui.dialog_mut()
+            && std::mem::take(&mut loading.first_poll)
+        {
+            return Duration::from_millis(4);
+        }
         if self.animating()
             || self.session.any_active()
             || self.tasks.busy()
@@ -1157,15 +1160,11 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
         Paragraph::new(right).right_aligned(),
         chunks[5].inner(Margin::new(1, 0)),
     );
-    // Keep a live delegated-tasks modal synced with the focused run.
-    let live_run = app
-        .session
-        .focused()
-        .map(|slot| (slot.run.clone(), slot.worker.is_some()));
-    if let Some((run, live)) = &live_run {
+    // Sync delegated tasks even when another dialog covers them.
+    if let Some(slot) = app.session.focused() {
         for dialog in &mut app.ui.dialogs {
             if let Modal::DelegatedTasks(view) = dialog {
-                view.sync(run, *live);
+                view.sync(&slot.run, slot.worker.is_some());
             }
         }
     }

@@ -250,11 +250,8 @@ pub fn load(project: &Path, id: &str) -> Result<Run> {
     // directory (`runs/<id>/…`, `handoffs/<id>/…`, …), never another run's.
     // Links may relocate the metadata directory or those directories, but
     // none inside one may lead out.
-    let mut resolved_cache: std::collections::HashMap<PathBuf, Option<PathBuf>> =
-        std::collections::HashMap::new();
-    let resolve_cached = |cache: &mut std::collections::HashMap<PathBuf, Option<PathBuf>>,
-                          path: &Path|
-     -> Option<PathBuf> {
+    let mut cache = std::collections::HashMap::<PathBuf, Option<PathBuf>>::new();
+    let mut resolve_cached = |path: &Path| -> Option<PathBuf> {
         if let Some(cached) = cache.get(path) {
             return cached.clone();
         }
@@ -268,12 +265,6 @@ pub fn load(project: &Path, id: &str) -> Result<Run> {
         cache.insert(path.to_path_buf(), found.clone());
         found
     };
-    let resolved_runs = resolve_cached(&mut resolved_cache, &base.join("runs").join(id));
-    let resolved_handoffs = resolve_cached(&mut resolved_cache, &base.join("handoffs").join(id));
-    let resolved_worktrees = resolve_cached(&mut resolved_cache, &base.join("worktrees").join(id));
-    let resolved_candidates =
-        resolve_cached(&mut resolved_cache, &base.join("candidates").join(id));
-    let resolved_delegates = resolve_cached(&mut resolved_cache, &base.join("delegates").join(id));
     let mut inside = |path: &Path| {
         let Ok(rest) = path.strip_prefix(&base) else {
             return false;
@@ -286,48 +277,43 @@ pub fn load(project: &Path, id: &str) -> Result<Run> {
         if parts.len() <= 2 || parts[1] != std::ffi::OsStr::new(id) {
             return false;
         }
-        let container = match parts[0].to_str() {
-            Some("runs") if parts.len() >= 4 => resolved_runs.as_ref(),
-            Some("handoffs") => resolved_handoffs.as_ref(),
-            Some("worktrees" | "candidates" | "delegates") => {
-                let laid_out = parts
-                    .iter()
-                    .position(|part| *part == ".model-router")
-                    .map_or(worktrees.iter().any(|w| w == path), |at| {
-                        parts.get(at + 1).is_some_and(|next| *next == "handoffs")
-                    });
-                if !laid_out {
-                    return false;
-                }
-                match parts[0].to_str() {
-                    Some("worktrees") => resolved_worktrees.as_ref(),
-                    Some("delegates") => resolved_delegates.as_ref(),
-                    _ => resolved_candidates.as_ref(),
-                }
-            }
+        let checkout = match parts[0].to_str() {
+            Some("runs") if parts.len() >= 4 => false,
+            Some("handoffs") => false,
+            Some("worktrees" | "candidates" | "delegates") => true,
             _ => return false,
         };
+        if checkout {
+            let laid_out = parts
+                .iter()
+                .position(|part| *part == ".model-router")
+                .map_or(worktrees.iter().any(|w| w == path), |at| {
+                    parts.get(at + 1).is_some_and(|next| *next == "handoffs")
+                });
+            if !laid_out {
+                return false;
+            }
+        }
         if !no_parent(path) {
             return false;
         }
+        let container = resolve_cached(&base.join(parts[0]).join(id));
         // The last component is judged by name: a stage may leave a link at
         // a file it can write, which is read, moved, or removed, never
         // followed to write.
         let Some(path) = path
             .parent()
-            .and_then(|parent| resolve_cached(&mut resolved_cache, parent))
+            .and_then(&mut resolve_cached)
             .zip(path.file_name())
             .map(|(parent, name)| parent.join(name))
         else {
             return false;
         };
+        // A checkout can link its metadata back to the project's handoffs.
         container.is_some_and(|c| path.starts_with(c))
-            || (matches!(
-                parts[0].to_str(),
-                Some("worktrees" | "candidates" | "delegates")
-            ) && resolved_handoffs
-                .as_ref()
-                .is_some_and(|c| path.starts_with(c)))
+            || (checkout
+                && resolve_cached(&base.join("handoffs").join(id))
+                    .is_some_and(|c| path.starts_with(c)))
     };
     ensure!(
         recorded_paths(&mut run)
@@ -380,10 +366,18 @@ pub fn command(project: &Path, id: &str, revision: Option<u64>, cmd: Cmd) -> Res
 /// Every readable run, newest first. Listing should use `history::list`,
 /// which reads summaries and reports damaged records.
 pub fn history(project: &Path) -> Result<Vec<Run>> {
-    Ok(crate::history::list(project)?
-        .iter()
-        .filter_map(|entry| load(project, entry.id()).ok())
-        .collect())
+    let mut runs = Vec::new();
+    crate::history::visit_run_dirs(project, |item| {
+        if let Ok(run) = load(project, &item.file_name().to_string_lossy()) {
+            runs.push(run);
+        }
+    })?;
+    runs.sort_by(|a, b| {
+        b.created_at
+            .cmp(&a.created_at)
+            .then_with(|| b.id.cmp(&a.id))
+    });
+    Ok(runs)
 }
 
 /// Saves the patch of this run's changes to changes.diff; best effort, like

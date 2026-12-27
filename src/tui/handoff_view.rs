@@ -1,6 +1,6 @@
 //! The selected run's handoff dialog (`h`): summary, findings by severity, tests
 //! by status, and the changed files, which open in `$EDITOR`.
-use super::theme::Palette;
+use super::{theme::Palette, widgets::WrappedLines};
 use crate::{
     handoff::{Handoff, Severity, TestStatus, Verdict},
     report, storage,
@@ -11,16 +11,9 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{Block, Borders, HighlightSpacing, List, ListItem, ListState},
 };
 use std::cell::{Cell, RefCell};
-
-struct CachedLines {
-    palette: Palette,
-    lines: Vec<Line<'static>>,
-    width: u16,
-    rows: u16,
-}
 
 pub(super) struct HandoffView {
     pub(super) handoff: Handoff,
@@ -32,8 +25,7 @@ pub(super) struct HandoffView {
     pub(super) scroll: u16,
     /// How far the body can scroll, as last drawn.
     limit: Cell<u16>,
-    /// Built lines and wrapped row count cached across scroll frames.
-    cached: RefCell<Option<CachedLines>>,
+    cached: RefCell<Option<(Palette, WrappedLines)>>,
 }
 
 /// What a key asks of the app.
@@ -222,47 +214,20 @@ impl HandoffView {
         };
         let [body, list] =
             Layout::vertical([Constraint::Min(3), Constraint::Length(list_height)]).areas(inner);
-        let (lines, rows) = {
+        {
             let mut cache = self.cached.borrow_mut();
-            let hit = match cache.as_mut() {
-                Some(entry) if entry.palette == palette => {
-                    if entry.width != body.width {
-                        entry.rows = entry
-                            .lines
-                            .iter()
-                            .map(|l| super::widgets::rows_for(l, body.width, u16::MAX))
-                            .fold(0, u16::saturating_add);
-                        entry.width = body.width;
-                    }
-                    Some((entry.lines.clone(), entry.rows))
+            let lines = match cache.as_mut() {
+                Some((current, lines)) if *current == palette => {
+                    lines.resize(body.width);
+                    lines
                 }
-                _ => None,
+                _ => {
+                    let lines = WrappedLines::new(self.lines(palette), body.width);
+                    &cache.insert((palette, lines)).1
+                }
             };
-            if let Some(hit) = hit {
-                hit
-            } else {
-                let lines = self.lines(palette);
-                let rows = lines
-                    .iter()
-                    .map(|l| super::widgets::rows_for(l, body.width, u16::MAX))
-                    .fold(0, u16::saturating_add);
-                let cloned = lines.clone();
-                *cache = Some(CachedLines {
-                    palette,
-                    lines,
-                    width: body.width,
-                    rows,
-                });
-                (cloned, rows)
-            }
-        };
-        self.limit.set(rows.saturating_sub(body.height));
-        frame.render_widget(
-            Paragraph::new(lines)
-                .wrap(Wrap { trim: false })
-                .scroll((self.scroll.min(self.limit.get()), 0)),
-            body,
-        );
+            self.limit.set(lines.draw(frame, body, self.scroll));
+        }
         if files.is_empty() {
             return;
         }

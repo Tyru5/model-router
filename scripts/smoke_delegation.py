@@ -132,16 +132,21 @@ def main():
             terminal.snapshot("delegation-tasks-120x36.txt")
             terminal.send("C")
             terminal.send("y")
+
+            def cancelled():
+                # The stage can stop before its worker reports the task's exit.
+                run = records(project)[-1]
+                task = run["stages"][0]["attempts"][-1]["tasks"][0]
+                return run["status"] == "cancelled" and task["status"] in (
+                    "cancelled",
+                    "interrupted",
+                )
+
             terminal.wait_for(
-                lambda: (
-                    records(project) and records(project)[-1]["status"] == "cancelled"
-                ),
-                "Cancelling did not stop the stage",
+                cancelled,
+                "Cancelling did not stop both the stage and its delegated task",
                 timeout=30,
             )
-            run = records(project)[-1]
-            task = run["stages"][0]["attempts"][-1]["tasks"][0]
-            assert task["status"] in ("cancelled", "interrupted"), task["status"]
             terminal.send("q")
             terminal.exit()
         finally:

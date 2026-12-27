@@ -30,11 +30,17 @@ pub fn report_command(
     transitions: bool,
 ) -> Result<()> {
     let run = engine::load(project, id)?;
-    cost::refresh_provider_prices(project, &cost::routed_providers(&run));
-    let timeline = transitions.then(|| report::transitions(&run)).transpose()?;
     if diff {
         print!("{}", report::diff(&run)?);
-    } else if json {
+        return Ok(());
+    }
+    let timeline = transitions.then(|| report::transitions(&run)).transpose()?;
+    if !json && let Some(timeline) = &timeline {
+        print!("{}", report::render_transitions(&run, timeline));
+        return Ok(());
+    }
+    cost::refresh_provider_prices(project, &cost::routed_providers(&run));
+    if json {
         let mut value = serde_json::to_value(report::build(&run))?;
         value["changes"] = serde_json::to_value(report::changes(&run))?;
         value["receipts"] = serde_json::to_value(report::receipts(&run))?;
@@ -42,14 +48,12 @@ pub fn report_command(
             value["transitions"] = serde_json::to_value(timeline)?;
         }
         println!("{}", serde_json::to_string_pretty(&value)?);
-    } else if let Some(timeline) = &timeline {
-        print!("{}", report::render_transitions(&run, timeline));
     } else {
         println!(
             "Run {} · {}\nArtifacts: {}\n",
             run.id,
-            run.workflow.name,
-            run.directory.display()
+            model_router::storage::clean_terminal(&run.workflow.name),
+            model_router::storage::clean_terminal(&run.directory.display().to_string())
         );
         print!(
             "{}",

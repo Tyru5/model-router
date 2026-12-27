@@ -478,7 +478,7 @@ harness = "codex"
 | `MODEL_ROUTER_METRICS_FILE` | Path for append-only JSONL structured operational events (`run_start`, `run_end`, `attempt_start`, `attempt_end`; same as `--metrics-file`). Contains no task text, prompts, or secrets. |
 | `MODEL_ROUTER_HOOK` | Set by the router on lifecycle hooks (`before_stage`, `after_stage`, `before_ship`, `on_failure`), alongside `MODEL_ROUTER_RUN_ID`, `MODEL_ROUTER_WORKFLOW`, `MODEL_ROUTER_STAGE_ID`, `MODEL_ROUTER_STAGE_ROLE`, and `MODEL_ROUTER_STAGE_STATUS`. |
 | `MODEL_ROUTER_HARNESS_VERSIONS` | Override detected versions, e.g. `opencode=1.4.0`. |
-| `MODEL_ROUTER_FRAME_MARKER=1`, `MODEL_ROUTER_FRAME_FILE` | Test hook: smoke tests wait on frames written to this file. |
+| `MODEL_ROUTER_FRAME_MARKER=1`, `MODEL_ROUTER_FRAME_FILE` | Test hook: the TUI writes the frame number after each draw. If set, `MODEL_ROUTER_INPUT_FRAME_FILE` receives only the numbers of frames drawn after a key or paste. |
 | `MODEL_ROUTER_GROUP` | Set by the router on every harness and check it launches: a random marker that crash recovery uses to recognise the process group. Not read from your environment. |
 | `MODEL_ROUTER_ORCH_SOCK`, `MODEL_ROUTER_ORCH_TOKEN_FILE` | Set by the router on a delegating turn's harness: its broker socket and token file, which `model-router __mcp-bridge` reads. Removed from every other launch. |
 | `MODEL_ROUTER_BRIDGE_PROGRAM` | Test hook: the program delegating harnesses start as the bridge (default: this `model-router`). |

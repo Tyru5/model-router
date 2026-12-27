@@ -40,6 +40,7 @@ pub use apply::{ApplyPlan, apply_worktree, apply_worktree_plan};
 pub use delegate::cancel_delegated_task;
 pub use exec::detached_terminal;
 pub use host::{RunHost, cancel_pending, run_host, set_run_host};
+pub(crate) use prompt::inspect_handoffs_with_prompt;
 pub use prompt::{
     ContextFileView, FieldView, HandoffView, Inspection, Kept, MAX_CONTEXT_BYTES,
     MAX_CONTEXT_FILES, PRIOR_BUDGET, PRIOR_EACH, inspect_handoffs, prompt,
@@ -1658,6 +1659,17 @@ mod tests {
             "{req_msg}"
         );
         assert!(req_run.stages[0].attempts.is_empty());
+
+        // Without protected paths the filter may cost us a snapshot, but
+        // unsupported Git still blocks launch even after run creation.
+        req_run.workflow.protected_paths.clear();
+        run_git(&["config", "--local", "remote.origin.promisor", "true"]);
+        let err = prepare(&mut req_run).err().expect("unsupported Git");
+        assert!(format!("{err:#}").contains("partial-clone"), "{err:#}");
+        assert!(req_run.stages[0].attempts.is_empty());
+        run_git(&["config", "--local", "--unset", "remote.origin.promisor"]);
+        prepare(&mut req_run).unwrap();
+        assert!(req_run.stages[0].attempts[0].tree_before.is_none());
 
         // Defense in depth: finish also blocks if an existing attempt somehow
         // lacks tree_before.

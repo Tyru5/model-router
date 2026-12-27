@@ -181,6 +181,7 @@ open(sys.argv[1], "w").write(json.dumps({"schema_version": 2, "summary": "done",
 fn cumulative_asker() -> CustomAdapter {
     let code = r#"import json, sys, time
 handoff, resumed = sys.argv[1], "--resume" in sys.argv
+print(json.dumps({"type": "thread.started", "thread_id": "other" if resumed else "original"}))
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1100 if resumed else 600, "output_tokens": 0}}), flush=True)
 if resumed:
     time.sleep(2)
@@ -197,8 +198,8 @@ open(handoff, "w").write(json.dumps(result))
         args,
         output: Some(CustomOutput::CodexJsonl),
         session: Some(CustomSession {
-            assign: Some("--session-id".into()),
-            reported: false,
+            assign: None,
+            reported: true,
         }),
         follow_up_args: Some(follow),
         ..CustomAdapter::default()
@@ -497,6 +498,9 @@ fn a_task_follow_up_counts_only_its_own_spend_against_the_cap() {
         .map(|t| t.usage.and_then(|u| u.input_tokens))
         .collect();
     assert_eq!(tokens, [Some(600), Some(500)]);
+    // The first turn reports the session. The second keeps the ID it resumed.
+    assert_eq!(task.turns[0].session.as_deref(), Some("original"));
+    assert_eq!(task.turns[1].session.as_deref(), Some("original"));
 }
 
 #[test]
@@ -897,7 +901,9 @@ fn launched_runs_get_their_own_worktree_and_answer_to_their_launcher() {
         "a launched run works in its own worktree"
     );
     assert_eq!(launched.creation_source.label(), "agent");
+    assert_eq!(launched.revision, 1);
     let by = launched.launched_by.as_ref().unwrap();
+    assert_eq!(by.attempt, case.run.stages[0].attempts[0].number);
     assert_eq!(
         (by.run.as_str(), by.stage.as_str()),
         (case.run.id.as_str(), "implement")
@@ -952,6 +958,19 @@ fn an_agent_s_schedule_fires_only_after_approval_and_once_per_occurrence() {
     let store = schedules::load(project).unwrap();
     assert_eq!(store.schedules.len(), 2);
     assert_eq!(store.schedules[0].revision, 1);
+    let listed = &call(&calls, 1, "list_scheduled_tasks")[0]["result"]["schedules"];
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    let settings = schedules::trusted_settings(project).unwrap();
+    for (row, schedule) in listed.as_array().unwrap().iter().zip(&store.schedules) {
+        let digest = schedules::digest(project, schedule, &settings).unwrap();
+        assert_eq!(row["approved"], false);
+        assert!(
+            row["approve"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!(" --digest {digest}"))
+        );
+    }
     let created_at = store.schedules[0].created_at;
     let later = created_at + chrono::Duration::hours(7);
     // Unapproved: nothing fires.
@@ -973,6 +992,9 @@ fn an_agent_s_schedule_fires_only_after_approval_and_once_per_occurrence() {
     });
     assert_eq!(fired.len(), 1);
     let run = fired[0].run.as_ref().unwrap();
+    let run = engine::load(project, &run.id).unwrap();
+    assert_eq!(run.revision, 1);
+    assert!(run.launched_by.is_none());
     assert_eq!(run.creation_source.label(), "schedule");
     assert!(run.worktree);
     // The occurrence is claimed: firing again at the same time does nothing.
