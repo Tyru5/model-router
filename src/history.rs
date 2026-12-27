@@ -179,13 +179,21 @@ pub(crate) fn visit_run_dirs(project: &Path, mut visit: impl FnMut(fs::DirEntry)
 /// Saved runs, newest first. Reads each summary.json, or run.json for runs
 /// saved before summaries existed. Writes nothing.
 pub fn list(project: &Path) -> Result<Vec<Entry>> {
+    list_matching(project, |_| true)
+}
+
+fn list_matching(project: &Path, include: impl Fn(&str) -> bool) -> Result<Vec<Entry>> {
     let mut entries = Vec::new();
     visit_run_dirs(project, |item| {
-        let id = item.file_name().to_string_lossy().into_owned();
+        let name = item.file_name();
+        let id = name.to_string_lossy();
+        if !include(&id) {
+            return;
+        }
         entries.push(match read_summary(project, &id, &item.path()) {
             Ok(summary) => Entry::Summary(summary),
             Err(error) => Entry::Damaged {
-                id,
+                id: id.into_owned(),
                 path: item.path(),
                 error: format!("{error:#}"),
             },
@@ -952,7 +960,10 @@ pub fn cleanup_plan(project: &Path, criteria: &Criteria) -> Result<Plan> {
         project: project.to_path_buf(),
         ..Plan::default()
     };
-    for (index, entry) in list(project)?.iter().enumerate() {
+    let matches_id = |id: &str| criteria.ids.is_empty() || criteria.ids.iter().any(|i| i == id);
+    // Keep counts the newest runs across all IDs, so only filter early without it.
+    let entries = list_matching(project, |id| criteria.keep > 0 || matches_id(id))?;
+    for entry in entries.iter().skip(criteria.keep) {
         let id = entry.id();
         let old = |days: u64| {
             let limit = i64::try_from(days.saturating_mul(86_400)).unwrap_or(i64::MAX);
@@ -960,8 +971,7 @@ pub fn cleanup_plan(project: &Path, criteria: &Criteria) -> Result<Plan> {
                 .updated_at()
                 .is_some_and(|time| (now - time).num_seconds() > limit)
         };
-        if index < criteria.keep
-            || (!criteria.ids.is_empty() && !criteria.ids.iter().any(|i| i == id))
+        if (criteria.keep > 0 && !matches_id(id))
             || (!criteria.statuses.is_empty()
                 && !criteria.statuses.iter().any(|s| s.matches(entry)))
             || criteria.older_than_days.is_some_and(|days| !old(days))
