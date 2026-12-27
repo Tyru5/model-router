@@ -4072,13 +4072,13 @@ fn delegated_tasks_inspector_shows_handoff_questions_patch_and_cancel_prompt() {
     // `d` opens the task's sealed patch diff.
     app.key(key(Key::Char('d'))).unwrap();
     assert!(matches!(app.ui.dialog(), Some(Modal::Diff(_))));
+    // The inspector must pick up a live worker even while the diff covers it.
+    app.slot_mut().worker = Some(Worker::stub());
+    rows(&mut app, 100, 32);
     app.key(key(Key::Esc)).unwrap();
-    assert!(matches!(app.ui.dialog(), Some(Modal::DelegatedTasks(_))));
+    assert!(matches!(app.ui.dialog(), Some(Modal::DelegatedTasks(view)) if view.live));
 
     // `C` when live prompts CancelDelegatedTask without cancelling the parent stage.
-    if let Some(Modal::DelegatedTasks(view)) = app.ui.dialog_mut() {
-        view.live = true;
-    }
     app.key(shift('C')).unwrap();
     assert!(matches!(
         app.ui.dialog(),

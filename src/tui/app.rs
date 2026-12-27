@@ -1157,15 +1157,11 @@ pub(super) fn draw(frame: &mut Frame<'_>, app: &mut App) {
         Paragraph::new(right).right_aligned(),
         chunks[5].inner(Margin::new(1, 0)),
     );
-    // Keep a live delegated-tasks modal synced with the focused run.
-    let live_run = app
-        .session
-        .focused()
-        .map(|slot| (slot.run.clone(), slot.worker.is_some()));
-    if let Some((run, live)) = &live_run {
+    // Sync delegated tasks even when another dialog covers them.
+    if let Some(slot) = app.session.focused() {
         for dialog in &mut app.ui.dialogs {
             if let Modal::DelegatedTasks(view) = dialog {
-                view.sync(run, *live);
+                view.sync(&slot.run, slot.worker.is_some());
             }
         }
     }
