@@ -3,7 +3,18 @@ name: CI
 on:
   push:
     branches: [main]
+    # Desktop links the root crate, but the CLI never builds the desktop workspace.
+    paths-ignore: &outside-cli
+      - 'desktop/**'
+      - 'third-party/libghostty-vt/**'
+      - 'site/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
   pull_request:
+    paths-ignore: *outside-cli
   workflow_dispatch:
 
 permissions:
