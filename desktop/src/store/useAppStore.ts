@@ -947,6 +947,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // frames' counts span every project.
     const state = get();
     if (frame.type === "state") {
+      if (frame.run.project !== state.activeProject?.project.path) return;
       if (state.activeRunId === frame.run_id && state.activeRun) {
         set({ activeRun: { ...state.activeRun, run: frame.run } });
         void get().refreshRunArtifacts(frame.run_id);
