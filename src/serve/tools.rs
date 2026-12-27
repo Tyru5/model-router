@@ -730,7 +730,11 @@ fn stage_index(run: &Run, stage: &str) -> Result<usize> {
 
 fn get_handoff(server: &Server, a: HandoffArgs) -> Result<Value> {
     let (run, _) = load(server, a.project.as_deref(), &a.run_id)?;
-    let index = stage_index(&run, &a.stage)?;
+    handoff_value(&run, &a.stage)
+}
+
+pub(super) fn handoff_value(run: &Run, stage: &str) -> Result<Value> {
+    let index = stage_index(run, stage)?;
     let stage = &run.workflow.stages[index];
     let state = &run.stages[index];
     Ok(json!({

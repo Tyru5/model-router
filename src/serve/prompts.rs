@@ -140,7 +140,9 @@ pub fn get(server: &Server, name: &str, arguments: &Value) -> Result<Value, Reso
         }
         "unblock_run" => {
             let run_id = arg("run_id").unwrap_or_default();
-            let status = call(server, "run_status", json!({"run_id": run_id}))?;
+            let (run, info) = tools::load(server, None, run_id)
+                .map_err(|e| ResourceError::InvalidParams(format!("{e:#}")))?;
+            let status = tools::status_value(&run, &info);
             let mut messages = vec![
                 text(format!(
                     "model-router run {run_id} has status {}. Read its current stage's handoff below. \
@@ -151,20 +153,12 @@ pub fn get(server: &Server, name: &str, arguments: &Value) -> Result<Value, Reso
                 )),
                 text(format!("run_status:\n{}", pretty(&status))),
             ];
-            // By ID at the cursor: stage names need not be unique.
-            let stage = status["cursor"]
-                .as_u64()
-                .and_then(|i| status["stages"].get(usize::try_from(i).ok()?))
-                .and_then(|s| s["id"].as_str());
-            if let Some(stage) = stage
-                && let Ok(handoff) = call(
-                    server,
-                    "get_handoff",
-                    json!({"run_id": run_id, "stage": stage}),
-                )
+            if let Some(stage) = run.workflow.stages.get(run.cursor)
+                && let Ok(handoff) = tools::handoff_value(&run, &stage.id)
             {
                 messages.push(text(format!(
-                    "get_handoff for stage {stage}:\n{}",
+                    "get_handoff for stage {}:\n{}",
+                    stage.id,
                     pretty(&handoff)
                 )));
             }
