@@ -16,7 +16,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     net::{Shutdown, TcpListener, TcpStream},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc::RecvTimeoutError,
     },
@@ -49,13 +49,32 @@ const PENDING_GRACE: Duration = Duration::from_millis(500);
 /// headers authenticate, before its body is read.
 #[derive(Default)]
 struct Pending {
+    queue: Mutex<PendingQueue>,
+    available: Condvar,
+}
+
+#[derive(Default)]
+struct PendingQueue {
     next: u64,
     streams: VecDeque<(u64, Instant, TcpStream)>,
 }
 
+impl Pending {
+    fn remove(&self, id: u64) -> bool {
+        let mut queue = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+        let before = queue.streams.len();
+        queue.streams.retain(|(queued, _, _)| *queued != id);
+        let removed = queue.streams.len() < before;
+        if removed {
+            self.available.notify_one();
+        }
+        removed
+    }
+}
+
 /// One connection's place in admission.
 struct Admission {
-    pending: Arc<Mutex<Pending>>,
+    pending: Arc<Pending>,
     id: u64,
     active: Arc<AtomicUsize>,
     long: Arc<AtomicUsize>,
@@ -85,10 +104,7 @@ impl Admission {
         if let Some(stayed) = self.left.get() {
             return stayed;
         }
-        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        let before = pending.streams.len();
-        pending.streams.retain(|(id, _, _)| *id != self.id);
-        let stayed = pending.streams.len() < before;
+        let stayed = self.pending.remove(self.id);
         self.left.set(Some(stayed));
         stayed
     }
@@ -144,20 +160,23 @@ pub fn serve(listener: TcpListener, server: Arc<Server>, token: String, stop: Ar
     let token = Arc::new(token);
     let active = Arc::new(AtomicUsize::new(0));
     let long = Arc::new(AtomicUsize::new(0));
-    let pending = Arc::new(Mutex::new(Pending::default()));
+    let pending = Arc::new(Pending::default());
     let calls: Arc<McpCalls> = Arc::default();
     while !stop.load(Ordering::Relaxed) {
-        let wait = {
-            let queue = pending.lock().unwrap_or_else(|e| e.into_inner());
-            queue.streams.len() >= MAX_PENDING
-                && queue
-                    .streams
-                    .front()
-                    .is_some_and(|(_, at, _)| at.elapsed() < PENDING_GRACE)
-        };
-        if wait {
-            std::thread::sleep(Duration::from_millis(10));
-            continue;
+        {
+            let queue = pending.queue.lock().unwrap_or_else(|e| e.into_inner());
+            if queue.streams.len() >= MAX_PENDING
+                && let Some((_, at, _)) = queue.streams.front()
+                && let Some(remaining) = PENDING_GRACE.checked_sub(at.elapsed())
+            {
+                // Shutdown sets `stop` without notifying the queue.
+                let timeout = remaining.min(Duration::from_millis(10));
+                let (_queue, _) = pending
+                    .available
+                    .wait_timeout(queue, timeout)
+                    .unwrap_or_else(|e| e.into_inner());
+                continue;
+            }
         }
         match listener.accept() {
             Ok((stream, _)) => {
@@ -167,7 +186,7 @@ pub fn serve(listener: TcpListener, server: Arc<Server>, token: String, stop: Ar
                 // Workers are bounded by the queue: a cut-off connection's
                 // read fails at once and its worker ends.
                 let id = {
-                    let mut queue = pending.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut queue = pending.queue.lock().unwrap_or_else(|e| e.into_inner());
                     if queue.streams.len() >= MAX_PENDING
                         && let Some((_, _, oldest)) = queue.streams.pop_front()
                     {
@@ -198,8 +217,7 @@ pub fn serve(listener: TcpListener, server: Arc<Server>, token: String, stop: Ar
                     admission.read();
                 });
                 if let Err(error) = spawned {
-                    let mut queue = pending.lock().unwrap_or_else(|e| e.into_inner());
-                    queue.streams.retain(|(queued, _, _)| *queued != id);
+                    pending.remove(id);
                     super::log(format!("HTTP worker: {error}"));
                 }
             }
@@ -956,9 +974,35 @@ mod tests {
     }
 
     #[test]
+    fn removing_a_pending_connection_wakes_the_listener() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let pending = Pending::default();
+        std::thread::scope(|scope| {
+            let mut queue = pending.queue.lock().unwrap();
+            for id in 0..MAX_PENDING as u64 {
+                queue
+                    .streams
+                    .push_back((id, Instant::now(), stream.try_clone().unwrap()));
+            }
+            // The worker can't remove the entry until the wait releases the lock.
+            scope.spawn(|| assert!(pending.remove(1)));
+            while queue.streams.len() == MAX_PENDING {
+                let (updated, timeout) = pending
+                    .available
+                    .wait_timeout(queue, Duration::from_secs(5))
+                    .unwrap();
+                assert!(!timeout.timed_out(), "listener was not notified");
+                queue = updated;
+            }
+            assert_eq!(queue.streams.len(), MAX_PENDING - 1);
+        });
+    }
+
+    #[test]
     fn long_lived_subcap_leaves_slots_for_quick_requests() {
         let admission = Admission {
-            pending: Arc::new(Mutex::new(Pending::default())),
+            pending: Arc::new(Pending::default()),
             id: 1,
             active: Arc::new(AtomicUsize::new(0)),
             long: Arc::new(AtomicUsize::new(0)),
