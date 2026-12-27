@@ -143,6 +143,10 @@ The stage's settings show its routing, sandbox, missing harness flags (after
 Harnesses has checked), instructions, checks, and a dim history hint when
 stats favour another assignment.
 
+`m` reuses the harness's model catalog if already loaded. Otherwise the TUI
+reads it in the background and checks for results after 4 ms, then at 70 ms
+intervals. `Esc` dismisses the loading dialog and ignores the pending result.
+
 ### Stage editor
 
 `e` opens every stage field: Name, Role, Harness, Model, Provider, Reasoning
