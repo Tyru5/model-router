@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Changed
+
+- TUI: the model picker checks for a local catalog after 4 ms instead of waiting up to 70 ms on first open.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**

@@ -831,7 +831,13 @@ impl App {
                 && self.session.runs.iter().any(RunSlot::in_progress))
     }
     /// Shorter event poll while work or animation is active; relaxed when idle.
-    pub(super) fn poll_timeout(&self) -> Duration {
+    pub(super) fn poll_timeout(&mut self) -> Duration {
+        // Check once for quick results like a local model catalog before waiting a full tick.
+        if let Some(Modal::Loading(loading)) = self.ui.dialog_mut()
+            && std::mem::take(&mut loading.first_poll)
+        {
+            return Duration::from_millis(4);
+        }
         if self.animating()
             || self.session.any_active()
             || self.tasks.busy()

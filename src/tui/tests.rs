@@ -893,6 +893,22 @@ fn harness_model_catalog_restores_draft_on_cancel_error_and_selection() {
     assert_eq!(app.editor.stage().provider, "provider");
 }
 
+#[test]
+fn each_loading_dialog_shortens_only_the_first_input_poll() {
+    use std::time::Duration;
+
+    let project = tempfile::tempdir().unwrap();
+    let mut app = theme_app(project.path());
+    for _ in 0..2 {
+        app.ui.open(Modal::Loading(Loading::new("Reading models")));
+        assert_eq!(app.poll_timeout(), Duration::from_millis(4));
+        assert_eq!(app.poll_timeout(), Duration::from_millis(70));
+        assert_eq!(app.poll_timeout(), Duration::from_millis(70));
+        app.key(key(Key::Esc)).unwrap();
+        assert_eq!(app.poll_timeout(), Duration::from_millis(250));
+    }
+}
+
 /// Choose `id` from the command menu, as a user would.
 fn choose(app: &mut App, id: ActionId) -> bool {
     app.key(key(Key::Char(':'))).unwrap();
