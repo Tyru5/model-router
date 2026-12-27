@@ -810,7 +810,16 @@ pub fn check_budget_action(run: &Run) -> BudgetCheck {
     if !has_budget(run) && launcher.is_none() {
         return BudgetCheck::Ok;
     }
-    let pricing = Pricing::load(&run.project);
+    // Token caps count usage independently of price overrides and provider listings.
+    let needs_prices = |r: &Run| {
+        r.workflow.budget.max_usd.is_some()
+            || r.workflow.stages.iter().any(|s| s.budget.max_usd.is_some())
+    };
+    let pricing = if needs_prices(run) || launcher.as_ref().is_some_and(needs_prices) {
+        Pricing::load(&run.project)
+    } else {
+        Pricing::default()
+    };
     let own = if has_budget(run) {
         check_budget_action_with(run, &pricing)
     } else {
@@ -878,7 +887,7 @@ pub fn check_budget_action_with(run: &Run, pricing: &Pricing) -> BudgetCheck {
 
 /// Why the run must stop before its next stage: a stage's or the whole
 /// run's known cost or counted tokens exceed its cap. Unknown costs count
-/// toward token caps only. Reads pricing files; never the network.
+/// toward token caps only. Reads pricing files for USD caps; never the network.
 pub fn check_budget(run: &Run) -> Option<String> {
     match check_budget_action(run) {
         BudgetCheck::Stop(reason) => Some(reason),
