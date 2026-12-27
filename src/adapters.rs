@@ -212,6 +212,10 @@ pub fn program(harness: &str, custom: &BTreeMap<String, CustomAdapter>) -> Strin
 /// The first installed program candidate, skipping a shared name (Cursor's
 /// `agent`) that is not the harness's; the first candidate otherwise.
 fn resolve_program(spec: &HarnessSpec) -> &'static str {
+    // With no alternative or identity check, searching PATH cannot change the name.
+    if let ([program], None) = (spec.programs, spec.identity) {
+        return program;
+    }
     for &candidate in spec.programs {
         let Some(path) = executable(candidate) else {
             continue;
