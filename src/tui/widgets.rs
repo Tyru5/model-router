@@ -155,6 +155,70 @@ pub(super) fn wrapped_rows(lines: &[Line<'_>], width: u16) -> u16 {
     u16::try_from(paragraph.line_count(width)).unwrap_or(u16::MAX)
 }
 
+/// A scrolling paragraph indexed by the first wrapped row of each source line.
+pub(super) struct WrappedLines {
+    lines: Vec<Line<'static>>,
+    width: u16,
+    starts: Vec<u16>,
+    rows: u16,
+}
+
+impl WrappedLines {
+    pub(super) fn new(lines: Vec<Line<'static>>, width: u16) -> Self {
+        let mut text = Self {
+            starts: Vec::with_capacity(lines.len()),
+            lines,
+            width: 0,
+            rows: 0,
+        };
+        text.resize(width);
+        text
+    }
+
+    pub(super) fn resize(&mut self, width: u16) {
+        if width == self.width {
+            return;
+        }
+        self.width = width;
+        self.starts.clear();
+        self.rows = 0;
+        for line in &self.lines {
+            if width == 0 || self.rows == u16::MAX {
+                break;
+            }
+            self.starts.push(self.rows);
+            // UTF-8 bytes bound the cell count. Only possible wraps need measuring.
+            let bytes: usize = line.spans.iter().map(|span| span.content.len()).sum();
+            let height = if bytes <= usize::from(width) {
+                1
+            } else {
+                wrapped_rows(std::slice::from_ref(line), width)
+            };
+            self.rows = self.rows.saturating_add(height);
+        }
+    }
+
+    /// Draw only intersecting lines and return the last possible scroll offset.
+    pub(super) fn draw(&self, frame: &mut Frame<'_>, area: Rect, scroll: u16) -> u16 {
+        debug_assert_eq!(area.width, self.width);
+        let limit = self.rows.saturating_sub(area.height);
+        if area.is_empty() || self.starts.is_empty() {
+            return limit;
+        }
+        let top = scroll.min(limit);
+        let bottom = top + area.height;
+        let first = self.starts.partition_point(|&start| start <= top) - 1;
+        let end = self.starts.partition_point(|&start| start < bottom);
+        frame.render_widget(
+            Paragraph::new(self.lines[first..end].to_vec())
+                .wrap(Wrap { trim: false })
+                .scroll((top - self.starts[first], 0)),
+            area,
+        );
+        limit
+    }
+}
+
 /// Lines needed to show `line` wrapped at `width`, capped at `max`.
 pub(super) fn rows_for(line: &Line<'_>, width: u16, max: u16) -> u16 {
     if max == 0 {
@@ -417,6 +481,47 @@ mod tests {
         assert_eq!(rows_for(&wide, 80, u16::MAX), 875);
         assert_eq!(rows_for(&wide, 80, 0), 0);
         assert_eq!(rows_for(&Line::raw(""), 80, u16::MAX), 1);
+    }
+
+    #[test]
+    fn scrolled_lines_match_the_full_paragraph_across_resizes() {
+        use ratatui::widgets::Widget;
+
+        let lines = vec![
+            Line::raw("first"),
+            Line::from(vec![
+                Span::styled("  one  tw", Style::default().fg(Color::Red)),
+                Span::styled("o three  four   ", Style::default().bg(Color::Blue)),
+            ]),
+            Line::default(),
+            Line::raw("         "),
+            Line::styled("雪界 e\u{301} 😀 雪", Style::default().fg(Color::Green)),
+            Line::raw("abcdefghijklmno"),
+            Line::raw("last"),
+        ];
+        let full = Paragraph::new(lines.clone()).wrap(Wrap { trim: false });
+        let mut text = WrappedLines::new(lines, 8);
+        for width in [8, 1, 5, 0, 32, 8] {
+            text.resize(width);
+            let rows = full.line_count(width) as u16;
+            for height in [0, 1, 3, 10] {
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                let limit = rows.saturating_sub(height);
+                for scroll in (0..=limit).chain([u16::MAX]) {
+                    terminal
+                        .draw(|frame| {
+                            let area = frame.area();
+                            let mut expected = Buffer::empty(area);
+                            full.clone()
+                                .scroll((scroll.min(limit), 0))
+                                .render(area, &mut expected);
+                            assert_eq!(text.draw(frame, area, scroll), limit);
+                            assert_eq!(frame.buffer_mut(), &expected, "{area:?} at {scroll}");
+                        })
+                        .unwrap();
+                }
+            }
+        }
     }
 
     #[test]
