@@ -185,7 +185,7 @@ impl Registry {
             return Ok((Placement::Project, None));
         };
         ensure!(
-            storage::repo_info(project).is_some(),
+            storage::git_worktree_root(project).is_some(),
             "{holder} is using {}. It is not a Git repository, so a second run cannot get its own worktree; wait for the first to finish",
             project.display()
         );
