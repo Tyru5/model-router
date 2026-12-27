@@ -1765,12 +1765,35 @@ pub fn try_tree_with(workspace: &Path, index: &Path, run: &str) -> Result<Option
     let Some(tree) = capture(workspace, &index)? else {
         return Ok(None);
     };
+    keep_snapshot(workspace, run, &tree);
+    Ok(Some(tree))
+}
+
+/// An optional stage baseline can miss a snapshot, but must reject unsupported Git.
+pub(crate) fn optional_baseline(workspace: &Path, run_dir: &Path) -> Result<Option<String>> {
+    if !is_repository(workspace) {
+        return Ok(None);
+    }
+    let sanitized = SanitizedGitDir::new(workspace)?;
+    let Some(run) = run_dir.file_name().and_then(|name| name.to_str()) else {
+        return Ok(None);
+    };
+    let Some(index) = std::path::absolute(run_dir.join("snapshot.index")).ok() else {
+        return Ok(None);
+    };
+    let tree = capture_with(workspace, &index, &sanitized, index.exists()).ok();
+    if let Some(tree) = &tree {
+        keep_snapshot(workspace, run, tree);
+    }
+    Ok(tree)
+}
+
+fn keep_snapshot(workspace: &Path, run: &str, tree: &str) {
     // Best effort: an unkept tree still serves until the next gc.
     let _ = git_raw(
         workspace,
-        &["update-ref", &format!("{}/{tree}", namespace(run)), &tree],
+        &["update-ref", &format!("{}/{tree}", namespace(run)), tree],
     );
-    Ok(Some(tree))
 }
 
 /// The working tree as a Git tree ID. None outside Git or when Git fails; a
@@ -1923,13 +1946,22 @@ fn capture(workspace: &Path, index: &Path) -> Result<Option<String>> {
         return Ok(None);
     }
     let sanitized = SanitizedGitDir::new(workspace)?;
+    capture_with(workspace, index, &sanitized, existed).map(Some)
+}
+
+fn capture_with(
+    workspace: &Path,
+    index: &Path,
+    sanitized: &SanitizedGitDir,
+    existed: bool,
+) -> Result<String> {
     if !existed {
-        seed(workspace, &sanitized, index)?;
+        seed(workspace, sanitized, index)?;
     }
     let drivers = sanitized.local_clean_filters();
     if !drivers.is_empty() {
         let paths = list_index_paths(
-            &sanitized,
+            sanitized,
             Some(index),
             &["--modified", "--others", "--exclude-standard"],
         )?;
@@ -1938,14 +1970,9 @@ fn capture(workspace: &Path, index: &Path) -> Result<Option<String>> {
         // Only the attributes `git add` stages with: the working tree's
         // `.gitattributes`, falling back to the index's where there is none.
         // The snapshot index's own copy can name a filter the user removed.
-        if let Some((path, driver)) = find_suppressed_filter_path_in(
-            &sanitized,
-            top,
-            &reread,
-            Some(index),
-            drivers,
-            &[false],
-        )? {
+        if let Some((path, driver)) =
+            find_suppressed_filter_path_in(sanitized, top, &reread, Some(index), drivers, &[false])?
+        {
             anyhow::bail!(
                 "Cannot snapshot {path}: repo-local Git clean filter `{driver}` is disabled for safety; configure the filter globally instead"
             );
@@ -1980,9 +2007,7 @@ fn capture(workspace: &Path, index: &Path) -> Result<Option<String>> {
         "git write-tree: {}",
         String::from_utf8_lossy(&tree_out.stderr).trim()
     );
-    Ok(Some(
-        String::from_utf8_lossy(&tree_out.stdout).trim().to_owned(),
-    ))
+    Ok(String::from_utf8_lossy(&tree_out.stdout).trim().to_owned())
 }
 
 /// Seeds the private index from the real one, whose stat data keeps the first
