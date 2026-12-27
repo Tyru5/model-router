@@ -299,31 +299,17 @@ class Terminal:
         except (FileNotFoundError, ValueError):
             return 0
 
-    def wait_frame(self, after=None, count=2, timeout=10, stall=1.0):
-        """Wait until `count` frames were drawn after frame `after`, then drain.
-
-        Two frames guarantee one started after input written at `after`. If no
-        frame arrives for `stall` seconds the TUI is not drawing (startup
-        animation, native terminal attached, CLI mode); return False then.
+    def wait_frame(self, after):
+        """An idle TUI draws once per input batch. Drain queued output, then
+        let callers wait for specific screen or file changes. CLI and attached
+        terminals don't mark frames, so bound the wait for the first draw.
         """
-        after = self.frame() if after is None else after
-        start = time.monotonic()
-        last, last_change = after, start
-        while time.monotonic() - start < timeout:
+        end = time.monotonic() + 1
+        while time.monotonic() < end:
             self.pump(0.01)
-            current = self.frame()
-            if current >= after + count:
-                self.drain()
-                return True
-            if current != last:
-                last, last_change = current, time.monotonic()
-            elif time.monotonic() - last_change > stall:
-                self.drain()
-                return False
-            if self.process.poll() is not None:
-                self.drain()
-                return False
-        self.fail(f"No frame after {after} within {timeout}s")
+            if self.frame() > after or self.process.poll() is not None:
+                break
+        self.drain()
 
     # Input ------------------------------------------------------------------
 
