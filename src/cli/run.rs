@@ -121,6 +121,20 @@ pub fn resume_command(
     cli_drive(&mut run, cancel, notify::cli_enabled(notify_flag))
 }
 
+fn force_unattended(run: &mut Run) -> Result<()> {
+    let mut changed = false;
+    for stage in &mut run.workflow.stages {
+        if stage.mode != Mode::Unattended {
+            stage.mode = Mode::Unattended;
+            changed = true;
+        }
+    }
+    if changed {
+        run.persist()?;
+    }
+    Ok(())
+}
+
 pub fn rerun_command(
     project: &Path,
     settings: &Settings,
@@ -132,10 +146,7 @@ pub fn rerun_command(
 ) -> Result<()> {
     let mut run = history::rerun(project, settings, id, worktree.then_some(true))?;
     if unattended {
-        for stage in &mut run.workflow.stages {
-            stage.mode = Mode::Unattended;
-        }
-        run.persist()?;
+        force_unattended(&mut run)?;
     }
     println!(
         "Run: {}\nRerun of: {id}\nArtifacts: {}",
@@ -159,10 +170,7 @@ pub fn fork_command(
 ) -> Result<()> {
     let mut run = history::fork(project, settings, id, stage, model)?;
     if unattended {
-        for stage in &mut run.workflow.stages {
-            stage.mode = Mode::Unattended;
-        }
-        run.persist()?;
+        force_unattended(&mut run)?;
     }
     let fork = run.fork_of.as_ref().expect("fork records its source");
     println!(
