@@ -2021,7 +2021,7 @@ impl Run {
         // whoever chose it and whatever its recorded status. It checks the
         // files of the tree whose patch is applied, not the recorded list.
         // As for Apply: a candidate may not plant router or Git state.
-        let (files, _, _) = fanout::stat(&self.workspace, &state.base, tree)?;
+        let files = snapshot::changed_paths(&self.workspace, &state.base, tree)?;
         if let Some(bad) = files.iter().find(|f| !fanout::is_plain_repo_path(f)) {
             return Ok(Err(format!(
                 "Candidate {id} changed {}: `.git` and `.model-router` paths are never applied. The workspace is unchanged. Choose another candidate or retry this stage",
