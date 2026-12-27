@@ -9,13 +9,15 @@ import os
 import shutil
 import tempfile
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from smoke_common import ARTIFACTS, ROOT, Terminal, demo_config, records
 
+SLOW_STARTED = threading.Event()
+RELEASE_SLOW = threading.Event()
 SLOW_SERVED = threading.Event()
+SAW_AUTH = threading.Event()
 
 
 class Documents(BaseHTTPRequestHandler):
@@ -23,9 +25,12 @@ class Documents(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        assert self.headers.get("Authorization") is None
+        if "Authorization" in self.headers:
+            SAW_AUTH.set()
         if self.path == "/slow.md":
-            time.sleep(0.9)
+            SLOW_STARTED.set()
+            if not RELEASE_SLOW.wait(timeout=30):
+                return
         body = b"# Remote text spec\n\n- Keep the imported task editable\n"
         self.send_response(403 if self.path == "/denied.md" else 200)
         self.send_header("Content-Type", "text/markdown")
@@ -204,14 +209,16 @@ def main():
                     lambda: "Fetching task/spec" in terminal.text(),
                     "Slow import did not remain responsive",
                 )
+                terminal.wait_for(SLOW_STARTED.is_set, "Slow import never started")
                 escape(terminal, 3)
-                # Let the cancelled response arrive and a few frames handle it.
+                terminal.wait_for_gone("Import task/spec")
+                RELEASE_SLOW.set()
                 terminal.wait_for(SLOW_SERVED.is_set, "Slow response never sent")
-                terminal.wait_frame(count=5)
+                # Opening the editor requests a redraw even while the TUI is idle.
+                verify_task(terminal, "Edited draft")
                 assert "Preview task/spec" not in terminal.text(), (
                     "Cancelled result reopened the preview"
                 )
-                verify_task(terminal, "Edited draft")
                 url_import(terminal, base + "/denied.md")
                 terminal.wait_for(
                     lambda: "returned an error" in terminal.text(),
@@ -219,6 +226,7 @@ def main():
                 )
                 escape(terminal, 2)
                 verify_task(terminal, "Edited draft")
+                assert not SAW_AUTH.is_set(), "Sent credentials to the document server"
 
                 terminal.resize(120, 36)
                 url_import(terminal, "https://github.com/acme/project/issues/7")

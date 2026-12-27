@@ -120,7 +120,7 @@ pub fn count(path: &Path, role: &str) -> u32 {
         .unwrap()
 }
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub fn git(dir: &Path, args: &[&str]) -> String {
     let output = std::process::Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -134,10 +134,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-/// A repository with one commit by the host's human identity, plus an
-/// uncommitted draft; None when that identity is unset, as tests never
-/// invent commit authorship.
-pub fn repository(dir: &Path) -> Option<()> {
+/// Commit one file with the host's human identity, or skip if it is unset.
+pub fn clean_repository(dir: &Path) -> Option<()> {
     let identity = |key| {
         let output = std::process::Command::new("git")
             .args(["config", "--get", key])
@@ -169,6 +167,11 @@ pub fn repository(dir: &Path) -> Option<()> {
             "Test fixture",
         ],
     );
+    Some(())
+}
+
+pub fn repository(dir: &Path) -> Option<()> {
+    clean_repository(dir)?;
     fs::write(dir.join("draft.txt"), "uncommitted draft\n").unwrap();
     Some(())
 }

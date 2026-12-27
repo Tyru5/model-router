@@ -98,7 +98,7 @@ def main():
                     f"{label} preview lost the picker keys",
                 )
                 terminal.send("\r")
-                assert "Choose theme" not in terminal.text()
+                terminal.wait_for_gone("Choose theme")
                 terminal.wait_for_json(
                     prefs,
                     lambda value, theme_id=theme_id: value["theme"] == theme_id,
@@ -183,7 +183,7 @@ def main():
                 "Bad preferences blocked startup",
             )
             assert background(terminal) == "0d1421"
-            assert "Read theme" in terminal.text()
+            terminal.wait_for_text("Read theme")
             choose(terminal, "Catppuccin Latte")
             terminal.send("\r")
             terminal.wait_for_json(

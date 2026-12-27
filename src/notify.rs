@@ -708,11 +708,6 @@ mod tests {
     }
 
     #[test]
-    fn cli_flag_enables_notifications() {
-        assert!(cli_enabled(true));
-    }
-
-    #[test]
     fn inflight_waiter_wakes_on_completion_and_bounds_timeout() {
         let inflight = Arc::new(InFlight::new());
         inflight.wait_timeout(Duration::from_millis(50));

@@ -3,7 +3,7 @@
 //! and `init --detect`.
 mod common;
 
-use common::{drive, stage};
+use common::{drive, git, stage};
 use model_router::{
     config::{
         Billing, Budget, BudgetAction, Candidate, CustomAdapter, CustomOutput, CustomSession,
@@ -14,20 +14,6 @@ use model_router::{
     fanout, presets, ship,
 };
 use std::{collections::BTreeMap, fs, path::Path, process::Command, sync::atomic::AtomicBool};
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
-}
 
 fn init_git(dir: &Path) {
     git(dir, &["init", "-b", "main"]);

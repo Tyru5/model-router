@@ -293,14 +293,6 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     #[test]
-    fn animation_plays_once_per_version() {
-        assert!(first_for_version(None, "0.2.0"));
-        assert!(first_for_version(Some("0.1.0"), "0.2.0"));
-        assert!(first_for_version(Some("0.3.0"), "0.2.0"));
-        assert!(!first_for_version(Some("0.2.0"), "0.2.0"));
-    }
-
-    #[test]
     fn claim_records_the_version_and_tolerates_bad_markers() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config").join(SEEN_FILE);
@@ -308,6 +300,7 @@ mod tests {
         assert!(!claim_at(&path, "0.1.0"));
         assert!(claim_at(&path, "0.2.0"), "An upgrade plays it again");
         assert!(!claim_at(&path, "0.2.0"));
+        assert!(claim_at(&path, "0.1.0"), "A downgrade plays it again");
 
         std::fs::write(&path, "not json").unwrap();
         assert!(claim_at(&path, "0.2.0"), "A corrupt marker plays it");

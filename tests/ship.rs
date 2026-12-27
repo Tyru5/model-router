@@ -2,7 +2,7 @@
 //! fake `gh` that records its arguments. No model, network, or real remote.
 mod common;
 
-use common::{drive, stage};
+use common::{drive, git, stage};
 use model_router::{
     config::{CustomAdapter, Role, Settings, Stage, Workflow},
     engine::{Action, Cmd, Run, Status},
@@ -14,20 +14,6 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output},
 };
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
-}
 
 /// The host's human identity. A machine without one gets a fixed test
 /// identity, set only in the temporary repository, so no test is skipped.
