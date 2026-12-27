@@ -267,6 +267,7 @@ pub fn run(
     let _ = storage::remember_project(&app.project);
     app.adopt_detached();
     let mut drawn = Instant::now();
+    let mut input_pending = false;
     'run: loop {
         let disconnected = terminal_disconnected();
         if disconnected || app.signal.load(Ordering::Relaxed) {
@@ -342,7 +343,7 @@ pub fn run(
             // Notifications from worker threads wait for the frame.
             let _terminal = crate::notify::terminal_lock();
             screen.terminal.draw(|frame| draw(frame, &mut app))?;
-            frame_marker::frame_drawn();
+            frame_marker::frame_drawn(std::mem::take(&mut input_pending));
             app.ui.redraw = false;
             drawn = Instant::now();
         }
@@ -351,7 +352,9 @@ pub fn run(
             // Handle all queued input before drawing again, so slow frames do
             // not make typing lag one event per frame.
             for _ in 0..64 {
-                match event::read()? {
+                let event = event::read()?;
+                input_pending |= matches!(event, Event::Key(_) | Event::Paste(_));
+                match event {
                     Event::Key(key) => match app.key(key) {
                         Ok(true) => break 'run,
                         Ok(false) => {}

@@ -53,10 +53,14 @@ def main():
             )
             terminal.send("p")
             terminal.wait_for(
-                lambda: "Choose repository" in terminal.text(),
+                lambda: (
+                    terminal.has("Choose repository")
+                    and not terminal.has("Reading folder")
+                ),
                 "Repository browser did not open",
             )
             terminal.send(b"\x1b[C")  # browse the highlighted current project
+            terminal.wait_for_text("workspaces")
             terminal.send("workspaces\r")  # enter the grouping folder
             terminal.wait_for(
                 lambda: "[repo]" in terminal.text() and "alpha" in terminal.text(),
@@ -106,6 +110,7 @@ def main():
             assert "Alpha workflow" in terminal.text(), "Failed switch changed project"
 
             terminal.send("pbeta")
+            terminal.wait_for_text("[repo]")
             terminal.send(
                 b"\x1b[C"
             )  # right browses inside a repo instead of selecting it
@@ -116,6 +121,7 @@ def main():
                 "Cannot browse inside a repo",
             )
             terminal.send(b"\x1b[D")  # left returns to parent and highlights beta
+            terminal.wait_for_text("[repo]")
             terminal.send("\r")
             terminal.wait_for(
                 lambda: "Beta workflow" in terminal.text(),

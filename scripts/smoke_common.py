@@ -163,12 +163,14 @@ class Terminal:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         self._frames_dir = tempfile.mkdtemp(prefix="mr-frames-")
         self.frame_file = Path(self._frames_dir) / "frames"
+        self.input_frame_file = Path(self._frames_dir) / "input"
         full_env = dict(
             os.environ,
             TERM="xterm-256color",
             **config_env(self.project / "config-home"),
             MODEL_ROUTER_FRAME_MARKER="1",
             MODEL_ROUTER_FRAME_FILE=str(self.frame_file),
+            MODEL_ROUTER_INPUT_FRAME_FILE=str(self.input_frame_file),
         )
         full_env.update(env or {})
         tour_file = Path(full_env["MODEL_ROUTER_CONFIG_DIR"]) / "tour.json"
@@ -293,29 +295,36 @@ class Terminal:
 
     # Frames -----------------------------------------------------------------
 
-    def frame(self):
+    def frame(self, *, input_only=False):
+        path = self.input_frame_file if input_only else self.frame_file
         try:
-            return int(self.frame_file.read_text())
+            return int(path.read_text())
         except (FileNotFoundError, ValueError):
             return 0
 
-    def wait_frame(self, after=None, count=2, timeout=10, stall=1.0):
-        """Wait until `count` frames were drawn after frame `after`, then drain.
+    def wait_frame(
+        self, after=None, count=2, timeout=10, stall=1.0, *, input_only=False
+    ):
+        """Wait for a redraw after input or a given number of frames, then drain.
 
-        Two frames guarantee one started after input written at `after`. If no
-        frame arrives for `stall` seconds the TUI is not drawing (startup
-        animation, native terminal attached, CLI mode); return False then.
+        An idle TUI draws only once per input. Ignore timer and worker redraws
+        when waiting for a key or paste. Startup, native terminals and CLI mode
+        can consume input without drawing a TUI frame.
         """
         after = self.frame() if after is None else after
         start = time.monotonic()
         last, last_change = after, start
         while time.monotonic() - start < timeout:
             self.pump(0.01)
-            current = self.frame()
+            current = self.frame(input_only=input_only)
             if current >= after + count:
-                self.drain()
+                # The marker follows the terminal flush. Read any queued bytes.
+                if input_only:
+                    self.pump(0)
+                else:
+                    self.drain()
                 return True
-            if current != last:
+            if current > last:
                 last, last_change = current, time.monotonic()
             elif time.monotonic() - last_change > stall:
                 self.drain()
@@ -335,7 +344,10 @@ class Terminal:
         before = self.frame()
         self.write(data)
         if settle == "frame":
-            self.wait_frame(before)
+            self.wait_frame(before, count=1, input_only=True)
+            if len(data) > 1:
+                # A burst can span multiple event batches.
+                self.drain()
         elif settle == "quiet":
             self.drain(0.1)
 
