@@ -85,9 +85,26 @@ impl SanitizedGitDir {
     /// Git 2.26+) and materializes a private `0700` shadow `GIT_DIR` with a
     /// fixed, sanitized `config` file.
     pub(crate) fn new(dir: &Path) -> Result<Self> {
-        let git_dir = rev_parse_path(dir, "--git-dir")?;
-        let common_dir = rev_parse_path(dir, "--git-common-dir")?;
-        let top_level = rev_parse_path(dir, "--show-toplevel")?;
+        let flags = ["--git-dir", "--git-common-dir", "--show-toplevel"];
+        let [git_dir, common_dir, top_level] = if let Ok(output) =
+            git_raw(dir, &["rev-parse", flags[0], flags[1], flags[2]])
+            && let Some(paths) = output.strip_suffix(b"\n")
+            && let [git, common, top] = paths.split(|&b| b == b'\n').collect::<Vec<_>>().as_slice()
+            && [git, common, top].iter().all(|p| !p.is_empty())
+        {
+            [
+                resolve_git_path(dir, flags[0], git)?,
+                resolve_git_path(dir, flags[1], common)?,
+                resolve_git_path(dir, flags[2], top)?,
+            ]
+        } else {
+            // A path can contain line breaks. Query separately if framing is ambiguous.
+            [
+                rev_parse_path(dir, flags[0])?,
+                rev_parse_path(dir, flags[1])?,
+                rev_parse_path(dir, flags[2])?,
+            ]
+        };
 
         let inspected = inspect_repo_config(dir, &common_dir)?;
         let shadow = tempfile::Builder::new()
@@ -229,18 +246,11 @@ impl SanitizedGitDir {
 /// Queries one `git rev-parse` path flag at a time and strips only its single
 /// trailing line terminator, preserving embedded line breaks in directory paths.
 pub(crate) fn rev_parse_path(dir: &Path, flag: &str) -> Result<PathBuf> {
-    let rev = git_command()
-        .args(["rev-parse", flag])
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .output()
-        .context("Start Git")?;
-    ensure!(
-        rev.status.success(),
-        "git rev-parse {flag}: {}",
-        String::from_utf8_lossy(&rev.stderr).trim()
-    );
-    let raw = rev.stdout.strip_suffix(b"\n").unwrap_or(&rev.stdout);
+    let output = git_raw(dir, &["rev-parse", flag])?;
+    resolve_git_path(dir, flag, output.strip_suffix(b"\n").unwrap_or(&output))
+}
+
+fn resolve_git_path(dir: &Path, flag: &str, raw: &[u8]) -> Result<PathBuf> {
     let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
     ensure!(
         !raw.is_empty(),
