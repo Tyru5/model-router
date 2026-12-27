@@ -1225,6 +1225,38 @@ fn sample_run(id: &str) -> crate::engine::Run {
     run
 }
 
+#[test]
+fn runs_timer_waits_for_a_read_to_finish_before_scheduling_the_next() {
+    let project = tempfile::tempdir().unwrap();
+    for failed in [false, true] {
+        let mut app = theme_app(project.path());
+        let mut run = sample_run("active");
+        run.status = Status::Pending;
+        app.session.adopt(run);
+        app.ui.page = Page::Runs;
+        app.runs.stale = false;
+        app.runs.loading = true;
+        app.poll().unwrap();
+        let result = if failed {
+            Err("unreadable".into())
+        } else {
+            Ok(vec![])
+        };
+        app.update(app.tasks.generation(), Msg::Runs(result));
+        app.poll().unwrap();
+        assert!(!app.runs.loading, "timer queued an immediate reread");
+        if failed {
+            assert_eq!(app.ui.alert, "unreadable");
+            app.key(key(Key::Char('r'))).unwrap();
+        } else {
+            app.runs.checked_at =
+                Some(std::time::Instant::now() - std::time::Duration::from_secs(4));
+            app.poll().unwrap();
+        }
+        assert!(app.runs.loading);
+    }
+}
+
 fn session(app: &App) -> String {
     app.session
         .slots()

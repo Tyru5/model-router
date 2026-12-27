@@ -245,6 +245,8 @@ The header counts active runs (`runs ●2`) and shows
 | `r` | Reload saved runs and sizes |
 
 The saved list loads in the background and refreshes while runs are active.
+The timer waits three seconds after each read, including a failed read.
+Press `r` to retry immediately.
 
 ### Selected run
 

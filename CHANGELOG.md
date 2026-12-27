@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Fixed
+
+- TUI: the Runs page no longer queues a second history scan during a slow read or retries a failed read on every poll. Press `r` to retry immediately.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**
