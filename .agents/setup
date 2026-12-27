@@ -68,4 +68,10 @@ cargo +stable fetch --locked
 cargo +stable build --all-targets --locked
 echo "==> MSRV build cache (${SECONDS}s)"
 cargo +1.88 check --all-targets --locked
+
+echo "==> Desktop dev server and test caches (${SECONDS}s)"
+pnpm --dir desktop install --frozen-lockfile
+# The desktop workspace has its own target directory. Avoid building native Tauri.
+cargo +stable build --manifest-path desktop/Cargo.toml -p desktop-core --all-targets --locked
+cargo +stable check --manifest-path desktop/Cargo.toml -p desktop-core --all-targets --locked
 echo "==> Orb setup ready (${SECONDS}s)"
