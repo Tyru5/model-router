@@ -302,6 +302,7 @@ impl std::fmt::Display for PolicyHit {
 #[derive(Debug)]
 pub struct PolicyScan<'a> {
     policies: Vec<&'a DiffPolicy>,
+    file_policies: Vec<&'a DiffPolicy>,
     state: DiffState,
     file: String,
     line_no: usize,
@@ -320,6 +321,7 @@ impl<'a> PolicyScan<'a> {
                 .iter()
                 .filter(|p| p.action == action && !p.pattern.is_empty())
                 .collect(),
+            file_policies: vec![],
             state: DiffState::Header,
             file: String::new(),
             line_no: 0,
@@ -344,6 +346,16 @@ impl<'a> PolicyScan<'a> {
             return;
         }
         if let Some(hunk) = raw.strip_prefix("@@ ") {
+            // The first hunk fixes the path for this file, even without a +++ header.
+            if self.state == DiffState::Header {
+                self.file_policies.clear();
+                self.file_policies.extend(
+                    self.policies
+                        .iter()
+                        .copied()
+                        .filter(|p| p.matches_path(&self.file)),
+                );
+            }
             self.state = DiffState::Hunk;
             self.line_no = hunk
                 .split('+')
@@ -363,10 +375,8 @@ impl<'a> PolicyScan<'a> {
             }
             DiffState::Hunk => {
                 if let Some(added) = raw.strip_prefix('+') {
-                    for policy in &self.policies {
-                        if policy.matches_path(&self.file)
-                            && matches_line_pattern(&policy.pattern, added)
-                        {
+                    for policy in &self.file_policies {
+                        if matches_line_pattern(&policy.pattern, added) {
                             if self.hits.len() < MAX_HITS {
                                 self.hits.push(PolicyHit {
                                     policy: policy.name.clone(),
@@ -1450,6 +1460,90 @@ diff --git \"a/src/caf\\303\\251.rs\" \"b/src/caf\\303\\251.rs\"
         let hits = scan_diff_policies(&policies, diff);
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(hits[0].file, "src/café.rs");
+    }
+
+    #[test]
+    fn diff_policy_scan_keeps_rules_across_hunks_and_resets_even_without_a_path() {
+        let global = DiffPolicy {
+            name: "global".into(),
+            pattern: "TODO".into(),
+            ..DiffPolicy::default()
+        };
+        let policies = [
+            DiffPolicy {
+                name: "rust".into(),
+                paths: vec!["src/**".into(), "**/*.rs".into()],
+                ..global.clone()
+            },
+            DiffPolicy {
+                name: "docs".into(),
+                action: PolicyAction::Advise,
+                paths: vec!["*.md".into()],
+                ..global.clone()
+            },
+            global,
+        ];
+        let diff = "\
+@@ -0,0 +1 @@
++TODO
+diff --git a/src/lib.rs b/src/lib.rs
++++ b/src/lib.rs
+@@ -1,0 +2 @@
++++ b/TODO.md
+@@ -7,0 +9 @@
++TODO
+diff --git a/unknown b/unknown
+@@ -0,0 +1 @@
++TODO
+diff --git a/notes.md b/notes.md
++++ b/notes.md
+@@ -0,0 +1 @@
++TODO
+";
+        let hits = scan_diff_policies(&policies, diff);
+        assert_eq!(
+            hits.iter()
+                .map(|h| (h.file.as_str(), h.line, h.policy.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("", 1, "global"),
+                ("src/lib.rs", 2, "rust"),
+                ("src/lib.rs", 2, "global"),
+                ("src/lib.rs", 9, "rust"),
+                ("src/lib.rs", 9, "global"),
+                ("", 1, "global"),
+                ("notes.md", 1, "global"),
+            ]
+        );
+        let mut advice = PolicyScan::with_action(&policies, PolicyAction::Advise);
+        for line in diff.lines() {
+            advice.line(line);
+        }
+        assert_eq!(advice.hits().len(), 1);
+        assert_eq!(advice.hits()[0].file, "notes.md");
+        assert_eq!(advice.hits()[0].policy, "docs");
+    }
+
+    #[test]
+    fn diff_policy_scan_counts_only_applicable_hits_past_the_limit() {
+        let policies = [DiffPolicy {
+            paths: vec!["*.rs".into()],
+            pattern: "TODO".into(),
+            ..DiffPolicy::default()
+        }];
+        let mut scan = PolicyScan::new(&policies);
+        scan.line("+++ b/lib.rs");
+        scan.line(&format!("@@ -0,0 +1,{} @@", MAX_HITS + 1));
+        for _ in 0..=MAX_HITS {
+            scan.line("+TODO");
+        }
+        scan.line("diff --git a/notes.md b/notes.md");
+        scan.line("+++ b/notes.md");
+        scan.line("@@ -0,0 +1 @@");
+        scan.line("+TODO");
+        assert_eq!(scan.hits().len(), MAX_HITS);
+        let error = scan.ensure_clean("", "refusing to ship").unwrap_err();
+        assert!(error.to_string().ends_with("; and 1 more"), "{error}");
     }
 
     #[test]
