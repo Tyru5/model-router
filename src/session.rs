@@ -70,6 +70,14 @@ pub struct RunSnapshot {
     pub last_outcome: Option<std::result::Result<Action, String>>,
 }
 
+/// Live state for a run list, without the output and handoff payloads.
+pub struct RunListState {
+    pub run: Run,
+    pub active: bool,
+    pub interactive_live: bool,
+    pub has_ready_handoff: bool,
+}
+
 struct Slot {
     run: Run,
     explicit_config: Option<PathBuf>,
@@ -610,6 +618,24 @@ impl SessionHub {
             .collect()
     }
 
+    /// Copy only what a project listing needs while holding the worker lock.
+    pub fn list_state(&self, project: &Path) -> HashMap<String, RunListState> {
+        lock(&self.inner)
+            .slots
+            .values()
+            .filter(|slot| slot.run.project == project)
+            .map(|slot| {
+                let state = RunListState {
+                    run: slot.run.clone(),
+                    active: slot.active,
+                    interactive_live: slot.terminal.is_some(),
+                    has_ready_handoff: slot.ready_handoff.is_some(),
+                };
+                (slot.run.id.clone(), state)
+            })
+            .collect()
+    }
+
     /// Count of tracked runs currently awaiting user input or attention.
     pub fn attention_count(&self) -> usize {
         lock(&self.inner)
@@ -755,6 +781,19 @@ mod tests {
             rx.try_recv().unwrap(),
             SessionEvent::State { run_id, .. } if run_id == id
         ));
+
+        hub.handle_event(&id, RunEvent::Output("retained output".into()));
+        hub.handle_event(
+            &id,
+            RunEvent::InteractiveHandoff(Box::new(Handoff::unstructured("ready".into()))),
+        );
+        let project = dir.path().canonicalize().unwrap();
+        assert!(hub.list_state(&project.join("other")).is_empty());
+        let listed = hub.list_state(&project);
+        assert_eq!(listed[&id].run.status, Status::AwaitingConfirmation);
+        assert!(!listed[&id].active);
+        assert!(listed[&id].has_ready_handoff);
+        assert_eq!(hub.snapshot(&id).unwrap().logs, ["retained output"]);
 
         let host = hub.as_run_host();
         assert!(!host.cancel(&id));
