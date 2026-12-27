@@ -238,6 +238,7 @@ impl SanitizedGitDir {
         self.changed_merge_default.as_deref()
     }
 
+    #[cfg(feature = "tui")]
     pub(crate) fn into_parts(self) -> (tempfile::TempDir, PathBuf) {
         (self.dir, self.top_level)
     }

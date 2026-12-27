@@ -22,6 +22,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 ### Fixed
 
 - TUI: the Runs page no longer queues a second history scan during a slow read or retries a failed read on every poll. Press `r` to retry immediately.
+- Desktop builds skip the terminal UI dependencies. The CLI still builds with the default `tui` Cargo feature.
 
 ## [0.6.0] - 2026-12-08
 
