@@ -21,8 +21,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Supersede stale PRs, but always finish checks on release commits on main.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -44,6 +45,9 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      # Avoid linking debug symbols into every integration test binary.
+      CARGO_PROFILE_TEST_DEBUG: 0
     strategy:
       fail-fast: false
       matrix:
@@ -71,9 +75,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-    # All scripts are portable (PTY/termios only, /proc checks gated to Linux).
     env:
-      SMOKE: uv run --with-requirements scripts/requirements-smoke.txt python
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -84,28 +87,12 @@ jobs:
           enable-cache: true
           cache-dependency-glob: scripts/requirements-smoke.txt
       - run: cargo build --locked
-      - name: Workflow
-        run: $SMOKE scripts/smoke_tui.py
-      - name: Repository browser
-        run: $SMOKE scripts/smoke_repos.py
-      - name: Task imports
-        run: $SMOKE scripts/smoke_imports.py
-      - name: Stage presets
-        run: $SMOKE scripts/smoke_stages.py
-      - name: Themes
-        run: $SMOKE scripts/smoke_themes.py
-      - name: Harness settings
-        run: $SMOKE scripts/smoke_harness_settings.py
-      - name: Startup animation
-        run: $SMOKE scripts/smoke_startup.py
-      - name: Getting-started tour
-        run: $SMOKE scripts/smoke_tour.py
-      - name: Native terminal detach and reattach
-        run: $SMOKE scripts/smoke_detach.py
-      - name: Diff review and external tools
-        run: $SMOKE scripts/smoke_review.py
-      - name: Delegated tasks
-        run: $SMOKE scripts/smoke_delegation.py
+      # Each script uses its own temporary project and PTY. Start the longest first.
+      - name: Run terminal suites in parallel
+        shell: bash
+        run: |
+          printf '%s\n' scripts/smoke_{imports,themes,detach,stages,harness_settings,tui,repos,review,tour,delegation,startup}.py |
+            uv run --with-requirements scripts/requirements-smoke.txt xargs -n 1 -P 3 -t python
       # Plain python3: the raw-PTY harness must not need pyte.
       - name: Terminal disconnect and shutdown
         run: python3 scripts/smoke_shutdown.py
