@@ -214,13 +214,16 @@ fn unproven_in_checkout(
             // For legacy records, recognize ordinary nested repos without
             // running Git on metadata in a directory the user did not select.
             let marker = dir.join(".git");
-            if marker.is_file()
-                || (marker.join("HEAD").is_file()
-                    && marker.join("objects").is_dir()
-                    && marker.join("refs").is_dir())
-            {
-                legacy_matches = false;
-            }
+            let nested = match fs::metadata(&marker) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+                Ok(meta) if meta.is_file() => true,
+                _ => {
+                    marker.join("HEAD").is_file()
+                        && marker.join("objects").is_dir()
+                        && marker.join("refs").is_dir()
+                }
+            };
+            legacy_matches = !nested;
         }
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
