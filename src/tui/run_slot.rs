@@ -1,5 +1,5 @@
 //! A run of this session: its driver thread, output log, and view state.
-use super::{completion, output_search, theme::Theme};
+use super::{completion, output_search, theme::Theme, widgets::WrappedLines};
 use crate::{
     engine::{self, Action, Event as RunEvent, Run, Status},
     notify, process, storage,
@@ -195,7 +195,7 @@ pub(super) struct DrawCache {
     pub(super) output: Option<(OutputKey, std::rc::Rc<output_search::Wrapped>)>,
     pub(super) search: Option<(SearchKey, SearchMatches)>,
     pub(super) report: Option<(completion::ReportKey, std::rc::Rc<crate::report::RunReport>)>,
-    pub(super) brief: Option<(completion::BriefKey, std::rc::Rc<completion::CachedBrief>)>,
+    pub(super) brief: Option<(completion::BriefKey, std::rc::Rc<WrappedLines>)>,
 }
 impl RunSlot {
     pub(super) fn new(run: Run) -> Self {

@@ -6,7 +6,7 @@ use super::{
     run_slot::RunSlot,
     tasks::{Msg, Tasks},
     theme::{Palette, Theme},
-    widgets::{key_chips, pad, rows_for},
+    widgets::{WrappedLines, key_chips, pad, rows_for},
 };
 use crate::{
     engine::{Run, Status},
@@ -84,11 +84,6 @@ pub(super) struct BriefKey {
     changes_loaded: bool,
     width: u16,
     theme: Theme,
-}
-
-pub(super) struct CachedBrief {
-    pub(super) lines: Vec<Line<'static>>,
-    pub(super) rows: u16,
 }
 
 /// Changes and patch computed for one finished run state.
@@ -709,12 +704,7 @@ pub(super) fn draw_completion(
         lines.extend(stage_lines(&report, area.width, palette));
         lines.push(Line::raw(""));
         lines.extend(total_lines(&report, palette));
-        // Rows the wrapped text takes, less what fits: how far it can scroll.
-        let rows: u16 = lines
-            .iter()
-            .map(|line| rows_for(line, body.width, u16::MAX))
-            .fold(0, u16::saturating_add);
-        let built = std::rc::Rc::new(CachedBrief { lines, rows });
+        let built = std::rc::Rc::new(WrappedLines::new(lines, body.width));
         let key = BriefKey {
             report: ReportKey::from_run(&slot.run),
             changes_loaded: loaded.is_some(),
@@ -725,14 +715,8 @@ pub(super) fn draw_completion(
         built
     };
 
-    let limit = brief.rows.saturating_sub(body.height);
+    let limit = brief.draw(frame, body, slot.results_scroll);
     slot.results_limit.set(limit);
-    frame.render_widget(
-        Paragraph::new(brief.lines.clone())
-            .wrap(Wrap { trim: false })
-            .scroll((slot.results_scroll.min(limit), 0)),
-        body,
-    );
     draw_next(frame, next, limit > 0, bar, palette);
 }
 
