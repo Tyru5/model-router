@@ -112,7 +112,7 @@ interface AppStore {
   notify: (kind: "info" | "error" | "success", text: string) => void;
 
   bootstrap: () => Promise<void>;
-  openProject: (path: string) => Promise<void>;
+  openProject: (path: string, startupProjects?: ProjectInfo[]) => Promise<void>;
   refreshRuns: () => Promise<void>;
   selectRun: (runId: string) => Promise<void>;
   /** Resolves true when both reads succeeded and their results now show. */
@@ -351,7 +351,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const initialPath =
         ("default_project" in health && health.default_project) || recent[0]?.path;
       if (initialPath) {
-        await get().openProject(initialPath);
+        await get().openProject(initialPath, recent);
         // Open straight onto a run that is waiting on the user.
         const waiting = get().runs.find(needsYou);
         if (waiting) await get().selectRun(waiting.summary.id);
@@ -361,12 +361,17 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  async openProject(path) {
+  async openProject(path, startupProjects) {
     const ticket = ++openTicket;
     set({ busy: "Opening project…" });
     try {
       const opened = await transport.openProject(path);
-      const recent = await transport.listRecentProjects().catch(() => get().recentProjects);
+      // Opening moves this project to the front. If it was already first at
+      // startup, avoid checking Git and config in every recent project again.
+      const recent =
+        startupProjects?.[0]?.path === opened.project.path
+          ? startupProjects
+          : await transport.listRecentProjects().catch(() => get().recentProjects);
       // A later click on another project wins, whichever answers first.
       if (ticket !== openTicket) return;
       const firstWf = opened.settings.workflows[0]?.name ?? "";
