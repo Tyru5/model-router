@@ -42,6 +42,11 @@ base64 = "0.22"
 # SHA-256 for the project trust store; already built for rustls.
 ring = "0.17"
 
+# Keep file:line backtraces in dev and test builds. For local variables in
+# a debugger, set CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"
 strip = true

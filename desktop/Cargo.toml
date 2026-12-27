@@ -5,3 +5,8 @@ members = [
     "src-tauri",
 ]
 default-members = ["crates/desktop-core"]
+
+# Cargo ignores the root crate's profiles in this separate workspace.
+# Set CARGO_PROFILE_DEV_DEBUG=full for local variables in a debugger.
+[profile.dev]
+debug = "line-tables-only"
