@@ -326,6 +326,7 @@ fn mcp_runs_a_workflow_to_a_report() {
     );
     let id = started["run_id"].as_str().unwrap().to_owned();
     assert_eq!(started["worktree"], false);
+    assert_eq!(started["usage"]["attempts"], 0);
 
     let done = mcp.call("wait_run", json!({"run_id": id, "timeout_seconds": 60}));
     assert_eq!(done["status"], "complete", "{done}");
@@ -1165,6 +1166,7 @@ fn mcp_fork_and_apply_worktree_run() {
     assert_eq!(forked_paused["fork_of"]["run"], id.as_str());
     assert_eq!(forked_paused["fork_of"]["stage"], "implement");
     assert_eq!(forked_paused["stages"][0]["status"], "complete");
+    assert_eq!(forked_paused["usage"]["attempts"], 0);
     assert_eq!(forked_paused["stages"][1]["model"], "fork-paused");
 
     // fork_run with default no_run: false drives the fork in the background.
@@ -1178,6 +1180,7 @@ fn mcp_fork_and_apply_worktree_run() {
     );
     let fork_id = forked_live["run_id"].as_str().unwrap().to_owned();
     assert_eq!(forked_live["started"], true, "{forked_live}");
+    assert_eq!(forked_live["usage"]["attempts"], 0);
     let fork_done = mcp.call(
         "wait_run",
         json!({"run_id": fork_id, "timeout_seconds": 60}),
