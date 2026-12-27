@@ -30,7 +30,8 @@ done
 rustup default stable
 rustup component add --toolchain stable rustfmt clippy
 if ! command -v just >/dev/null; then
-    cargo +stable install just --locked
+    # Debian 13 ships just. Older orb images may still need the source build.
+    sudo apt-get install -y just || cargo +stable install just --locked
 fi
 
 echo "==> Python tools and smoke-test environments (${SECONDS}s)"
