@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop: load the whole-run patch only when **Changes → Whole run** is visible.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**
