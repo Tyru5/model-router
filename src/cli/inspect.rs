@@ -52,8 +52,8 @@ pub fn report_command(
         println!(
             "Run {} · {}\nArtifacts: {}\n",
             run.id,
-            run.workflow.name,
-            run.directory.display()
+            model_router::storage::clean_terminal(&run.workflow.name),
+            model_router::storage::clean_terminal(&run.directory.display().to_string())
         );
         print!(
             "{}",

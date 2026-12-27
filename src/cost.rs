@@ -1377,8 +1377,13 @@ pub fn listed_prices(models: &[ModelInfo]) -> BTreeMap<String, Price> {
         .collect()
 }
 
-/// Router providers the run's stages route through.
+/// Router providers the run's stages route through, only while its saved
+/// executable settings remain approved. Inspection may still use cached prices
+/// for an untrusted run, but must not contact its endpoints or read its keys.
 pub fn routed_providers(run: &Run) -> BTreeMap<String, Provider> {
+    if crate::trust::authorize_run(run).is_err() {
+        return BTreeMap::new();
+    }
     run.workflow
         .stages
         .iter()

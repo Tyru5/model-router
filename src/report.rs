@@ -423,7 +423,7 @@ pub fn render_receipts(receipts: &[Receipt]) -> String {
     text.push_str(
         "  A receipt shows the router ran these checks against that snapshot, not that they are adequate.\n",
     );
-    text
+    crate::storage::clean_terminal(&text)
 }
 
 /// Sums tokens and estimated costs across every attempt (including fan-out
@@ -911,7 +911,7 @@ pub fn render_transitions(run: &Run, records: &[Record]) -> String {
             record.reason.lines().next().unwrap_or("")
         );
     }
-    text
+    crate::storage::clean_terminal(&text)
 }
 
 fn clip(text: &str, chars: usize) -> String {
@@ -1243,7 +1243,7 @@ pub fn render(report: &RunReport, changes: Option<&Changes>) -> String {
             );
         }
     }
-    text
+    crate::storage::clean_terminal(&text)
 }
 
 /// A delegated task in one line: target, status, verdict, patches, spend.

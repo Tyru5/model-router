@@ -209,6 +209,78 @@ fn failed_run(project: &Path) -> (String, std::path::PathBuf) {
 }
 
 #[test]
+fn inspection_never_refreshes_prices_from_a_tampered_run() {
+    let dir = project();
+    let (id, path) = failed_run(dir.path());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    saved["providers"]["implementation"] = serde_json::json!({
+        "base_url": format!("http://{}/v1", listener.local_addr().unwrap()),
+        "api_key_env": "MODEL_ROUTER_TEST_UNUSED_KEY"
+    });
+    fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let run = model_router::engine::load(dir.path(), &id).unwrap();
+    assert!(model_router::trust::authorize_run(&run).is_err());
+    for args in [
+        vec!["report", &id],
+        vec!["cost"],
+        vec!["cost", "--all-projects"],
+    ] {
+        let output = router(dir.path(), &args);
+        assert!(output.status.success(), "{}", text(&output));
+        assert!(
+            matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
+            "{args:?} contacted a provider from a tampered saved run"
+        );
+    }
+}
+
+#[test]
+fn inspection_strips_terminal_sequences_but_keeps_json_data() {
+    let dir = project();
+    let (id, path) = failed_run(dir.path());
+    let injected = "unsafe\x1b]52;c;Zm9v\x07\x1b[2J\rtext";
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    saved["workflow"]["name"] = injected.into();
+    saved["workflow"]["stages"][0]["name"] = injected.into();
+    saved["workflow"]["stages"][0]["role"] = "test".into();
+    saved["error"] = injected.into();
+    fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let transitions = path.parent().unwrap().join("transitions.jsonl");
+    let records = fs::read_to_string(&transitions).unwrap();
+    let records = records
+        .lines()
+        .map(|line| {
+            let mut record: serde_json::Value = serde_json::from_str(line).unwrap();
+            record["reason"] = injected.into();
+            serde_json::to_string(&record).unwrap()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(transitions, format!("{records}\n")).unwrap();
+    for args in [vec!["report", &id], vec!["report", &id, "--transitions"]] {
+        let output = router(dir.path(), &args);
+        assert!(output.status.success(), "{}", text(&output));
+        let shown = String::from_utf8(output.stdout).unwrap();
+        assert!(shown.contains("unsafetext"), "{shown:?}");
+        assert!(
+            !shown
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t'),
+            "{shown:?}"
+        );
+    }
+    let output = router(dir.path(), &["report", &id, "--json", "--transitions"]);
+    assert!(output.status.success(), "{}", text(&output));
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["workflow"], injected);
+    assert_eq!(value["error"], injected);
+    assert_eq!(value["receipts"][0]["stage"], injected);
+    assert_eq!(value["transitions"][0]["reason"], injected);
+}
+
+#[test]
 fn saved_replay_preserves_approved_snapshots_but_refuses_revocation() {
     for legacy in [false, true] {
         let dir = project();

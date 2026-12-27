@@ -14,6 +14,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Fixed
 
+- Reports and cost summaries never refresh provider prices from unapproved saved-run settings. Text reports, timelines, and verification receipts strip terminal control sequences from saved data.
 - Checking for schedules no longer creates `.model-router` in projects without a schedule store.
 - Desktop: opening Harnesses no longer scans run history for stats until you select **How models performed**.
 - Agent-launched and scheduled runs record their creator on the first save. An interruption between saves can no longer leave them marked as user-created.
