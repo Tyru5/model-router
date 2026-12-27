@@ -594,10 +594,20 @@ fn start_run(server: &Server, a: StartArgs) -> Result<Value> {
         run.id,
         run.workspace.display()
     ));
-    let mut value = status_value(&run, &server.runs.info(&run.id));
-    value["artifacts"] = json!(run.directory);
+    let mut value = creation_status(server, &run);
     value["busy_checkout"] = json!(holder);
     Ok(value)
+}
+
+fn creation_status(server: &Server, run: &Run) -> Value {
+    // The driver gets a clone. Even a fork inherits handoffs, not attempts to price.
+    let mut value = status_value_with(
+        run,
+        &server.runs.info(&run.id),
+        &crate::cost::Pricing::default(),
+    );
+    value["artifacts"] = json!(run.directory);
+    value
 }
 
 fn workflow_name(settings: &crate::config::Settings, name: Option<&str>) -> String {
@@ -912,8 +922,7 @@ fn fork_run(server: &Server, a: ForkArgs) -> Result<Value> {
             run.workspace.display()
         ));
     }
-    let mut value = status_value(&run, &server.runs.info(&run.id));
-    value["artifacts"] = json!(run.directory);
+    let mut value = creation_status(server, &run);
     value["fork_of"] = json!(run.fork_of);
     value["started"] = json!(!a.no_run);
     Ok(value)
