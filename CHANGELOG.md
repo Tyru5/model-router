@@ -13,6 +13,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 ### Fixed
 
 - Checking for schedules no longer creates `.model-router` in projects without a schedule store.
+- Desktop: opening Harnesses no longer scans run history for stats until you select **How models performed**.
 
 ## [0.6.0] - 2026-12-08
 

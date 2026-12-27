@@ -85,7 +85,7 @@ interface AppStore {
   catalogs: Record<string, CatalogDto>;
   /** Harnesses whose model list is being read, or why it failed. */
   catalogState: Record<string, "loading" | { error: string }>;
-  stats: StatsDto | null;
+  stats: StatsDto | "idle" | "loading" | null;
   schedules: ScheduleDto[];
   shellEnv: ShellEnvStatus | null;
 
@@ -145,6 +145,7 @@ interface AppStore {
   confirmShipStage: (digest: string) => Promise<void>;
 
   loadHarnessesData: () => Promise<void>;
+  loadHarnessStats: () => Promise<void>;
   refreshCatalog: (harness: string) => Promise<void>;
   approveSchedule: (id: string) => Promise<void>;
   refreshShellEnv: () => Promise<void>;
@@ -844,11 +845,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
     if (!project) return;
     const ticket = ++harnessesTicket;
     const epoch = catalogEpoch;
-    set({ loadingHarnesses: true });
+    set({ loadingHarnesses: true, stats: "idle" });
     try {
-      const [doctor, stats, schedules, shellEnv] = await Promise.all([
+      const [doctor, schedules, shellEnv] = await Promise.all([
         transport.doctor(project).catch(() => null),
-        transport.getStats(project, false).catch(() => null),
         transport.listSchedules(project).catch(() => [] as ScheduleDto[]),
         transport.shellEnvStatus().catch(() => null),
       ]);
@@ -858,10 +858,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
         if (ticket === harnessesTicket) set({ loadingHarnesses: false });
         return;
       }
-      set({ doctor, stats, schedules, shellEnv, loadingHarnesses: false });
+      set({ doctor, schedules, shellEnv, loadingHarnesses: false });
     } catch {
       if (ticket === harnessesTicket) set({ loadingHarnesses: false });
     }
+  },
+
+  async loadHarnessStats() {
+    const project = get().activeProject?.project.path;
+    if (!project || get().stats !== "idle") return;
+    const ticket = harnessesTicket;
+    const epoch = catalogEpoch;
+    set({ stats: "loading" });
+    const stats = await transport.getStats(project, false).catch(() => null);
+    if (ticket === harnessesTicket && epoch === catalogEpoch && isProject(get, project)) set({ stats });
   },
 
   async refreshCatalog(harness) {
