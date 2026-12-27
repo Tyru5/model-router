@@ -830,10 +830,13 @@ pub fn check_budget_action(run: &Run) -> BudgetCheck {
     }
 }
 
-/// Per-stage spend including the runs each stage's agent launched.
+/// Per-stage budget totals, including launched runs wherever a cap applies.
 fn totals_with_launched(run: &Run, pricing: &Pricing) -> Vec<CostTotal> {
     let mut stages = stage_totals(run, pricing);
     for (index, state) in run.stages.iter().enumerate() {
+        if run.workflow.budget.is_empty() && run.workflow.stages[index].budget.is_empty() {
+            continue;
+        }
         for launched in state.attempts.iter().flat_map(|a| &a.launched_runs) {
             if let Ok(child) = crate::engine::load(&run.project, &launched.id) {
                 stages[index].merge(&run_total(&child, pricing));

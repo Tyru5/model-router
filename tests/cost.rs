@@ -283,6 +283,47 @@ fn stage_caps_and_table_prices_gate_too() {
 }
 
 #[test]
+fn launched_spend_counts_against_the_launching_stage_and_workflow_only() {
+    use cost::BudgetCheck;
+    let (dir, mut parent) = create(
+        vec![stage("a", "tokens-10"), stage("b", "tokens-20")],
+        Budget::default(),
+    );
+    assert_eq!(drive(&mut parent), Action::Complete);
+    let workflow = Workflow::new("Child", vec![stage("child", "tokens-600")]);
+    let settings = Settings {
+        workflows: vec![workflow.clone()],
+        ..Settings::default()
+    };
+    let mut child = Run::create(dir.path(), &settings, &workflow, "Task".into(), false).unwrap();
+    assert_eq!(drive(&mut child), Action::Complete);
+    parent.stages[0].attempts[0].launched_runs.push(
+        model_router::delegation::records::LaunchedRun {
+            id: child.id,
+            client_request_id: "test".into(),
+            fingerprint: "test".into(),
+            offset: 0,
+        },
+    );
+
+    // Only the child's 600 tokens put stage A or the workflow over 500.
+    parent.workflow.stages[1].budget.max_tokens = Some(500);
+    assert_eq!(cost::check_budget_action(&parent), BudgetCheck::Ok);
+    parent.workflow.stages[0].budget.max_tokens = Some(500);
+    parent.workflow.stages[0].budget.on_exceed = model_router::config::BudgetAction::Warn;
+    assert!(matches!(
+        cost::check_budget_action(&parent),
+        BudgetCheck::Warn(_)
+    ));
+    parent.workflow.stages[0].budget = Budget::default();
+    parent.workflow.budget.max_tokens = Some(500);
+    assert!(matches!(
+        cost::check_budget_action(&parent),
+        BudgetCheck::Stop(_)
+    ));
+}
+
+#[test]
 fn runs_without_a_budget_are_never_gated() {
     let (dir, mut run) = create(
         vec![stage("a", "cost-50"), stage("b", "cost-50")],
