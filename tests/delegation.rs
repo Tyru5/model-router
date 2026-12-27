@@ -952,6 +952,19 @@ fn an_agent_s_schedule_fires_only_after_approval_and_once_per_occurrence() {
     let store = schedules::load(project).unwrap();
     assert_eq!(store.schedules.len(), 2);
     assert_eq!(store.schedules[0].revision, 1);
+    let listed = &call(&calls, 1, "list_scheduled_tasks")[0]["result"]["schedules"];
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+    let settings = schedules::trusted_settings(project).unwrap();
+    for (row, schedule) in listed.as_array().unwrap().iter().zip(&store.schedules) {
+        let digest = schedules::digest(project, schedule, &settings).unwrap();
+        assert_eq!(row["approved"], false);
+        assert!(
+            row["approve"]
+                .as_str()
+                .unwrap()
+                .ends_with(&format!(" --digest {digest}"))
+        );
+    }
     let created_at = store.schedules[0].created_at;
     let later = created_at + chrono::Duration::hours(7);
     // Unapproved: nothing fires.
