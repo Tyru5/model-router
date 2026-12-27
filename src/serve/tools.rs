@@ -975,7 +975,8 @@ fn get_handoffs(server: &Server, a: HandoffsArgs) -> Result<Value> {
         }
         None => None,
     };
-    let inspection = engine::inspect_handoffs(&run, stage_id.as_deref())?;
+    let inspection =
+        engine::inspect_handoffs_with_prompt(&run, stage_id.as_deref(), a.include_prompt)?;
     let mut value = serde_json::to_value(&inspection)?;
     if !a.include_prompt
         && let Some(obj) = value.as_object_mut()

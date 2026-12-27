@@ -1643,7 +1643,7 @@ impl Run {
             },
             &handoff_file,
             &schema_file,
-            false,
+            prompt::PromptOutput::Prompt,
         )
         .0;
         let prompt_file = directory.join("prompt.md");

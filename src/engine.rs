@@ -40,6 +40,7 @@ pub use apply::{ApplyPlan, apply_worktree, apply_worktree_plan};
 pub use delegate::cancel_delegated_task;
 pub use exec::detached_terminal;
 pub use host::{RunHost, cancel_pending, run_host, set_run_host};
+pub(crate) use prompt::inspect_handoffs_with_prompt;
 pub use prompt::{
     ContextFileView, FieldView, HandoffView, Inspection, Kept, MAX_CONTEXT_BYTES,
     MAX_CONTEXT_FILES, PRIOR_BUDGET, PRIOR_EACH, inspect_handoffs, prompt,
