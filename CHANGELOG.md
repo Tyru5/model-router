@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Changed
+
+- `report --diff` and text-only `report --transitions` no longer wait for a provider's `/models` price listing.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**

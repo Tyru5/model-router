@@ -161,7 +161,10 @@ for stopped runs too.
 | --- | --- |
 | `--json` | Data instead of text. |
 | `--diff` | Print the patch of changes made during the run. |
-| `--transitions` | Include the status timeline (`transitions.jsonl`): every run, stage, and attempt change with time, cause (engine, user, recovery), and reason. |
+| `--transitions` | Print only the status timeline (`transitions.jsonl`), or include it in the full `--json` report: every run, stage, and attempt change with time, cause (engine, user, recovery), and reason. |
+
+Patch-only and timeline-only reports skip the provider price lookup. Full
+reports, including `--json --transitions`, still refresh stale prices.
 
 The text and `--json` reports include **verification receipts** (`receipts`)
 for each stage whose latest attempt ran router checks (for a fan-out stage,
