@@ -191,19 +191,16 @@ pub(super) fn prompt_for(
 /// review stage prompts.
 fn policy_advisories(run: &Run) -> String {
     use crate::policy::{PolicyAction, PolicyScan, advisory_matches};
-    let has_advise = run
+    let mut advisories = run
         .workflow
         .policies
         .iter()
-        .any(|p| p.action == PolicyAction::Advise);
-    if !has_advise {
+        .filter(|p| p.action == PolicyAction::Advise);
+    let needs_paths = advisories.clone().any(|p| p.pattern.is_empty());
+    let needs_diff = advisories.any(|p| !p.pattern.is_empty());
+    if !needs_paths && !needs_diff {
         return String::new();
     }
-    let needs_diff = run
-        .workflow
-        .policies
-        .iter()
-        .any(|p| p.action == PolicyAction::Advise && !p.pattern.is_empty());
     let mut changed_files = vec![];
     let mut diff_hits = vec![];
     if let Some(from) = run.baseline.as_deref() {
@@ -214,8 +211,10 @@ fn policy_advisories(run: &Run) -> String {
                 .or_else(|| run.change_range().ok().map(|(_, t)| t.to_owned()))
                 .unwrap_or_else(|| from.to_owned());
             if from != to {
-                changed_files =
-                    snapshot::changed_paths(&run.workspace, from, &to).unwrap_or_default();
+                if needs_paths {
+                    changed_files =
+                        snapshot::changed_paths(&run.workspace, from, &to).unwrap_or_default();
+                }
                 if needs_diff {
                     let mut scan =
                         PolicyScan::with_action(&run.workflow.policies, PolicyAction::Advise);
@@ -227,7 +226,7 @@ fn policy_advisories(run: &Run) -> String {
                 }
             }
         }
-    } else {
+    } else if needs_paths {
         for state in &run.stages {
             if state.status == Status::Complete
                 && let Some(handoff) = &state.handoff
