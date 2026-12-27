@@ -103,6 +103,11 @@ Git the second run is refused. `g` (TUI) or `--worktree` (CLI) asks for a
 worktree explicitly; that requires a clean checkout. The router never merges,
 commits, or deletes worktrees, except an enabled ship stage commits.
 
+On WSL2, clone the project into the Linux filesystem (for example,
+`~/src/project`) for faster Git and file operations. A project under `/mnt/c`
+keeps its run records and managed worktrees on the Windows mount even when
+you run the Linux binary.
+
 ## Graphs: `after` and parallel stages
 
 Give any stage `after = ["id", ...]` and the workflow becomes a dependency
