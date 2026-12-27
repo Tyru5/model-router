@@ -878,7 +878,7 @@ pub(super) fn render_handoffs_report(run: &Run) -> String {
     let mut sections = Vec::new();
     let mut warnings = 0usize;
     for (index, stage) in run.workflow.stages.iter().enumerate() {
-        match engine::inspect_handoffs(run, Some(&stage.id)) {
+        match engine::inspect_handoffs_with_prompt(run, Some(&stage.id), false) {
             Ok(inspection) => {
                 for view in &inspection.handoffs {
                     warnings += view.warnings.len();

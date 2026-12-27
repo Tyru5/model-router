@@ -1283,7 +1283,7 @@ fn mcp_and_http_handoffs_cost_stats_and_schedules() {
     assert!(handoffs["budget_total"].as_u64().unwrap() > 0);
     assert!(handoffs["budget_each"].as_u64().unwrap() > 0);
 
-    let with_prompt = mcp.call(
+    let mut with_prompt = mcp.call(
         "get_handoffs",
         json!({"run_id": id, "stage": "2", "include_prompt": true}),
     );
@@ -1293,6 +1293,8 @@ fn mcp_and_http_handoffs_cost_stats_and_schedules() {
         prompt_text.contains("PRIOR STAGE: research"),
         "{prompt_text}"
     );
+    with_prompt.as_object_mut().unwrap().remove("prompt");
+    assert_eq!(handoffs, with_prompt);
 
     let missing_stage = mcp.error("get_handoffs", json!({"run_id": id}));
     assert!(missing_stage.contains("--stage"), "{missing_stage}");
