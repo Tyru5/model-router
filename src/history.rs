@@ -162,19 +162,25 @@ fn runs_dir(project: &Path) -> PathBuf {
     project.join(".model-router/runs")
 }
 
+pub(crate) fn visit_run_dirs(project: &Path, mut visit: impl FnMut(fs::DirEntry)) -> Result<()> {
+    let directory = runs_dir(project);
+    if !directory.exists() {
+        return Ok(());
+    }
+    for item in fs::read_dir(&directory).with_context(|| format!("Read {}", directory.display()))? {
+        let item = item?;
+        if item.file_type()?.is_dir() {
+            visit(item);
+        }
+    }
+    Ok(())
+}
+
 /// Saved runs, newest first. Reads each summary.json, or run.json for runs
 /// saved before summaries existed. Writes nothing.
 pub fn list(project: &Path) -> Result<Vec<Entry>> {
-    let directory = runs_dir(project);
-    if !directory.exists() {
-        return Ok(vec![]);
-    }
     let mut entries = Vec::new();
-    for item in fs::read_dir(&directory).with_context(|| format!("Read {}", directory.display()))? {
-        let item = item?;
-        if !item.file_type()?.is_dir() {
-            continue;
-        }
+    visit_run_dirs(project, |item| {
         let id = item.file_name().to_string_lossy().into_owned();
         entries.push(match read_summary(project, &id, &item.path()) {
             Ok(summary) => Entry::Summary(summary),
@@ -184,7 +190,7 @@ pub fn list(project: &Path) -> Result<Vec<Entry>> {
                 error: format!("{error:#}"),
             },
         });
-    }
+    })?;
     let mut keyed: Vec<(Option<DateTime<Utc>>, Entry)> = entries
         .into_iter()
         .map(|entry| (entry.created_at(), entry))

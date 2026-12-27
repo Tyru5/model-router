@@ -380,10 +380,18 @@ pub fn command(project: &Path, id: &str, revision: Option<u64>, cmd: Cmd) -> Res
 /// Every readable run, newest first. Listing should use `history::list`,
 /// which reads summaries and reports damaged records.
 pub fn history(project: &Path) -> Result<Vec<Run>> {
-    Ok(crate::history::list(project)?
-        .iter()
-        .filter_map(|entry| load(project, entry.id()).ok())
-        .collect())
+    let mut runs = Vec::new();
+    crate::history::visit_run_dirs(project, |item| {
+        if let Ok(run) = load(project, &item.file_name().to_string_lossy()) {
+            runs.push(run);
+        }
+    })?;
+    runs.sort_by(|a, b| {
+        b.created_at
+            .cmp(&a.created_at)
+            .then_with(|| b.id.cmp(&a.id))
+    });
+    Ok(runs)
 }
 
 /// Saves the patch of this run's changes to changes.diff; best effort, like
