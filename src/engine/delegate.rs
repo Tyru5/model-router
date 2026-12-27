@@ -2122,8 +2122,7 @@ impl<'a> Owner<'a> {
         for id in ids {
             let task = self
                 .task(run, id)
-                .ok_or_else(|| ToolError::new("task_not_found", format!("No task {id}")))?
-                .clone();
+                .ok_or_else(|| ToolError::new("task_not_found", format!("No task {id}")))?;
             if deliver
                 && !task.status.is_live()
                 && task.queued_messages.is_empty()
