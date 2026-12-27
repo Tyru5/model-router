@@ -185,6 +185,7 @@ pub fn capture_with_controls(
     let mut sent = 0;
     let mut stdout_eof = false;
     let mut stderr_eof = false;
+    let mut rechecked_after_eof = false;
     let started = Instant::now();
     let mut last_activity = started;
     let mut cancelled = false;
@@ -360,7 +361,10 @@ pub fn capture_with_controls(
         if let Some(limit) = stall_timeout {
             remaining = remaining.min(limit.saturating_sub(last_activity.elapsed()));
         }
-        let wait_ms = if remaining.is_zero() {
+        // EOF can arrive just before try_wait sees the exit. Recheck early
+        // only once: a child can close its pipes and keep running.
+        let wait_ms = if stdout_eof && stderr_eof && stdin.is_none() && !rechecked_after_eof {
+            rechecked_after_eof = true;
             1
         } else {
             remaining.as_millis().clamp(1, 50) as libc::c_int
