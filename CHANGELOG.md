@@ -7,6 +7,10 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+### Fixed
+
+- Checking for schedules no longer creates `.model-router` in projects without a schedule store.
+
 ## [0.6.0] - 2026-12-08
 
 **Before you upgrade:**

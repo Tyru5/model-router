@@ -438,6 +438,8 @@ Enabled by `delegation.schedules = true`.
   `--digest` of the definition they report.
 - Firing rechecks approval, trust, and the ceiling. A failed check pauses the
   schedule with the reason.
+- Listing schedules and checking for due work don't create `.model-router`
+  in projects without a schedule store.
 - Executors: `mr serve` runs a scheduler thread and drives fired runs as its
   session runs. `mr schedules tick`, for cron or systemd/launchd timers, is
   its own `RunHost`: it fires due schedules, drives each fired run until it
