@@ -30,6 +30,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          save-if: ${{ github.event_name != 'pull_request' }}
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -52,7 +56,6 @@ jobs:
           pnpm build
 
   tauri-bundle:
-    needs: desktop-checks
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +73,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.targets }}
+      # Only unsigned CI builds use this cache. Keep PRs from evicting main's builds.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          save-if: ${{ github.event_name != 'pull_request' }}
       - uses: pnpm/action-setup@v4
         with:
           version: 10
