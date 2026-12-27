@@ -439,6 +439,53 @@ fn cleanup_selects_and_removes_only_the_plan() {
 }
 
 #[test]
+fn cleanup_ids_follow_history_order_and_keep_counts_all_runs() {
+    let (dir, _, _newest) = fixture(vec![stage("research", Role::Research)]);
+    let runs = dir.path().join(".model-router/runs");
+    let older = "20000102-000000-damaged0";
+    let oldest = "20000101-000000-damaged1";
+    for id in [older, oldest, "unselected"] {
+        fs::create_dir(runs.join(id)).unwrap();
+    }
+    std::os::unix::fs::symlink(dir.path(), runs.join("link")).unwrap();
+    let mut criteria = Criteria {
+        ids: [oldest, older, older, "missing", "link", ".."]
+            .map(String::from)
+            .into(),
+        ..Criteria::default()
+    };
+    for (keep, expected) in [
+        (0, vec![older, oldest]),
+        (1, vec![older, oldest]),
+        (2, vec![oldest]),
+    ] {
+        criteria.keep = keep;
+        let plan = history::cleanup_plan(dir.path(), &criteria).unwrap();
+        let ids: Vec<_> = plan.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, expected, "keep={keep}");
+        assert!(plan.skipped.is_empty());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cleanup_by_lossy_id_keeps_the_damaged_directory_path() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = common::tempdir();
+    let name = std::ffi::OsStr::from_bytes(b"bad-\xff");
+    let path = dir.path().join(".model-router/runs").join(name);
+    fs::create_dir_all(&path).unwrap();
+    let criteria = Criteria {
+        ids: vec![name.to_string_lossy().into_owned()],
+        ..Criteria::default()
+    };
+    let plan = history::cleanup_plan(dir.path(), &criteria).unwrap();
+    assert_eq!(plan.items.len(), 1);
+    assert_eq!(plan.items[0].status, "damaged");
+    assert_eq!(plan.items[0].paths[0].0, path);
+}
+
+#[test]
 fn cli_clean_previews_then_removes() {
     let (dir, settings, run) = fixture(vec![stage("research", Role::Research)]);
     let newest = create(dir.path(), &settings, "Newest");
