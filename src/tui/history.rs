@@ -1934,7 +1934,10 @@ mod tests {
         assert!(app.runs.sizes.lock().unwrap().is_empty());
 
         app.session.dismiss().unwrap();
+        app.runs.checked_at = Some(Instant::now() - Duration::from_secs(4));
+        let completed_after = Instant::now();
         app.update(generation, Msg::Runs(Err("read failed".into())));
+        assert!(app.runs.checked_at.unwrap() >= completed_after);
         let deadline = Instant::now() + Duration::from_secs(5);
         while app.runs.is_sizing() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(5));
