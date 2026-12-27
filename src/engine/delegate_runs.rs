@@ -201,22 +201,19 @@ fn launch(
             launched.push(launched_value(&run.project, id));
             continue;
         }
-        let mut created = Run::create_at(
+        let created = Run::create_automated(
             &run.project,
             &loaded.settings,
             &workflow,
             task,
-            Placement::WorktreeFromHead,
+            Some(LaunchedBy {
+                run: run.id.clone(),
+                stage: launcher.stage.id.clone(),
+                attempt: attempt_number,
+            }),
         )
         .map_err(|e| error("worktree_unavailable", format!("{e:#}")))?;
-        created.launched_by = Some(LaunchedBy {
-            run: run.id.clone(),
-            stage: launcher.stage.id.clone(),
-            attempt: attempt_number,
-        });
-        created.creation_source = CreationSource::Agent;
-        created.persist().map_err(internal)?;
-        let id = created.id.clone();
+        let id = created.id;
         if let Some(attempt) = run.stages[launcher.index].attempts.last_mut() {
             attempt.launched_runs.push(LaunchedRun {
                 id: id.clone(),
