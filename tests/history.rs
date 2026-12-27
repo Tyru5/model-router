@@ -90,6 +90,44 @@ fn listing_reads_summaries_without_run_json() {
 }
 
 #[test]
+fn full_history_orders_by_record_timestamps_then_ids() {
+    let (dir, settings, run) = fixture(vec![stage("research", Role::Research)]);
+    let mut runs = [
+        run,
+        create(dir.path(), &settings, "Second"),
+        create(dir.path(), &settings, "Third"),
+    ];
+    runs.sort_by(|a, b| a.id.cmp(&b.id));
+    let time = runs[0].created_at;
+    for (i, run) in runs.iter_mut().enumerate() {
+        run.created_at = time + chrono::Duration::seconds(i64::from(i == 0));
+        run.persist().unwrap();
+        let path = run.directory.join("summary.json");
+        let mut summary: history::RunSummary = storage::read_json(&path).unwrap();
+        summary.created_at = time + chrono::Duration::seconds(i as i64 + 2);
+        storage::write_json(&path, &summary).unwrap();
+    }
+    let ids =
+        |order: &[usize]| -> Vec<&str> { order.iter().map(|&i| runs[i].id.as_str()).collect() };
+    assert_eq!(
+        history::list(dir.path())
+            .unwrap()
+            .iter()
+            .map(Entry::id)
+            .collect::<Vec<_>>(),
+        ids(&[2, 1, 0])
+    );
+    assert_eq!(
+        engine::history(dir.path())
+            .unwrap()
+            .iter()
+            .map(|run| run.id.as_str())
+            .collect::<Vec<_>>(),
+        ids(&[0, 2, 1])
+    );
+}
+
+#[test]
 fn damaged_records_are_listed() {
     let (dir, settings, run) = fixture(vec![stage("research", Role::Research)]);
     let runs = dir.path().join(".model-router/runs");
