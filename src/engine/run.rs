@@ -23,28 +23,35 @@ impl Run {
         task: String,
         placement: Placement,
     ) -> Result<Self> {
-        Self::create_at_from(project, settings, workflow, task, placement, None)
+        Self::create_with_attachments(project, settings, workflow, task, placement, &[])
     }
 
-    pub(crate) fn create_at_from(
+    /// Agent launches have a parent attempt; scheduled runs do not. Neither
+    /// may appear user-created, even between the first save and a crash.
+    pub(crate) fn create_automated(
         project: &Path,
         settings: &Settings,
         workflow: &Workflow,
         task: String,
-        placement: Placement,
-        source: Option<&Run>,
+        launched_by: Option<LaunchedBy>,
     ) -> Result<Self> {
+        let creator = if launched_by.is_some() {
+            CreationSource::Agent
+        } else {
+            CreationSource::Schedule
+        };
         Self::create_inner(
             project,
             settings,
             workflow,
             task,
-            placement,
-            source,
+            Placement::WorktreeFromHead,
+            None,
             None,
             true,
             true,
             &[],
+            (creator, launched_by),
         )
     }
 
@@ -70,6 +77,7 @@ impl Run {
             true,
             true,
             attachments,
+            (CreationSource::User, None),
         )
     }
 
@@ -93,6 +101,7 @@ impl Run {
             true,
             true,
             &[],
+            (CreationSource::User, None),
         )
     }
 
@@ -114,6 +123,7 @@ impl Run {
             false,
             false,
             &[],
+            (CreationSource::User, None),
         )
     }
 
@@ -129,6 +139,7 @@ impl Run {
         capture_baseline: bool,
         persist: bool,
         attachments: &[crate::attachments::Attachment],
+        (creation_source, launched_by): (CreationSource, Option<LaunchedBy>),
     ) -> Result<Self> {
         crate::config::validate_task(&task)?;
         // A new run in the checkout (`run`, `rerun`, the TUI, `serve`) must
@@ -312,8 +323,8 @@ impl Run {
                         .map(|delegate| (name.clone(), delegate.clone()))
                 })
                 .collect(),
-            launched_by: None,
-            creation_source: Default::default(),
+            launched_by,
+            creation_source,
             mcp: None,
             stages: workflow
                 .stages

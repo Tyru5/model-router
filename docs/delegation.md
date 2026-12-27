@@ -384,7 +384,7 @@ the counterpart of a T3 thread.
   detached `mr` is spawned. `run_retry` on a run no host drives is refused.
 - Provenance: `Run.launched_by: {run, stage, attempt}` and
   `Run.creation_source: "user" | "agent" | "schedule"`, shown in `history`,
-  the TUI, and `run_list`.
+  the TUI, and `run_list`. The first saved revision records the creator.
 - Shipping: a ship stage in a run with `creation_source` other than `user`
   always waits for user confirmation, whatever `ship.confirm` says
   (`ship.rs:1147`).

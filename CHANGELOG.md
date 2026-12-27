@@ -14,6 +14,9 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 - Checking for schedules no longer creates `.model-router` in projects without a schedule store.
 - Desktop: opening Harnesses no longer scans run history for stats until you select **How models performed**.
+### Fixed
+
+- Agent-launched and scheduled runs record their creator on the first save. An interruption between saves can no longer leave them marked as user-created.
 
 ## [0.6.0] - 2026-12-08
 

@@ -901,7 +901,9 @@ fn launched_runs_get_their_own_worktree_and_answer_to_their_launcher() {
         "a launched run works in its own worktree"
     );
     assert_eq!(launched.creation_source.label(), "agent");
+    assert_eq!(launched.revision, 1);
     let by = launched.launched_by.as_ref().unwrap();
+    assert_eq!(by.attempt, case.run.stages[0].attempts[0].number);
     assert_eq!(
         (by.run.as_str(), by.stage.as_str()),
         (case.run.id.as_str(), "implement")
@@ -977,6 +979,9 @@ fn an_agent_s_schedule_fires_only_after_approval_and_once_per_occurrence() {
     });
     assert_eq!(fired.len(), 1);
     let run = fired[0].run.as_ref().unwrap();
+    let run = engine::load(project, &run.id).unwrap();
+    assert_eq!(run.revision, 1);
+    assert!(run.launched_by.is_none());
     assert_eq!(run.creation_source.label(), "schedule");
     assert!(run.worktree);
     // The occurrence is claimed: firing again at the same time does nothing.

@@ -6,7 +6,7 @@
 //! and any edit or pause needs approval again.
 use super::policy::{self, Ceiling};
 use crate::config::{Mode, Settings, Workflow};
-use crate::engine::{CreationSource, Placement, Run};
+use crate::engine::Run;
 use anyhow::{Context, Result, bail, ensure};
 use chrono::{
     DateTime, Datelike, Duration, FixedOffset, Local, MappedLocalTime, NaiveDate, NaiveDateTime,
@@ -944,16 +944,7 @@ pub fn fire_due(project: &Path, now: DateTime<Utc>, only: Option<&str>) -> Resul
                         delegation.schedules = false;
                     }
                 }
-                let mut run = Run::create_at(
-                    project,
-                    &settings,
-                    &workflow,
-                    schedule.task.clone(),
-                    Placement::WorktreeFromHead,
-                )?;
-                run.creation_source = CreationSource::Schedule;
-                run.persist()?;
-                Ok(run)
+                Run::create_automated(project, &settings, &workflow, schedule.task.clone(), None)
             });
         let (run, error) = match created {
             Ok(run) => (Some(run), None),
