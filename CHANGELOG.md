@@ -7,6 +7,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ## [Unreleased]
 
+## [0.6.1] - 2027-01-02
+
 ### Changed
 
 - Install docs no longer give a Homebrew command. The tap is unpublished; each GitHub release still attaches `model-router.rb`.
@@ -692,7 +694,8 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 - CI: format, clippy, tests on Linux and macOS, MSRV check, and terminal smoke
   tests.
 
-[Unreleased]: https://github.com/Tyru5/model-router/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Tyru5/model-router/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Tyru5/model-router/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Tyru5/model-router/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Tyru5/model-router/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Tyru5/model-router/compare/v0.3.1...v0.4.0
