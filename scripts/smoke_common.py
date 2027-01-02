@@ -341,15 +341,33 @@ class Terminal:
 
     def send(self, data, settle="frame"):
         """Write input, then wait: "frame" for the redraw, "quiet" for output to stop."""
+        payload = data.encode() if isinstance(data, str) else data
+        # One input frame only proves the first redraw of a burst. Later keys
+        # can still be unread, so a following Esc plus the next key becomes Alt
+        # and a modal stays open. Plain keys therefore go one at a time.
+        if settle == "frame" and b"\x1b" not in payload:
+            try:
+                keys = payload.decode()
+            except UnicodeDecodeError:
+                keys = None
+            if keys is not None and len(keys) > 1:
+                for key in keys:
+                    self._send_frame(key)
+                return
         before = self.frame()
         self.write(data)
         if settle == "frame":
             self.wait_frame(before, count=1, input_only=True)
             if len(data) > 1:
-                # A burst can span multiple event batches.
+                # Escape sequences stay intact; drain remaining batch redraws.
                 self.drain()
         elif settle == "quiet":
             self.drain(0.1)
+
+    def _send_frame(self, data):
+        before = self.frame()
+        self.write(data)
+        self.wait_frame(before, count=1, input_only=True)
 
     def resize(self, cols, rows, settle="redraw"):
         """settle: "redraw" (clear + TUI frame), "clear" (clear only), "quiet"."""

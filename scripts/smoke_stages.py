@@ -39,14 +39,40 @@ def main():
                 lambda: "workflow   runs" in terminal.text(), "TUI did not start"
             )
             terminal.send("t")
+            terminal.wait_for(
+                lambda: "[Ctrl+S] done" in terminal.text(), "Task editor did not open"
+            )
             terminal.send("Keep this task while changing workflows")
+            terminal.wait_for(
+                lambda: "Keep this task while changing workflows" in terminal.text(),
+                "Task text did not appear",
+            )
             terminal.send(b"\x13")
+            terminal.wait_for(
+                lambda: (
+                    "[Ctrl+S] done" not in terminal.text()
+                    and "Keep this task while changing workflows" in terminal.text()
+                ),
+                "Task was not applied",
+            )
             terminal.send("a")
+            terminal.wait_for(
+                lambda: "Add stage from preset" in terminal.text(),
+                "Stage picker missing",
+            )
             terminal.snapshot("stage-presets-120x36.txt")
             terminal.send(b"\x1b")
+            terminal.wait_for(
+                lambda: "Add stage from preset" not in terminal.text(),
+                "Stage picker did not close",
+            )
             assert len(save(terminal, path)[0]["stages"]) == 4
             choose_stage(terminal, "Plan implementation")
             terminal.send(b"\x1b")
+            terminal.wait_for(
+                lambda: "Edit stage" not in terminal.text(),
+                "Cancelled editor did not close",
+            )
             assert len(save(terminal, path)[0]["stages"]) == 4, (
                 "Cancelled editor inserted a stage"
             )
@@ -63,6 +89,10 @@ def main():
             assert "Default:" in terminal.text(), "Preset routing is hidden"
             terminal.snapshot("stage-presets-80x24.txt")
             terminal.send(b"\x1b")
+            terminal.wait_for(
+                lambda: "Add stage from preset" not in terminal.text(),
+                "Stage picker did not close after search",
+            )
             choose_stage(terminal, "Plan implementation")
             terminal.send(b"\x13")
             stages = save(terminal, path)[0]["stages"]
