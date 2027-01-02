@@ -433,7 +433,7 @@ impl Stats {
             any = true;
             let width = rows
                 .iter()
-                .map(|m| m.assignment().chars().count() + 2)
+                .map(|m| storage::clean_terminal(&m.assignment()).chars().count() + 2)
                 .max()
                 .unwrap_or(0)
                 .max(10);
@@ -466,7 +466,7 @@ impl Stats {
                 };
                 text.push_str(&format!(
                     "  {:<width$} {:>5} {:>9} {:>7.2} {:>7} {:>6} {:>5} {:>5} {:>8} {:>8} {:>8} {:>6}\n",
-                    format!("{}{flag}", m.assignment()),
+                    format!("{}{flag}", storage::clean_terminal(&m.assignment())),
                     m.samples,
                     format!("{}/{} {}", m.clean, m.samples, percent(m.success_rate())),
                     m.mean_retries(),
@@ -492,7 +492,7 @@ impl Stats {
         text.push_str(
             "\nSUCCESS: completed with no failed, blocked, or cancelled attempt. REPAIR: repairs caused (implementation) or requested (review). 1ST: review passed on its first try. Suggestions only; the router never changes a stage's assignment.\n",
         );
-        text
+        storage::clean_terminal(&text)
     }
 }
 
@@ -590,7 +590,7 @@ impl Suggestion {
     pub fn text(&self) -> String {
         format!(
             "History: {} succeeded {}/{} here vs {}/{}",
-            assignment(&self.harness, &self.model),
+            storage::clean_terminal(&assignment(&self.harness, &self.model)),
             self.clean,
             self.samples,
             self.current_clean,
@@ -805,7 +805,7 @@ impl Shortlist {
                 rank + 1,
                 t.role
                     .map_or_else(String::new, |r| format!("{} ", r.label())),
-                t.assignment,
+                storage::clean_terminal(&t.assignment),
                 t.passed,
                 t.verified,
                 percent(pick.pass_rate),
@@ -825,11 +825,14 @@ impl Shortlist {
         if !self.excluded.is_empty() {
             text.push_str("  Not shortlisted:\n");
             for (label, reason) in &self.excluded {
-                text.push_str(&format!("    {label}: {reason}\n"));
+                text.push_str(&format!(
+                    "    {}: {reason}\n",
+                    storage::clean_terminal(label)
+                ));
             }
         }
         text.push_str("  Advisory only: the router never changes or substitutes a stage's model. A pass rate shows the configured required router checks passed, not that they are adequate; * marks sparse evidence.\n");
-        text
+        storage::clean_terminal(&text)
     }
 }
 
@@ -902,6 +905,18 @@ mod tests {
         let found = suggest(&s, Role::Implementation, "codex", "gpt").unwrap();
         assert_eq!(
             found.text(),
+            "History: claude/opus succeeded 9/10 here vs 4/8"
+        );
+        let unclean = Suggestion {
+            harness: "claude\x1b[31m".into(),
+            model: "opus".into(),
+            clean: 9,
+            samples: 10,
+            current_clean: 4,
+            current_samples: 8,
+        };
+        assert_eq!(
+            unclean.text(),
             "History: claude/opus succeeded 9/10 here vs 4/8"
         );
         // Never suggests the worse one, or anything for the best.

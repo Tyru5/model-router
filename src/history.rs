@@ -656,7 +656,12 @@ impl Comparison {
     /// Field by field; `*` marks a difference.
     pub fn text(&self) -> String {
         let (a, b) = (&self.a, &self.b);
-        let mut out = format!("{} · {} vs {}\n", self.stage, a.label, b.label);
+        let mut out = format!(
+            "{} · {} vs {}\n",
+            storage::clean_terminal(&self.stage),
+            a.label,
+            b.label
+        );
         if a.run == b.run {
             out.push_str(&format!("Run {}\n", a.run));
         } else {
@@ -669,7 +674,7 @@ impl Comparison {
                 if t.model.is_empty() {
                     "default".into()
                 } else {
-                    t.model.clone()
+                    storage::clean_terminal(&t.model)
                 }
             }),
             ("mode", |t| t.mode.label().into()),
@@ -694,8 +699,8 @@ impl Comparison {
                     .map(|c| {
                         format!(
                             "{} — {}{}",
-                            shell_words::join(&c.command),
-                            c.outcome(),
+                            storage::clean_terminal(&shell_words::join(&c.command)),
+                            storage::clean_terminal(&c.outcome()),
                             optional(c.required)
                         )
                     })
@@ -746,7 +751,7 @@ impl Comparison {
         for (label, f) in lists {
             items(&mut out, label, p.map(f), q.map(f));
         }
-        out
+        storage::clean_terminal(&out)
     }
 }
 

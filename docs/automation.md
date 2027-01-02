@@ -152,6 +152,8 @@ Saved runs, newest first, including damaged records (`DAMAGED RUN_ID  error`).
 | `--json` | JSON list. |
 | `--sizes` | Include run and handoff directory sizes. |
 
+Text listing strips terminal control sequences from saved workflow names; `--json` keeps the original data.
+
 ### `report ID`
 
 Changes, checks, unresolved items, time, usage, cost, review summary. Works
@@ -167,8 +169,9 @@ Patch-only and timeline-only reports skip the provider price lookup. Full
 reports, including `--json --transitions`, refresh stale prices only when the
 saved run's executable settings remain approved. `cost`, including
 `--all-projects`, uses the same check. Untrusted runs remain readable with
-cached prices. Text reports, timelines, and verification receipts strip terminal
-control sequences; JSON preserves the original data as escaped strings.
+cached prices. Text reports, timelines, verification receipts, `history`,
+`cost`, `compare`, `handoffs`, and `stats` strip terminal control sequences
+from saved data; JSON preserves the original data as escaped strings.
 
 The text and `--json` reports include **verification receipts** (`receipts`)
 for each stage whose latest attempt ran router checks (for a fan-out stage,
@@ -194,13 +197,14 @@ why. Reads only; no model call.
 | Option | Meaning |
 | --- | --- |
 | `--stage STAGE` | Stage ID. Default: the run's current stage. |
-| `--prompt` | Also print the exact prompt the stage would receive now. |
+| `--prompt` | Also print the prompt the stage would receive now. Text strips terminal control sequences; `--json` keeps the original. |
 | `--json` | JSON, including the prompt. |
 
 ### `compare ID`
 
 Model, mode, status, exit code, duration, router checks, and handoff
-differences between two attempts of a stage.
+differences between two attempts of a stage. Text strips terminal control
+sequences from saved model IDs and check commands.
 
 | Option | Meaning |
 | --- | --- |
@@ -231,6 +235,8 @@ Estimated spend over saved runs, by harness and model ([cost.md](cost.md)).
 | `--all-projects` | Include every recent project, skipping missing or unreadable projects and reporting project count. |
 | `--json` | JSON. |
 
+Text output strips terminal control sequences from saved harness and model names; `--json` keeps the original data.
+
 ## Stats
 
 `stats` ranks each (role, harness, model) seen in saved runs: samples, success
@@ -249,6 +255,8 @@ downstream review and older runs whose repair targets were not recorded.
 | `--json` | JSON. |
 | `--all-projects` | Include every recent project. |
 | `--min-pass RATE` | Add a cost-quality shortlist (below). `RATE` is 0–1. |
+
+Text tables, shortlists, and suggestion lines strip terminal control sequences from saved harness and model names; `--json` keeps the original data.
 
 ### Cost-quality shortlist
 
