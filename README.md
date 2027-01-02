@@ -25,7 +25,7 @@ The installer checks the SHA-256 and puts `model-router` and its `mr` alias in
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Tyru5/model-router/releases/latest/download/model-router-installer.sh | sh
 ```
 
-With Homebrew, once the tap is published: `brew install Tyru5/tap/model-router`.
+Each GitHub release also attaches a Homebrew formula, `model-router.rb`. The tap is not published, so there is no `brew install` command yet.
 
 From source (Rust 1.88+):
 

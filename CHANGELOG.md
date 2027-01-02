@@ -9,6 +9,7 @@ Release notes for a `vX.Y.Z` tag come from its section below.
 
 ### Changed
 
+- Install docs no longer give a Homebrew command. The tap is unpublished; each GitHub release still attaches `model-router.rb`.
 - `report --diff` and text-only `report --transitions` no longer wait for a provider's `/models` price listing.
 - Desktop builds skip the terminal UI dependencies. The CLI still builds with the default `tui` Cargo feature.
 
