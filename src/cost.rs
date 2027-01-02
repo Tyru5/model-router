@@ -1726,10 +1726,30 @@ pub fn render_summary(summary: &Summary) -> String {
         let _ = writeln!(text, "No attempts.");
         return text;
     }
-    let width = |f: fn(&Row) -> usize| summary.rows.iter().map(f).max().unwrap_or(0);
+    let shown: Vec<(String, String, &Row)> = summary
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                storage::clean_terminal(&row.harness),
+                storage::clean_terminal(&row.model),
+                row,
+            )
+        })
+        .collect();
     let (harness, model) = (
-        width(|r| r.harness.chars().count()).max(7),
-        width(|r| r.model.chars().count()).max(5),
+        shown
+            .iter()
+            .map(|(name, _, _)| name.chars().count())
+            .max()
+            .unwrap_or(0)
+            .max(7),
+        shown
+            .iter()
+            .map(|(_, name, _)| name.chars().count())
+            .max()
+            .unwrap_or(0)
+            .max(5),
     );
     let _ = writeln!(
         text,
@@ -1737,12 +1757,12 @@ pub fn render_summary(summary: &Summary) -> String {
         "HARNESS", "MODEL", "RUNS", "ATTEMPTS", "TOKENS", "CACHE READ"
     );
     let count = |n: Option<u64>| n.map_or_else(|| "–".into(), report::tokens);
-    for row in &summary.rows {
+    for (harness_name, model_name, row) in &shown {
         let _ = writeln!(
             text,
             "{:<harness$}  {:<model$}  {:>4}  {:>8}  {:>8}  {:>10}  {}",
-            row.harness,
-            row.model,
+            harness_name,
+            model_name,
             row.runs,
             row.cost.attempts,
             report::tokens(row.cost.tokens),
@@ -1776,7 +1796,7 @@ pub fn render_summary(summary: &Summary) -> String {
             summary.total.unknown, summary.total.attempts
         );
     }
-    text
+    storage::clean_terminal(&text)
 }
 
 #[cfg(test)]

@@ -367,10 +367,13 @@ pub fn history_command(
                 "{}  {:18} {bytes}{}  {}",
                 run.id,
                 run.status.label(),
-                run.workflow,
+                model_router::storage::clean_terminal(&run.workflow),
                 run.task
             ),
-            Entry::Damaged { id, error, .. } => println!("DAMAGED {id}  {bytes}{error}"),
+            Entry::Damaged { id, error, .. } => println!(
+                "DAMAGED {id}  {bytes}{}",
+                model_router::storage::clean_terminal(error)
+            ),
         }
     }
     if sizes && !shown.is_empty() {
@@ -471,7 +474,10 @@ pub fn handoffs_command(
     } else {
         print!("{}", inspection.text());
         if prompt {
-            println!("\n----- prompt -----\n{}", inspection.prompt);
+            println!(
+                "\n----- prompt -----\n{}",
+                model_router::storage::clean_terminal(&inspection.prompt)
+            );
         }
     }
     Ok(())

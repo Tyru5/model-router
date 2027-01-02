@@ -743,3 +743,107 @@ fn fork_outside_git_explains_the_missing_snapshot() {
         .to_string();
     assert!(error.contains("has no workspace snapshot"), "{error}");
 }
+
+fn without_terminal_controls(shown: &str) {
+    assert!(
+        !shown
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t'),
+        "{shown:?}"
+    );
+}
+
+#[test]
+fn inspection_printers_strip_terminal_sequences_but_keep_json_data() {
+    let mut research = stage("research", Role::Research);
+    research.model = "fail-once".into();
+    let (dir, settings, mut run) =
+        fixture(vec![research, stage("implement", Role::Implementation)]);
+    assert_eq!(drive(&mut run), Action::Stopped);
+    run.retry(false, None).unwrap();
+    assert_eq!(drive(&mut run), Action::Complete);
+
+    let injected = "unsafe\x1b]52;c;Zm9v\x07\x1b[2J\rtext";
+    let path = run.directory.join("run.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    saved["workflow"]["name"] = injected.into();
+    saved["task"] = injected.into();
+    saved["workflow"]["stages"][0]["name"] = injected.into();
+    saved["workflow"]["stages"][0]["harness"] = injected.into();
+    saved["workflow"]["stages"][1]["name"] = injected.into();
+    for attempt in saved["stages"][0]["attempts"].as_array_mut().unwrap() {
+        attempt["model"] = injected.into();
+        attempt["checks"] = serde_json::json!([{
+            "command": ["echo", injected],
+            "required": true,
+            "status": "passed",
+            "exit_code": 0,
+            "started_at": attempt["started_at"],
+            "finished_at": attempt["finished_at"],
+            "directory": attempt["directory"],
+            "error": null
+        }]);
+    }
+    fs::write(&path, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let summary_path = run.directory.join("summary.json");
+    let mut summary: history::RunSummary = storage::read_json(&summary_path).unwrap();
+    summary.workflow = injected.into();
+    summary.run_bytes = Some(fs::metadata(&path).unwrap().len());
+    storage::write_json(&summary_path, &summary).unwrap();
+
+    for args in [
+        vec!["history"],
+        vec!["cost"],
+        vec!["compare", &run.id],
+        vec!["handoffs", &run.id, "--stage", "implement", "--prompt"],
+        vec!["stats"],
+    ] {
+        let (ok, shown) = cli(dir.path(), &settings, &args);
+        assert!(ok, "{args:?}: {shown}");
+        assert!(shown.contains("unsafetext"), "{args:?}: {shown:?}");
+        without_terminal_controls(&shown);
+    }
+
+    let (ok, history_json) = cli(dir.path(), &settings, &["history", "--json"]);
+    assert!(ok, "{history_json}");
+    let values: Vec<serde_json::Value> = serde_json::from_str(&history_json).unwrap();
+    assert_eq!(values[0]["workflow"], injected);
+
+    let (ok, cost_json) = cli(dir.path(), &settings, &["cost", "--json"]);
+    assert!(ok, "{cost_json}");
+    let cost: serde_json::Value = serde_json::from_str(&cost_json).unwrap();
+    assert!(
+        cost["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["harness"] == injected && row["model"] == injected),
+        "{cost}"
+    );
+
+    let (ok, handoffs_json) = cli(
+        dir.path(),
+        &settings,
+        &["handoffs", &run.id, "--stage", "implement", "--json"],
+    );
+    assert!(ok, "{handoffs_json}");
+    let handoffs: serde_json::Value = serde_json::from_str(&handoffs_json).unwrap();
+    assert_eq!(handoffs["stage"], injected);
+    assert_eq!(handoffs["handoffs"][0]["stage"], injected);
+    assert!(
+        handoffs["prompt"].as_str().unwrap().contains(injected),
+        "{handoffs}"
+    );
+
+    let (ok, stats_json) = cli(dir.path(), &settings, &["stats", "--json"]);
+    assert!(ok, "{stats_json}");
+    let stats: serde_json::Value = serde_json::from_str(&stats_json).unwrap();
+    assert!(
+        stats["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|metric| metric["harness"] == injected && metric["model"] == injected),
+        "{stats}"
+    );
+}

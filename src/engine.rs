@@ -1767,6 +1767,32 @@ mod tests {
         let direct = prompt(&run, &handoff, &schema);
         let inspection = inspect_handoffs(&run, None).unwrap();
         assert_eq!(inspection.prompt, direct);
+        let injected = "unsafe\x1b]52;c;Zm9v\x07\x1b[2J\rtext";
+        let stripped = Inspection {
+            stage: injected.into(),
+            handoffs: vec![HandoffView {
+                stage: injected.into(),
+                sent: false,
+                reason: Some(injected.into()),
+                budget: 0,
+                bytes: 0,
+                fields: vec![],
+                warnings: vec![],
+            }],
+            context_files: vec![],
+            budget_bytes: 1,
+            each_bytes: 1,
+            prompt: injected.into(),
+        }
+        .text();
+        assert!(stripped.contains("unsafetext"), "{stripped:?}");
+        assert!(
+            !stripped
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t'),
+            "{stripped:?}"
+        );
+        assert_eq!(inspection.prompt, direct);
         assert!(
             direct.contains("[omitted: prior handoff budget exhausted; full artifact at "),
             "{direct}"

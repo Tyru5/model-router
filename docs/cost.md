@@ -70,6 +70,8 @@ The router does not detect how a harness is signed in: set stage
   `$0`). `--since` accepts e.g. `12h`, `7d`, `2w`. `--all-projects` aggregates
   across the current project and all entries in `<config dir>/recent-projects.json`
   (deduplicating by canonical path and skipping missing or unreadable projects).
+  Text output strips terminal control sequences from saved harness and model
+  names; `--json` keeps the original data.
 - `model-router stats`: reported tokens and cost per assignment.
 
 ## Budgets

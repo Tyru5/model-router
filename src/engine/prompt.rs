@@ -848,7 +848,8 @@ pub(crate) fn inspect_handoffs_with_prompt(
 
 impl Inspection {
     pub fn text(&self) -> String {
-        let mut out = format!("Handoffs into {}:\n", self.stage);
+        let shown = |text: &str| crate::storage::clean_terminal(text);
+        let mut out = format!("Handoffs into {}:\n", shown(&self.stage));
         if self.handoffs.is_empty() {
             out.push_str("  none: no upstream stage\n");
         }
@@ -856,15 +857,15 @@ impl Inspection {
             if !view.sent {
                 out.push_str(&format!(
                     "  - {}: not sent ({})\n",
-                    view.stage,
-                    view.reason.as_deref().unwrap_or("")
+                    shown(&view.stage),
+                    shown(view.reason.as_deref().unwrap_or(""))
                 ));
                 continue;
             }
             out.push_str(&format!(
                 "  {} {}: {} of {} bytes{}\n",
                 if view.warnings.is_empty() { "✓" } else { "!" },
-                view.stage,
+                shown(&view.stage),
                 view.bytes,
                 view.budget,
                 if view.fields.is_empty() {
@@ -881,15 +882,15 @@ impl Inspection {
                         Kept::Shortened => "shortened",
                         Kept::Omitted => "omitted",
                     },
-                    field.field,
+                    shown(&field.field),
                     field
                         .items
-                        .map(|(n, shown)| format!(" ({shown} of {n} items)"))
+                        .map(|(n, shown_items)| format!(" ({shown_items} of {n} items)"))
                         .unwrap_or_default()
                 ));
             }
             for warning in &view.warnings {
-                out.push_str(&format!("      warning: {warning}\n"));
+                out.push_str(&format!("      warning: {}\n", shown(warning)));
             }
         }
         if !self.context_files.is_empty() {
@@ -899,15 +900,15 @@ impl Inspection {
                     out.push_str(&format!(
                         "  {} {}: {} bytes{}\n",
                         if file.truncated { "!" } else { "✓" },
-                        file.path,
+                        shown(&file.path),
                         file.bytes,
                         if file.truncated { ", truncated" } else { "" }
                     ));
                 } else {
                     out.push_str(&format!(
                         "  - {}: skipped ({})\n",
-                        file.path,
-                        file.reason.as_deref().unwrap_or("skipped")
+                        shown(&file.path),
+                        shown(file.reason.as_deref().unwrap_or("skipped"))
                     ));
                 }
             }
@@ -916,7 +917,7 @@ impl Inspection {
             "Budget: {} bytes of prior handoffs, at most {} each, nearest stage first. Full handoffs stay in each attempt's handoff.json.\n",
             self.budget_bytes, self.each_bytes
         ));
-        out
+        crate::storage::clean_terminal(&out)
     }
 }
 
