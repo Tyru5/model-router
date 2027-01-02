@@ -576,7 +576,7 @@ wall 7m 42s · active 7m 42s · 5 attempts · 1 retry · repairs 0/2
       </div>
       <p class="say">In your terminal. <span>A keyboard-first TUI and the <code>mr</code> CLI. Run it in any repository, over SSH, in tmux, or from scripts and CI.</span></p>
       <div class="pillrow">
-        <span>Install</span><ul class="pills"><li><a href="#get" data-pick="cli-0">Installer</a></li><li><a href="#get" data-pick="cli-1">Homebrew</a></li><li><a href="#get" data-pick="cli-2">Cargo</a></li></ul>
+        <span>Install</span><ul class="pills"><li><a href="#get" data-pick="cli-0">Installer</a></li><li><a href="#get" data-pick="cli-1">Cargo</a></li></ul>
         <span>Runs on</span><ul class="pills"><li>Linux</li><li>macOS</li></ul>
       </div>
     </div>
@@ -803,16 +803,14 @@ Cost: cost unknown
   <section id="get" class="grid get">
     <div class="tile">
       <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 10 3 2.5L7 15M12.5 15H17"/></svg>Terminal app and CLI</h3>
-      <p class="sub">Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon). Then run <code>mr</code> in a repository.</p>
+      <p class="sub">Linux (x86_64, aarch64) and macOS (Intel, Apple Silicon). Then run <code>mr</code> in a repository. Releases also attach <code>model-router.rb</code>; the Homebrew tap is not published.</p>
       <div class="seg" role="tablist" aria-label="Install method">
-        <button type="button" role="tab" aria-selected="true" data-seg="0">Installer</button><button type="button" role="tab" aria-selected="false" data-seg="1">Homebrew</button><button type="button" role="tab" aria-selected="false" data-seg="2">Cargo</button>
+        <button type="button" role="tab" aria-selected="true" data-seg="0">Installer</button><button type="button" role="tab" aria-selected="false" data-seg="1">Cargo</button>
       </div>
       <div class="cmd on" role="tabpanel"><code id="cmd">curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Tyru5/model-router/releases/latest/download/model-router-installer.sh | sh</code><button type="button" data-copy="#cmd">Copy</button></div>
-      <div class="cmd" role="tabpanel"><code id="cmd-brew">brew install Tyru5/tap/model-router</code><button type="button" data-copy="#cmd-brew">Copy</button></div>
       <div class="cmd" role="tabpanel"><code id="cmd-cargo">cargo install --git https://github.com/Tyru5/model-router --locked</code><button type="button" data-copy="#cmd-cargo">Copy</button></div>
       <p class="fine" data-for="0">The installer checks the SHA-256 and puts <code>model-router</code> and <code>mr</code> in <code>~/.cargo/bin</code>.</p>
-      <p class="fine" data-for="1" hidden>Once the tap is published. Every release also carries the formula as <code>model-router.rb</code>.</p>
-      <p class="fine" data-for="2" hidden>Builds from source with Rust 1.88 or later.</p>
+      <p class="fine" data-for="1" hidden>Builds from source with Rust 1.88 or later.</p>
     </div>
     <div class="tile">
       <h3><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></svg>Desktop app for Mac</h3>
